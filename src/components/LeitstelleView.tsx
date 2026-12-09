@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BellRing,
   Check,
   CheckCircle2,
   Clock,
   MapPin,
+  PhoneCall,
   Radio,
   RefreshCw,
   Send,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { COLOGNE_LOCATION_PRESETS } from '../data/gtaPresets';
 import type { DispatchAlarm, DispatchPriority } from '../types/dispatch';
+import { NotrufabfrageView, type TriageTransferPayload } from './NotrufabfrageView';
 import type { VehicleRecord } from './VehiclesView';
 
 interface LeitstelleViewProps {
@@ -23,6 +25,8 @@ interface LeitstelleViewProps {
   alarms: DispatchAlarm[];
   loading: boolean;
   currentUserName: string;
+  pendingDraft?: TriageTransferPayload | null;
+  onConsumePendingDraft?: () => void;
   onDispatchAlarm: (payload: {
     keyword: string;
     location: string;
@@ -68,6 +72,8 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
   alarms,
   loading,
   currentUserName,
+  pendingDraft,
+  onConsumePendingDraft,
   onDispatchAlarm,
   onCloseAlarm,
   onDeleteAlarm,
@@ -86,6 +92,33 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
   const [alarmFilter, setAlarmFilter] = useState<'active' | 'all'>('active');
   const [busyAlarmId, setBusyAlarmId] = useState<string | null>(null);
+  const [showTriagePopup, setShowTriagePopup] = useState(false);
+
+  const applyTriagePayload = (payload: TriageTransferPayload) => {
+    setKeyword(payload.keyword);
+    if (payload.location) {
+      setLocation(payload.location);
+    }
+    setDetails(payload.details);
+    if (payload.radioChannel) {
+      setRadioChannel(payload.radioChannel);
+    }
+    setPriority(payload.priority);
+    if (payload.vehicleIds.length > 0) {
+      setSelectedVehicleIds(payload.vehicleIds);
+    }
+    setFeedback({
+      type: 'ok',
+      text: `Alarmvorschlag aus der Notrufabfrage übernommen (${payload.keyword}) — Einsatzort prüfen und FME-Alarm auslösen.`,
+    });
+  };
+
+  useEffect(() => {
+    if (!pendingDraft) return;
+    applyTriagePayload(pendingDraft);
+    onConsumePendingDraft?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDraft]);
 
   const toggleVehicle = (vehicleId: string) => {
     setSelectedVehicleIds((prev) =>
@@ -215,6 +248,14 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowTriagePopup(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+          >
+            <PhoneCall className="w-3.5 h-3.5" />
+            <span>Notrufabfrage öffnen</span>
+          </button>
           <button
             type="button"
             onClick={handleTestFme}
@@ -788,6 +829,29 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Aufploppendes Notrufabfrage-Modal direkt in der Leitstellenansicht */}
+      {showTriagePopup && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Standardisierte Notrufabfrage"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto"
+        >
+          <div className="w-full max-w-4xl my-6 rounded-2xl border border-slate-700 bg-slate-950 p-5 md:p-6 shadow-2xl">
+            <NotrufabfrageView
+              vehicles={vehicles}
+              initialLocation={location}
+              isPopup
+              onClosePopup={() => setShowTriagePopup(false)}
+              onApplyToLeitstelle={(payload) => {
+                applyTriagePayload(payload);
+                setShowTriagePopup(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

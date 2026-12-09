@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  PhoneCall,
   Plus,
   Radio,
   Shield,
@@ -36,6 +37,7 @@ import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
 import { MiniChatWidget } from './components/MiniChatWidget';
 import { NewIncidentModal } from './components/NewIncidentModal';
+import { NotrufabfrageView, type TriageTransferPayload } from './components/NotrufabfrageView';
 import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
 import { SquadCard } from './components/SquadCard';
@@ -97,6 +99,7 @@ import type { DispatchAlarm, DispatchPriority } from './types/dispatch';
 type ActiveTab =
   | 'home'
   | 'dispatch'
+  | 'notrufabfrage'
   | 'monitor'
   | 'logs'
   | 'personnel'
@@ -110,6 +113,7 @@ type ActiveTab =
 const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }[] = [
   { key: 'home', label: 'Startseite', icon: Home },
   { key: 'dispatch', label: 'Leitstelle', icon: BellRing },
+  { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall },
   { key: 'monitor', label: 'Überwachung', icon: Activity },
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
@@ -191,6 +195,8 @@ export default function App() {
     alarm: DispatchAlarm;
     isTestMode?: boolean;
   } | null>(null);
+  const [pendingDispatchDraft, setPendingDispatchDraft] =
+    useState<TriageTransferPayload | null>(null);
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
   const [lastDutyDurationMs, setLastDutyDurationMs] = useState<number | null>(null);
@@ -2409,6 +2415,8 @@ export default function App() {
                   ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}`
                   : user?.email || 'Disponent'
               }
+              pendingDraft={pendingDispatchDraft}
+              onConsumePendingDraft={() => setPendingDispatchDraft(null)}
               onDispatchAlarm={handleDispatchAlarm}
               onCloseAlarm={handleCloseDispatchAlarm}
               onDeleteAlarm={handleDeleteDispatchAlarm}
@@ -2419,6 +2427,16 @@ export default function App() {
                   void refreshDispatchAlarms(rpToken, false);
                   void refreshVehicles(rpToken, true);
                 }
+              }}
+            />
+          )}
+
+          {activeTab === 'notrufabfrage' && (
+            <NotrufabfrageView
+              vehicles={vehicles}
+              onApplyToLeitstelle={(payload) => {
+                setPendingDispatchDraft(payload);
+                selectTab('dispatch');
               }}
             />
           )}
