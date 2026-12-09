@@ -51,6 +51,7 @@ import {
   type VehicleRecord,
   type VehicleStatus,
 } from './components/VehiclesView';
+import { WeltNewsBox } from './components/WeltNewsBox';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
 import {
@@ -2066,6 +2067,9 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col">
         <FestiveTickerBanner />
+        <div className="max-w-5xl w-full mx-auto px-6 pt-4 flex justify-end">
+          <WeltNewsBox />
+        </div>
         <div className="flex-1 flex flex-col">
           <RpLoginModal
             fullScreenGate
@@ -2329,8 +2333,13 @@ export default function App() {
           </div>
         </header>
 
+        {/* Top-Right WELT Deutschland News Box on Every Page */}
+        <div className="no-print max-w-[1200px] w-full mx-auto px-6 pt-4 flex justify-end">
+          <WeltNewsBox />
+        </div>
+
         {/* Main Content Viewport */}
-        <main className="flex-1 max-w-[1200px] w-full mx-auto px-6 py-6 pb-20 space-y-6">
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-6 py-4 pb-20 space-y-6">
           {authError && (
             <div className="rounded-lg border border-red-800 bg-red-950/40 px-4 py-2.5 text-xs text-red-200 flex items-center justify-between">
               <span>{authError}</span>

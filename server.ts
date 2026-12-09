@@ -1759,6 +1759,151 @@ async function startServer() {
     }
   });
 
+  const WELT_DEUTSCHLAND_RSS_URLS = [
+    'https://www.welt.de/feeds/section/politik/deutschland.rss',
+    'https://www.welt.de/feeds/latest.rss',
+  ] as const;
+
+  interface WeltNewsItem {
+    id: string;
+    title: string;
+    topic: string;
+    description: string;
+    link: string;
+    category: string;
+    pubDateIso: string;
+  }
+
+  interface WeltNewsPayload {
+    sourceName: string;
+    sourceUrl: string;
+    fetchedAtIso: string;
+    items: WeltNewsItem[];
+  }
+
+  let weltNewsCache: { data: WeltNewsPayload; fetchedAtMs: number } | null = null;
+  const WELT_NEWS_CACHE_TTL_MS = 3 * 60 * 1000;
+  const WELT_NEWS_MIN_REFRESH_MS = 20 * 1000;
+
+  const decodeXmlText = (raw: string): string => {
+    const unwrapped = raw.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1');
+    return unwrapped
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;|&#39;|&#x27;/gi, "'")
+      .replace(/&nbsp;|&#160;/gi, ' ')
+      .replace(/&#(\d+);/g, (_m, dec) => {
+        const code = Number(dec);
+        return Number.isFinite(code) && code > 0 && code < 0x10ffff
+          ? String.fromCodePoint(code)
+          : '';
+      })
+      .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+        const code = parseInt(hex, 16);
+        return Number.isFinite(code) && code > 0 && code < 0x10ffff
+          ? String.fromCodePoint(code)
+          : '';
+      })
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const extractXmlTag = (block: string, tagName: string): string => {
+    const escapedTag = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`<${escapedTag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escapedTag}>`, 'i');
+    const match = block.match(regex);
+    return match?.[1] ? decodeXmlText(match[1]) : '';
+  };
+
+  const parseWeltRssXml = (xml: string): WeltNewsItem[] => {
+    const itemBlocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+    const results: WeltNewsItem[] = [];
+    const seenLinks = new Set<string>();
+
+    for (const block of itemBlocks) {
+      const title = extractXmlTag(block, 'title');
+      const link = extractXmlTag(block, 'link');
+      if (!title || !link || !link.startsWith('https://www.welt.de/')) continue;
+      if (seenLinks.has(link)) continue;
+      seenLinks.add(link);
+
+      const guid = extractXmlTag(block, 'guid') || link;
+      const topic = extractXmlTag(block, 'welt:topic');
+      const description = extractXmlTag(block, 'description').slice(0, 220);
+      const category = extractXmlTag(block, 'category') || 'Deutschland';
+      const rawPubDate =
+        extractXmlTag(block, 'pubDate') || extractXmlTag(block, 'dcterms:lastModified');
+      const parsedDate = rawPubDate ? new Date(rawPubDate) : null;
+      const pubDateIso =
+        parsedDate && Number.isFinite(parsedDate.getTime())
+          ? parsedDate.toISOString()
+          : new Date().toISOString();
+
+      results.push({
+        id: guid.slice(0, 120),
+        title: title.slice(0, 200),
+        topic: topic.slice(0, 80),
+        description,
+        link,
+        category: category.slice(0, 48),
+        pubDateIso,
+      });
+
+      if (results.length >= 12) break;
+    }
+
+    return results;
+  };
+
+  app.get('/api/news/welt', async (req: Request, res: Response) => {
+    const now = Date.now();
+    const force = req.query.force === '1';
+    if (weltNewsCache) {
+      const age = now - weltNewsCache.fetchedAtMs;
+      if ((!force && age < WELT_NEWS_CACHE_TTL_MS) || (force && age < WELT_NEWS_MIN_REFRESH_MS)) {
+        res.json({ news: weltNewsCache.data, cached: true });
+        return;
+      }
+    }
+
+    for (const feedUrl of WELT_DEUTSCHLAND_RSS_URLS) {
+      try {
+        const upstream = await fetch(feedUrl, {
+          headers: {
+            Accept: 'application/rss+xml, application/xml, text/xml;q=0.9',
+            'User-Agent': 'BF-Koeln-ASU-News/1.0',
+          },
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!upstream.ok) continue;
+        const xml = await upstream.text();
+        const items = parseWeltRssXml(xml);
+        if (items.length === 0) continue;
+
+        const payload: WeltNewsPayload = {
+          sourceName: 'WELT · Deutschland',
+          sourceUrl: 'https://www.welt.de/',
+          fetchedAtIso: new Date().toISOString(),
+          items,
+        };
+        weltNewsCache = { data: payload, fetchedAtMs: now };
+        res.json({ news: payload, cached: false });
+        return;
+      } catch {
+        // try next fallback feed URL
+      }
+    }
+
+    if (weltNewsCache) {
+      res.json({ news: weltNewsCache.data, cached: true, stale: true });
+      return;
+    }
+    res.status(502).json({ error: 'Nachrichten von welt.de aktuell nicht erreichbar.' });
+  });
+
   interface ChatMessageRecord {
     id: string;
     senderId: string;
