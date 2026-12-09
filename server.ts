@@ -87,6 +87,26 @@ if (!userCols.some((col) => col.name === 'deleted_at')) {
   db.exec("ALTER TABLE users ADD COLUMN deleted_at TEXT NOT NULL DEFAULT ''");
 }
 
+function isDesignatedAdminName(name: string): boolean {
+  const lower = (name || '').toLowerCase();
+  return lower.includes('werner') && lower.includes('prinz');
+}
+
+// Ensure designated station owner Werner Prinz always holds admin role
+db.prepare(
+  "UPDATE users SET role = 'admin', deleted_at = '' WHERE LOWER(rp_name) LIKE '%werner%prinz%'"
+).run();
+
+// Safety net: if active users exist but none is admin, promote the earliest active user
+const activeAdminCount = db
+  .prepare("SELECT COUNT(*) as total FROM users WHERE role = 'admin' AND deleted_at = ''")
+  .get() as { total: number };
+if (activeAdminCount.total === 0) {
+  db.prepare(
+    "UPDATE users SET role = 'admin' WHERE id = (SELECT id FROM users WHERE deleted_at = '' ORDER BY created_at ASC LIMIT 1)"
+  ).run();
+}
+
 const vehicleCols = db.prepare('PRAGMA table_info(vehicles)').all() as Array<{ name: string }>;
 if (!vehicleCols.some((col) => col.name === 'crew_json')) {
   db.exec("ALTER TABLE vehicles ADD COLUMN crew_json TEXT NOT NULL DEFAULT '[]'");
@@ -291,12 +311,18 @@ function requireRpAuth(req: AuthedRequest, res: Response, next: NextFunction): v
     return;
   }
 
+  let effectiveRole = normalizeRole(row.role);
+  if (effectiveRole !== 'admin' && isDesignatedAdminName(row.rp_name)) {
+    db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(row.id);
+    effectiveRole = 'admin';
+  }
+
   req.rpUser = {
     id: row.id,
     rpName: row.rp_name,
     rank: row.rank,
     station: row.station,
-    role: normalizeRole(row.role),
+    role: effectiveRole,
     clockedIn: Boolean(row.clocked_in),
     clockedInAt: row.clocked_in_at || '',
   };
@@ -366,7 +392,8 @@ async function startServer() {
     const countRow = db
       .prepare("SELECT COUNT(*) as total FROM users WHERE deleted_at = ''")
       .get() as { total: number };
-    const assignedRole: UserRole = countRow.total === 0 ? 'admin' : 'user';
+    const assignedRole: UserRole =
+      countRow.total === 0 || isDesignatedAdminName(rpName) ? 'admin' : 'user';
 
     const id = `rp_${crypto.randomBytes(10).toString('hex')}`;
     const passwordHash = hashPassword(password);
@@ -439,6 +466,12 @@ async function startServer() {
       return;
     }
 
+    let loginRole = normalizeRole(row.role);
+    if (loginRole !== 'admin' && isDesignatedAdminName(row.rp_name)) {
+      db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(row.id);
+      loginRole = 'admin';
+    }
+
     const token = signToken(row.id, row.rp_name);
     res.json({
       token,
@@ -447,7 +480,7 @@ async function startServer() {
         rpName: row.rp_name,
         rank: row.rank,
         station: row.station,
-        role: normalizeRole(row.role),
+        role: loginRole,
         clockedIn: Boolean(row.clocked_in),
         clockedInAt: row.clocked_in_at || '',
       },
