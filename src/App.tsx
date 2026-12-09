@@ -386,6 +386,7 @@ export default function App() {
   };
 
   const handleIncomingFmeAlarm = (alarm: DispatchAlarm) => {
+    if (!rpUser || !isAlarmTargetingUser(alarm, rpUser)) return;
     if (seenFmeAlarmIdsRef.current.has(alarm.id)) return;
     seenFmeAlarmIdsRef.current.add(alarm.id);
     setDispatchAlarms((prev) =>

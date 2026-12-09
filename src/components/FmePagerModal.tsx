@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import type { DispatchAlarm } from '../types/dispatch';
-import { playFmeAckBeep, playFmePagerAlarm } from '../utils/soundAlerts';
+import { playFmeAckBeep } from '../utils/soundAlerts';
+
+const GONG_AUDIO_URL = '/assets/aistudio/Gong3-klang_ff957331.wav';
+const Q96_AUDIO_URL = '/assets/aistudio/swissphone_q96_672a82ac.mp3';
+const PAGER_POPUP_DELAY_MS = 1600; // Melder ploppt noch während der Dauer des 3-Klang-Gongs auf
+const MAX_Q96_LOOPS = 5;
+
+type AlarmSequencePhase = 'gong_only' | 'gong_with_pager' | 'pager_ringing' | 'silent';
 
 interface FmePagerModalProps {
   alarm: DispatchAlarm;
@@ -24,54 +31,186 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
   onDismiss,
   onOpenInMonitor,
 }) => {
+  const shouldRunFullSequence = !alreadyAcked;
+
+  const [phase, setPhase] = useState<AlarmSequencePhase>(() =>
+    shouldRunFullSequence ? 'gong_only' : 'silent'
+  );
   const [muted, setMuted] = useState(!soundEnabled || alreadyAcked);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [ackBusy, setAckBusy] = useState(false);
   const [ledOn, setLedOn] = useState(true);
   const [lcdPage, setLcdPage] = useState<0 | 1>(0);
-  const cyclesPlayedRef = useRef(0);
+
+  const gongAudioRef = useRef<HTMLAudioElement | null>(null);
+  const q96AudioRef = useRef<HTMLAudioElement | null>(null);
+  const popupTimerRef = useRef<number | null>(null);
+  const fallbackEndTimerRef = useRef<number | null>(null);
+  const q96LoopsPlayedRef = useRef(0);
+  const cancelledRef = useRef(false);
 
   const isSosi = alarm.priority === 'sosi';
 
-  // Originalgetreuer Swissphone Quattro XLS Alarmton:
-  // 1. Zyklus mit ZVEI-1 5-Ton-Folge + Quattro-XLS-Piezo-Weckton, danach Wiederholung bis Quittierung (max. 6 Zyklen)
-  useEffect(() => {
-    if (muted) return;
-    cyclesPlayedRef.current = 0;
+  const stopAllAudio = () => {
+    cancelledRef.current = true;
+    if (popupTimerRef.current !== null) {
+      window.clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = null;
+    }
+    if (fallbackEndTimerRef.current !== null) {
+      window.clearTimeout(fallbackEndTimerRef.current);
+      fallbackEndTimerRef.current = null;
+    }
+    if (gongAudioRef.current) {
+      gongAudioRef.current.onended = null;
+      gongAudioRef.current.onerror = null;
+      gongAudioRef.current.pause();
+      gongAudioRef.current.currentTime = 0;
+      gongAudioRef.current = null;
+    }
+    if (q96AudioRef.current) {
+      q96AudioRef.current.onended = null;
+      q96AudioRef.current.onerror = null;
+      q96AudioRef.current.pause();
+      q96AudioRef.current.currentTime = 0;
+      q96AudioRef.current = null;
+    }
+  };
 
-    const triggerCycle = (isFirst: boolean) => {
-      if (cyclesPlayedRef.current >= 6) return;
-      cyclesPlayedRef.current += 1;
-      playFmePagerAlarm(alarm.priority, isFirst);
-    };
+  const startQ96Ringing = () => {
+    if (cancelledRef.current) return;
+    setPhase('pager_ringing');
 
-    triggerCycle(true);
-    const intervalId = window.setInterval(() => {
-      if (cyclesPlayedRef.current >= 6) {
-        window.clearInterval(intervalId);
+    const q96 = new Audio(Q96_AUDIO_URL);
+    q96.preload = 'auto';
+    q96.volume = 1.0;
+    q96AudioRef.current = q96;
+    q96LoopsPlayedRef.current = 0;
+
+    const playLoop = () => {
+      if (cancelledRef.current) return;
+      if (q96LoopsPlayedRef.current >= MAX_Q96_LOOPS) {
+        setPhase('silent');
+        setMuted(true);
         return;
       }
-      triggerCycle(false);
-    }, 2800);
+      q96LoopsPlayedRef.current += 1;
+      q96.currentTime = 0;
+      void q96.play().catch(() => {
+        if (!cancelledRef.current) {
+          setAutoplayBlocked(true);
+        }
+      });
+    };
+
+    q96.onended = () => {
+      if (cancelledRef.current) return;
+      playLoop();
+    };
+
+    playLoop();
+  };
+
+  const startStrictAlarmSequence = () => {
+    stopAllAudio();
+    cancelledRef.current = false;
+    setAutoplayBlocked(false);
+    setMuted(false);
+
+    // 1. Gong sofort abspielen (Gong3-klang_ff957331.wav)
+    setPhase('gong_only');
+
+    const gong = new Audio(GONG_AUDIO_URL);
+    gong.preload = 'auto';
+    gong.volume = 1.0;
+    gongAudioRef.current = gong;
+
+    // 2. Noch während der Dauer des Gongs ploppt der Melder auf
+    popupTimerRef.current = window.setTimeout(() => {
+      if (!cancelledRef.current) {
+        setPhase((prev) => (prev === 'gong_only' ? 'gong_with_pager' : prev));
+      }
+    }, PAGER_POPUP_DELAY_MS);
+
+    let q96Started = false;
+    const handleGongFinished = () => {
+      if (cancelledRef.current || q96Started) return;
+      q96Started = true;
+      if (fallbackEndTimerRef.current !== null) {
+        window.clearTimeout(fallbackEndTimerRef.current);
+        fallbackEndTimerRef.current = null;
+      }
+      if (popupTimerRef.current !== null) {
+        window.clearTimeout(popupTimerRef.current);
+        popupTimerRef.current = null;
+      }
+      // 3. Sobald der Gong vollständig abgespielt ist, alarmiert der Melder akustisch mit swissphone_q96
+      startQ96Ringing();
+    };
+
+    gong.onended = handleGongFinished;
+    gong.onerror = handleGongFinished;
+
+    // Sicherheits-Fallback falls Browser das ended-Event nicht auslöst (Gong ist ~7s lang)
+    fallbackEndTimerRef.current = window.setTimeout(handleGongFinished, 9000);
+
+    void gong.play().catch(() => {
+      if (cancelledRef.current) return;
+      // Falls Browser Autoplay vor Nutzerinteraktion blockiert: Melder trotzdem sofort einblenden
+      setAutoplayBlocked(true);
+      setPhase('gong_with_pager');
+      if (fallbackEndTimerRef.current !== null) {
+        window.clearTimeout(fallbackEndTimerRef.current);
+        fallbackEndTimerRef.current = null;
+      }
+    });
+  };
+
+  // Startet den strikten Ablauf bei einem neuen Alarm (oder Testalarm)
+  useEffect(() => {
+    if (!shouldRunFullSequence) {
+      setPhase('silent');
+      setMuted(true);
+      return;
+    }
+
+    if (!soundEnabled) {
+      // Stumm-Modus: Melder trotzdem nach kurzer Gong-Vorlaufzeit einblenden, aber ohne Ton
+      setPhase('gong_only');
+      setMuted(true);
+      popupTimerRef.current = window.setTimeout(() => {
+        setPhase('silent');
+      }, PAGER_POPUP_DELAY_MS);
+      return () => {
+        stopAllAudio();
+      };
+    }
+
+    startStrictAlarmSequence();
 
     return () => {
-      window.clearInterval(intervalId);
+      stopAllAudio();
     };
-  }, [alarm.id, alarm.priority, muted]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alarm.id]);
 
   // Blinkende Alarm-LED im oberen Gehäusekranz
   useEffect(() => {
-    if (alreadyAcked && muted) {
+    if (phase === 'silent' && (alreadyAcked || muted)) {
       setLedOn(false);
       return;
     }
+    const intervalMs = phase === 'pager_ringing' ? 280 : 480;
     const id = window.setInterval(() => {
       setLedOn((v) => !v);
-    }, 360);
+    }, intervalMs);
     return () => window.clearInterval(id);
-  }, [alreadyAcked, muted]);
+  }, [alreadyAcked, muted, phase]);
 
   const handleAck = async () => {
+    stopAllAudio();
     setMuted(true);
+    setPhase('silent');
     if (soundEnabled) {
       playFmeAckBeep();
     }
@@ -89,7 +228,13 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
   };
 
   const handleToggleMute = () => {
-    setMuted((v) => !v);
+    if (muted || autoplayBlocked) {
+      startStrictAlarmSequence();
+    } else {
+      stopAllAudio();
+      setMuted(true);
+      setPhase('silent');
+    }
   };
 
   const handleCyclePage = () => {
@@ -106,12 +251,20 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
       ? myVehicleCallsigns
       : alarm.vehicles.map((v) => v.callsign);
 
+  // Schritt 1: Während der ersten Sekunden des Wachgongs noch keinen Melder anzeigen
+  if (phase === 'gong_only') {
+    return null;
+  }
+
+  const isActivelyRinging = phase === 'pager_ringing' && !muted;
+  const isGongPlaying = phase === 'gong_with_pager' && !muted && !autoplayBlocked;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="SWASSCALL BUSS Funkmeldeempfänger"
-      className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-[fadeIn_180ms_ease-out]"
     >
       <div className="flex flex-col items-center gap-3.5 max-w-full">
         {/* SWASSCALL BUSS Melder-Gehäuse (originalgetreu nach Vorlage) */}
@@ -155,6 +308,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  stopAllAudio();
                   setMuted(true);
                   onDismiss();
                 }}
@@ -168,7 +322,6 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
 
             {/* Charakteristische V-förmige schwarze Frontplatte (wie Vorlage) */}
             <div className="relative">
-              {/* SVG V-Frontplatte mit dezenter Kanten-Kontur */}
               <svg
                 viewBox="0 0 304 402"
                 preserveAspectRatio="none"
@@ -196,7 +349,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                 />
               </svg>
 
-              {/* Seitliche Griffkerben am grauen Außenkörper (links & rechts) */}
+              {/* Seitliche Griffkerben am grauen Außenkörper */}
               <div
                 aria-hidden="true"
                 className="absolute -left-2.5 top-28 flex flex-col gap-2 opacity-60"
@@ -220,14 +373,13 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                 <div className="w-full rounded-[7px] border-[3px] border-[#111214] bg-[#0e1011] p-[2px] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.14)]">
                   <div
                     className={`w-full min-h-[146px] rounded-[4px] px-2.5 py-2 font-mono text-[#1f3012] flex flex-col justify-between transition-all ${
-                      ledOn && !muted
+                      (isActivelyRinging || isGongPlaying) && ledOn
                         ? 'bg-gradient-to-b from-[#dcffa8] via-[#c7f48d] to-[#b3e674] shadow-[inset_0_0_18px_rgba(120,190,45,0.45),0_0_16px_rgba(182,242,102,0.35)]'
                         : 'bg-gradient-to-b from-[#c8ef96] via-[#b8e480] to-[#a7d66d] shadow-[inset_0_0_14px_rgba(70,115,25,0.35)]'
                     }`}
                   >
-                    {/* LCD Statuszeile: Batterie · Lautsprecher · Uhrzeit (wie Vorlage) */}
+                    {/* LCD Statuszeile */}
                     <div className="flex items-center justify-between text-[11px] font-bold tracking-wider border-b border-[#1f3012]/25 pb-1">
-                      {/* Pixel-Batterie */}
                       <div className="flex items-center gap-0.5" aria-hidden="true">
                         <div className="w-5 h-2.5 border border-[#1f3012] rounded-[1px] p-[1px] flex items-center gap-[1px]">
                           <span className="h-full w-1.5 bg-[#1f3012]" />
@@ -237,7 +389,6 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                         <span className="w-[2px] h-1.5 bg-[#1f3012]" />
                       </div>
 
-                      {/* Lautsprecher-Symbol */}
                       <div className="flex items-center gap-1">
                         {muted ? (
                           <VolumeX className="w-3.5 h-3.5 text-[#1f3012]/70" />
@@ -245,11 +396,16 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                           <Volume2 className="w-3.5 h-3.5 text-[#1f3012]" />
                         )}
                         <span className="text-[9px] font-extrabold tracking-tight">
-                          {isTestMode ? 'TEST' : isSosi ? 'SOSI' : 'INFO'}
+                          {isGongPlaying
+                            ? 'GONG'
+                            : isTestMode
+                            ? 'TEST'
+                            : isSosi
+                            ? 'SOSI'
+                            : 'INFO'}
                         </span>
                       </div>
 
-                      {/* Uhrzeit im Stil "19 29" */}
                       <span className="tabular-nums text-[12px] font-extrabold tracking-widest">
                         {alarmTimeHM.replace(':', ' ')}
                       </span>
@@ -339,8 +495,8 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                     <button
                       type="button"
                       onClick={handleToggleMute}
-                      title={muted ? 'Alarmton wieder einschalten' : 'Alarmton ausschalten'}
-                      aria-label={muted ? 'Alarmton einschalten' : 'Alarmton ausschalten'}
+                      title={muted ? 'Alarmton abspielen' : 'Alarmton ausschalten'}
+                      aria-label={muted ? 'Alarmton abspielen' : 'Alarmton ausschalten'}
                       className="w-[40px] h-[40px] rounded-full bg-gradient-to-b from-[#7b7e85] via-[#5c5f66] to-[#3f4247] border border-zinc-400/35 shadow-[0_4px_8px_rgba(0,0,0,0.8),inset_0_2px_3px_rgba(255,255,255,0.28)] active:translate-y-0.5 transition-all cursor-pointer"
                     >
                       <span className="sr-only">Ton umschalten</span>
@@ -373,6 +529,16 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
 
         {/* Kompakte Bedienhilfe & Schnellaktionen unterhalb des Melders */}
         <div className="w-[332px] max-w-[calc(100vw-2.5rem)] rounded-xl border border-slate-800 bg-slate-950/95 px-3.5 py-2.5 space-y-2 text-center shadow-xl">
+          {autoplayBlocked && (
+            <button
+              type="button"
+              onClick={startStrictAlarmSequence}
+              className="w-full py-1.5 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors"
+            >
+              Alarmton abspielen (Gong + Melder)
+            </button>
+          )}
+
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
             <button
               type="button"
@@ -405,6 +571,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
             <button
               type="button"
               onClick={() => {
+                stopAllAudio();
                 setMuted(true);
                 if (!alreadyAcked) {
                   void onAcknowledge(alarm.id);
