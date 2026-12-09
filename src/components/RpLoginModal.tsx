@@ -71,20 +71,31 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
         body: JSON.stringify(payload),
       });
 
-      const data = (await res.json()) as {
-        token?: string;
-        user?: RpUser;
-        error?: string;
-      };
+      const rawText = await res.text();
+      let data: { token?: string; user?: RpUser; error?: string } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as { token?: string; user?: RpUser; error?: string };
+        } catch {
+          data = {};
+        }
+      }
 
       if (!res.ok || !data.token || !data.user) {
-        setError(data.error || 'Anmeldung fehlgeschlagen.');
+        setError(
+          data.error ||
+            (res.status >= 500
+              ? 'Server kurzzeitig nicht bereit – bitte in wenigen Sekunden erneut versuchen.'
+              : mode === 'register'
+              ? 'Registrierung fehlgeschlagen. Bitte Eingaben prüfen.'
+              : 'Anmeldung fehlgeschlagen.')
+        );
         return;
       }
 
       onSuccess(data.token, data.user);
     } catch {
-      setError('Verbindung zum Anmelde-Server fehlgeschlagen.');
+      setError('Verbindung zum Anmelde-Server fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.');
     } finally {
       setLoading(false);
     }

@@ -78,8 +78,8 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
     if (!isAdmin || !rpToken) return;
     setUError(null);
     setUSuccess(null);
-    if (!uName.trim() || uPassword.length < 8) {
-      setUError('Bitte einen RP-Namen und ein Passwort mit mindestens 8 Zeichen eingeben.');
+    if (!uName.trim() || uPassword.length < 6) {
+      setUError('Bitte einen RP-Namen und ein Passwort mit mindestens 6 Zeichen eingeben.');
       return;
     }
     setUBusy(true);
@@ -98,9 +98,22 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           role: uRole,
         }),
       });
-      const data = (await res.json()) as { user?: { rpName: string }; error?: string };
+      const rawText = await res.text();
+      let data: { user?: { rpName: string }; error?: string } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as { user?: { rpName: string }; error?: string };
+        } catch {
+          data = {};
+        }
+      }
       if (!res.ok) {
-        setUError(data.error || 'Benutzer konnte nicht angelegt werden.');
+        setUError(
+          data.error ||
+            (res.status >= 500
+              ? 'Server kurzzeitig nicht bereit – bitte kurz warten und erneut versuchen.'
+              : 'Benutzer konnte nicht angelegt werden.')
+        );
         return;
       }
       const createdName = data.user?.rpName || uName.trim();
@@ -232,16 +245,16 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Startpasswort (mind. 8 Zeichen)
+                  Startpasswort (mind. 6 Zeichen)
                 </label>
                 <input
                   type="password"
                   required
-                  minLength={8}
+                  minLength={6}
                   maxLength={100}
                   value={uPassword}
                   onChange={(e) => setUPassword(e.target.value)}
-                  placeholder="Mindestens 8 Zeichen"
+                  placeholder="Mindestens 6 Zeichen"
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>

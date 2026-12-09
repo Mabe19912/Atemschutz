@@ -148,9 +148,22 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           role,
         }),
       });
-      const data = (await res.json()) as { user?: AdminUserRow; error?: string };
+      const rawText = await res.text();
+      let data: { user?: AdminUserRow; error?: string } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as { user?: AdminUserRow; error?: string };
+        } catch {
+          data = {};
+        }
+      }
       if (!res.ok || !data.user) {
-        setError(data.error || 'Benutzer konnte nicht erstellt werden.');
+        setError(
+          data.error ||
+            (res.status >= 500
+              ? 'Server kurzzeitig nicht bereit – bitte kurz warten und erneut versuchen.'
+              : 'Benutzer konnte nicht erstellt werden.')
+        );
         return;
       }
       setUsers((prev) => [...prev, data.user!]);

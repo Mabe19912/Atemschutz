@@ -1,26 +1,21 @@
+import 'dotenv/config';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
-import dotenv from 'dotenv';
-import { and, asc, desc, eq, ne, notInArray, sql } from 'drizzle-orm';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
-import { db, pool } from './src/db/index.ts';
-import {
-  appMeta,
-  chatMessages,
-  dispatchAlarms,
-  firefighters,
-  rpStates,
-  scbaRecordedSessions,
-  users,
-  vehicles,
-  watchRosterSlots,
-  weeklyDutyStats,
-} from './src/db/schema.ts';
+import { pool } from './src/db/index.ts';
+import { getStore, isStoreInitialized } from './src/db/store.ts';
+import type {
+  AppStore,
+  ChatMessageRow,
+  DefaultVehicleSeed,
+  DispatchAlarmRow,
+  FirefighterRow,
+  UserRow,
+  VehicleRow,
+} from './src/db/types.ts';
 import { verifyFirebaseBearerToken } from './src/middleware/auth.ts';
-
-dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -60,15 +55,6 @@ interface DispatchAck {
   ackedAt: string;
 }
 
-interface ChatMessageRecord {
-  id: string;
-  senderId: string;
-  senderName: string;
-  senderRank: string;
-  text: string;
-  createdAt: string;
-}
-
 interface AuthedRpUser {
   id: string;
   rpName: string;
@@ -88,13 +74,7 @@ const ALLOWED_VEHICLE_STATUS = new Set<string>(['einsatzbereit', 'im_einsatz', '
 const ALLOWED_FF_STATUS = new Set<string>(['ready', 'training', 'locked']);
 const ALLOWED_SCBA_TYPES = new Set<string>(['300_6L', '300_2x6L', '300_6_8L', '200_4L']);
 
-const DEFAULT_USER_VEHICLES: Array<{
-  id: string;
-  callsign: string;
-  vehicleType: string;
-  station: string;
-  crewSize: string;
-}> = [
+const DEFAULT_USER_VEHICLES: DefaultVehicleSeed[] = [
   { id: 'veh_fk2_hlf1', callsign: 'Florian Köln 2 HLF 1', vehicleType: 'HLF', station: 'Feuerwache 2', crewSize: '1/5' },
   { id: 'veh_fk2_hlf2', callsign: 'Florian Köln 2 HLF 2', vehicleType: 'HLF', station: 'Feuerwache 2', crewSize: '1/5' },
   { id: 'veh_fk2_tlf3000_1', callsign: 'Florian Köln 2 TLF3000 1', vehicleType: 'TLF 3000', station: 'Feuerwache 2', crewSize: '1/2' },
@@ -102,6 +82,10 @@ const DEFAULT_USER_VEHICLES: Array<{
   { id: 'veh_fk2_elw2_1', callsign: 'Florian Köln 2 ELW 2.1', vehicleType: 'ELW 2', station: 'Feuerwache 2', crewSize: '1/5' },
   { id: 'veh_fk2_dlk23_1', callsign: 'Florian Köln 2 DLk 23 1', vehicleType: 'DLK 23/12', station: 'Feuerwache 2', crewSize: '1/2' },
 ];
+
+async function ensureStore(): Promise<AppStore> {
+  return getStore(DEFAULT_USER_VEHICLES);
+}
 
 function isDesignatedAdminName(name: string): boolean {
   const lower = (name || '').toLowerCase();
@@ -160,6 +144,18 @@ function safeParseJsonArray<T>(raw: string | undefined | null): T[] {
   } catch {
     return [];
   }
+}
+
+function isUniqueViolationError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as { code?: string; message?: string; cause?: { code?: string; message?: string } };
+  const code = errObj.code || errObj.cause?.code || '';
+  const msg = `${errObj.message || ''} ${errObj.cause?.message || ''}`;
+  return (
+    code === '23505' ||
+    code === 'ERR_SQLITE_ERROR' && msg.toUpperCase().includes('UNIQUE') ||
+    msg.toUpperCase().includes('UNIQUE CONSTRAINT FAILED')
+  );
 }
 
 // Weekly duty & SCBA time tracking with automatic reset every Sunday at 23:59 (Europe/Berlin)
@@ -266,68 +262,7 @@ function getGermanDutyWeekInfo(now: Date = new Date()): {
   return { weekKey, weekLabel, nextResetIso, nextResetLabel };
 }
 
-// Lazy per-process initialization (no eager startup DB probes)
 let cachedSessionSecret: string | null = null;
-let initPromise: Promise<void> | null = null;
-
-async function ensureAppInitialized(): Promise<void> {
-  if (!initPromise) {
-    initPromise = (async () => {
-      try {
-        // 1. Ensure Werner Prinz always holds admin role if present
-        await db
-          .update(users)
-          .set({ role: 'admin', deletedAt: '' })
-          .where(sql`LOWER(${users.rpName}) LIKE '%werner%prinz%'`);
-
-        // 2. Safety net: if active users exist and none is admin, promote earliest active user
-        const activeAdmins = await db
-          .select({ id: users.id })
-          .from(users)
-          .where(and(eq(users.role, 'admin'), eq(users.deletedAt, '')))
-          .limit(1);
-
-        if (activeAdmins.length === 0) {
-          const earliest = await db
-            .select({ id: users.id })
-            .from(users)
-            .where(eq(users.deletedAt, ''))
-            .orderBy(asc(users.createdAt))
-            .limit(1);
-          if (earliest[0]) {
-            await db.update(users).set({ role: 'admin' }).where(eq(users.id, earliest[0].id));
-          }
-        }
-
-        // 3. Seed default Feuerwache 2 vehicles once if vehicles table is empty
-        const existingVehicles = await db.select({ id: vehicles.id }).from(vehicles).limit(1);
-        if (existingVehicles.length === 0) {
-          const seedCreatedAt = new Date().toISOString();
-          for (const v of DEFAULT_USER_VEHICLES) {
-            await db
-              .insert(vehicles)
-              .values({
-                id: v.id,
-                callsign: v.callsign,
-                vehicleType: v.vehicleType,
-                station: v.station,
-                crewSize: v.crewSize,
-                status: 'einsatzbereit',
-                crewJson: '[]',
-                createdAt: seedCreatedAt,
-              })
-              .onConflictDoNothing();
-          }
-        }
-      } catch (error) {
-        initPromise = null;
-        console.error('Lazy initialization failed:', error);
-        throw new Error('Datenbankinitialisierung fehlgeschlagen.', { cause: error });
-      }
-    })();
-  }
-  await initPromise;
-}
 
 async function getSessionSecret(): Promise<string> {
   if (cachedSessionSecret) return cachedSessionSecret;
@@ -336,26 +271,14 @@ async function getSessionSecret(): Promise<string> {
     return cachedSessionSecret;
   }
   try {
-    const existing = await db
-      .select({ value: appMeta.value })
-      .from(appMeta)
-      .where(eq(appMeta.key, 'session_secret'))
-      .limit(1);
-    if (existing[0]?.value && existing[0].value.length >= 32) {
-      cachedSessionSecret = existing[0].value;
+    const store = await ensureStore();
+    const existing = await store.getMeta('session_secret');
+    if (existing && existing.length >= 32) {
+      cachedSessionSecret = existing;
       return cachedSessionSecret;
     }
     const generated = crypto.randomBytes(32).toString('hex');
-    await db
-      .insert(appMeta)
-      .values({ key: 'session_secret', value: generated })
-      .onConflictDoNothing();
-    const afterInsert = await db
-      .select({ value: appMeta.value })
-      .from(appMeta)
-      .where(eq(appMeta.key, 'session_secret'))
-      .limit(1);
-    cachedSessionSecret = afterInsert[0]?.value || generated;
+    cachedSessionSecret = await store.setMetaIfMissing('session_secret', generated);
     return cachedSessionSecret;
   } catch {
     const fallback = crypto.randomBytes(32).toString('hex');
@@ -365,34 +288,18 @@ async function getSessionSecret(): Promise<string> {
 }
 
 async function ensureWeeklyRollover(onRolledOver?: () => void) {
+  const store = await ensureStore();
   const info = getGermanDutyWeekInfo();
-  const row = await db
-    .select({ value: appMeta.value })
-    .from(appMeta)
-    .where(eq(appMeta.key, 'current_duty_week_key'))
-    .limit(1);
+  const currentKey = await store.getMeta('current_duty_week_key');
 
-  if (!row[0] || row[0].value !== info.weekKey) {
+  if (!currentKey || currentKey !== info.weekKey) {
     const nowIso = new Date().toISOString();
-    const activeRows = await db
-      .select({ id: users.id, clockedInAt: users.clockedInAt })
-      .from(users)
-      .where(and(eq(users.clockedIn, 1), eq(users.deletedAt, '')));
-
+    const activeRows = await store.listClockedInUsers();
     for (const r of activeRows) {
-      await db.update(users).set({ clockedInAt: nowIso }).where(eq(users.id, r.id));
+      await store.updateUser(r.id, { clockedInAt: nowIso });
     }
-
-    await db.delete(weeklyDutyStats).where(ne(weeklyDutyStats.weekKey, info.weekKey));
-    await db.delete(scbaRecordedSessions).where(ne(scbaRecordedSessions.weekKey, info.weekKey));
-    await db
-      .insert(appMeta)
-      .values({ key: 'current_duty_week_key', value: info.weekKey })
-      .onConflictDoUpdate({
-        target: appMeta.key,
-        set: { value: info.weekKey },
-      });
-
+    await store.pruneOldDutyWeeks(info.weekKey);
+    await store.setMeta('current_duty_week_key', info.weekKey);
     onRolledOver?.();
   }
 
@@ -403,14 +310,14 @@ const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const revokedTokens = new Set<string>();
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
-function checkRateLimit(key: string): boolean {
+function checkRateLimit(key: string, maxRequests = 30): boolean {
   const now = Date.now();
   const entry = loginAttempts.get(key);
   if (!entry || entry.resetAt <= now) {
     loginAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
     return true;
   }
-  if (entry.count >= 15) return false;
+  if (entry.count >= maxRequests) return false;
   entry.count += 1;
   return true;
 }
@@ -463,23 +370,18 @@ function verifyToken(token: string, secret: string): TokenPayload | null {
 }
 
 async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null> {
-  await ensureAppInitialized();
+  const store = await ensureStore();
   const secret = await getSessionSecret();
 
   // 1. Try RP session token first
   const rpPayload = verifyToken(token, secret);
   if (rpPayload) {
-    const rows = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, rpPayload.uid))
-      .limit(1);
-    const row = rows[0];
+    const row = await store.getUserById(rpPayload.uid);
     if (!row || row.deletedAt) return null;
 
     let effectiveRole = normalizeRole(row.role);
     if (isDesignatedAdminName(row.rpName) && effectiveRole !== 'admin') {
-      await db.update(users).set({ role: 'admin' }).where(eq(users.id, row.id));
+      await store.updateUser(row.id, { role: 'admin' });
       effectiveRole = 'admin';
     }
 
@@ -494,7 +396,7 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     };
   }
 
-  // 2. Fallback: verify Firebase Auth ID token (Google Login) and upsert into PostgreSQL users
+  // 2. Fallback: verify Firebase Auth ID token (Google Login) and upsert into users
   const decoded = await verifyFirebaseBearerToken(token);
   if (!decoded) return null;
 
@@ -502,72 +404,54 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   const email = (decoded.email || '').trim();
   const displayName = (decoded.name || email.split('@')[0] || 'Einsatzkraft').trim().slice(0, 64);
 
-  const existingByUid = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
-  if (existingByUid[0]) {
-    const row = existingByUid[0];
-    if (row.deletedAt) return null;
-    let effectiveRole = normalizeRole(row.role);
-    if (isDesignatedAdminName(row.rpName) && effectiveRole !== 'admin') {
-      await db.update(users).set({ role: 'admin' }).where(eq(users.id, row.id));
+  const existingByUid = await store.getUserByUid(uid);
+  if (existingByUid) {
+    if (existingByUid.deletedAt) return null;
+    let effectiveRole = normalizeRole(existingByUid.role);
+    if (isDesignatedAdminName(existingByUid.rpName) && effectiveRole !== 'admin') {
+      await store.updateUser(existingByUid.id, { role: 'admin' });
       effectiveRole = 'admin';
     }
     return {
-      id: row.id,
-      rpName: row.rpName,
-      rank: row.rank,
-      station: row.station,
+      id: existingByUid.id,
+      rpName: existingByUid.rpName,
+      rank: existingByUid.rank,
+      station: existingByUid.station,
       role: effectiveRole,
-      clockedIn: Boolean(row.clockedIn),
-      clockedInAt: row.clockedInAt || '',
+      clockedIn: Boolean(existingByUid.clockedIn),
+      clockedInAt: existingByUid.clockedInAt || '',
     };
   }
 
-  // Upsert Firebase Google user safely
   let candidateName = displayName.length >= 2 ? displayName : `Nutzer ${uid.slice(0, 6)}`;
   let candidateLower = candidateName.toLowerCase();
-  const nameConflict = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.rpNameLower, candidateLower))
-    .limit(1);
-  if (nameConflict.length > 0) {
+  const nameConflict = await store.getUserByRpNameLower(candidateLower);
+  if (nameConflict) {
     candidateName = `${candidateName.slice(0, 56)} (${uid.slice(0, 4)})`;
     candidateLower = candidateName.toLowerCase();
   }
 
-  const activeCountRows = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(users)
-    .where(eq(users.deletedAt, ''));
-  const isFirst = (activeCountRows[0]?.count ?? 0) === 0;
+  const isFirst = (await store.countActiveUsers()) === 0;
   const role: UserRole = isFirst || isDesignatedAdminName(candidateName) ? 'admin' : 'user';
   const id = `fb_${crypto.randomBytes(10).toString('hex')}`;
   const createdAt = new Date().toISOString();
 
-  const inserted = await db
-    .insert(users)
-    .values({
-      id,
-      uid,
-      email,
-      rpName: candidateName,
-      rpNameLower: candidateLower,
-      rank: '',
-      station: 'Feuerwache 2',
-      role,
-      clockedIn: 0,
-      clockedInAt: '',
-      passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
-      createdAt,
-      deletedAt: '',
-    })
-    .onConflictDoUpdate({
-      target: users.uid,
-      set: { email },
-    })
-    .returning();
+  const row = await store.upsertFirebaseUser({
+    id,
+    uid,
+    email,
+    rpName: candidateName,
+    rpNameLower: candidateLower,
+    rank: '',
+    station: 'Feuerwache 2',
+    role,
+    clockedIn: 0,
+    clockedInAt: '',
+    passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
+    createdAt,
+    deletedAt: '',
+  });
 
-  const row = inserted[0];
   return {
     id: row.id,
     rpName: row.rpName,
@@ -609,7 +493,7 @@ function requireRpAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   next();
 }
 
-function mapVehicleRow(r: typeof vehicles.$inferSelect) {
+function mapVehicleRow(r: VehicleRow) {
   const crew = parseCrewJson(r.crewJson);
   return {
     id: r.id,
@@ -624,7 +508,7 @@ function mapVehicleRow(r: typeof vehicles.$inferSelect) {
   };
 }
 
-function mapFirefighterRow(r: typeof firefighters.$inferSelect) {
+function mapFirefighterRow(r: FirefighterRow) {
   return {
     id: r.id,
     ownerId: 'shared',
@@ -638,7 +522,7 @@ function mapFirefighterRow(r: typeof firefighters.$inferSelect) {
   };
 }
 
-function mapDispatchAlarmRow(r: typeof dispatchAlarms.$inferSelect) {
+function mapDispatchAlarmRow(r: DispatchAlarmRow) {
   return {
     id: r.id,
     alarmNumber: r.alarmNumber,
@@ -660,37 +544,23 @@ function mapDispatchAlarmRow(r: typeof dispatchAlarms.$inferSelect) {
 }
 
 async function listAllVehicles() {
-  const rows = await db
-    .select()
-    .from(vehicles)
-    .orderBy(asc(vehicles.createdAt), asc(vehicles.callsign));
-  return rows.map(mapVehicleRow);
+  const store = await ensureStore();
+  return (await store.listVehicles()).map(mapVehicleRow);
 }
 
 async function listAllFirefighters() {
-  const rows = await db
-    .select()
-    .from(firefighters)
-    .orderBy(asc(firefighters.name));
-  return rows.map(mapFirefighterRow);
+  const store = await ensureStore();
+  return (await store.listFirefighters()).map(mapFirefighterRow);
 }
 
 async function listRecentDispatchAlarms() {
-  const rows = await db
-    .select()
-    .from(dispatchAlarms)
-    .orderBy(desc(dispatchAlarms.createdAt))
-    .limit(40);
-  return rows.map(mapDispatchAlarmRow);
+  const store = await ensureStore();
+  return (await store.listRecentDispatchAlarms(40)).map(mapDispatchAlarmRow);
 }
 
-async function loadRecentChatMessages(): Promise<ChatMessageRecord[]> {
-  const rows = await db
-    .select()
-    .from(chatMessages)
-    .orderBy(desc(chatMessages.createdAt))
-    .limit(100);
-  return rows.reverse();
+async function loadRecentChatMessages(): Promise<ChatMessageRow[]> {
+  const store = await ensureStore();
+  return store.listRecentChatMessages(100);
 }
 
 async function insertChatMessage(
@@ -698,8 +568,9 @@ async function insertChatMessage(
   senderName: string,
   senderRank: string,
   text: string
-): Promise<ChatMessageRecord> {
-  const record: ChatMessageRecord = {
+): Promise<ChatMessageRow> {
+  const store = await ensureStore();
+  const record: ChatMessageRow = {
     id: `msg_${crypto.randomBytes(8).toString('hex')}`,
     senderId,
     senderName,
@@ -707,25 +578,14 @@ async function insertChatMessage(
     text: text.trim().slice(0, 600),
     createdAt: new Date().toISOString(),
   };
-  await db.insert(chatMessages).values(record);
-
-  const keepIds = await db
-    .select({ id: chatMessages.id })
-    .from(chatMessages)
-    .orderBy(desc(chatMessages.createdAt))
-    .limit(150);
-  if (keepIds.length >= 150) {
-    await db
-      .delete(chatMessages)
-      .where(notInArray(chatMessages.id, keepIds.map((r) => r.id)));
-  }
+  await store.insertChatMessage(record, 150);
   return record;
 }
 
 async function buildWatchRosterPayload() {
-  const metaRows = await db.select().from(appMeta);
-  const metaMap = new Map(metaRows.map((m) => [m.key, m.value]));
-  const rows = await db.select().from(watchRosterSlots);
+  const store = await ensureStore();
+  const metaMap = await store.getAllMeta();
+  const rows = await store.listWatchRosterSlots();
 
   const assignments: Record<
     string,
@@ -762,8 +622,9 @@ async function buildWatchRosterPayload() {
 }
 
 async function removeUserFromAllVehicles(userId: string, rpName: string): Promise<boolean> {
+  const store = await ensureStore();
   const lowerName = rpName.trim().toLowerCase();
-  const rows = await db.select().from(vehicles);
+  const rows = await store.listVehicles();
   let changed = false;
   for (const r of rows) {
     const crew = parseCrewJson(r.crewJson);
@@ -771,10 +632,7 @@ async function removeUserFromAllVehicles(userId: string, rpName: string): Promis
       (m) => !(m.userId === userId || m.name.trim().toLowerCase() === lowerName)
     );
     if (filtered.length !== crew.length) {
-      await db
-        .update(vehicles)
-        .set({ crewJson: JSON.stringify(filtered) })
-        .where(eq(vehicles.id, r.id));
+      await store.updateVehicle(r.id, { crewJson: JSON.stringify(filtered) });
       changed = true;
     }
   }
@@ -783,7 +641,7 @@ async function removeUserFromAllVehicles(userId: string, rpName: string): Promis
 
 async function startServer() {
   const app = express();
-  app.set('trust proxy', 1);
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '2mb' }));
 
   const authedChatSockets = new Map<
@@ -819,9 +677,9 @@ async function startServer() {
     return delivered;
   };
 
-  // Automatic Sunday 23:59 Europe/Berlin weekly duty stats reset check (guarded lazily after first use)
+  // Automatic Sunday 23:59 Europe/Berlin weekly duty stats reset check (only after lazy store init)
   setInterval(() => {
-    if (!initPromise) return;
+    if (!isStoreInitialized()) return;
     void ensureWeeklyRollover(() => {
       broadcastEvent({ type: 'users:updated' });
     }).catch(() => {
@@ -833,15 +691,16 @@ async function startServer() {
 
   app.post('/api/auth/register', async (req: Request, res: Response) => {
     try {
-      await ensureAppInitialized();
+      const store = await ensureStore();
       const ip = req.ip || 'local';
-      if (!checkRateLimit(`reg:${ip}`)) {
+      if (!checkRateLimit(`reg:${ip}`, 100)) {
         res.status(429).json({ error: 'Zu viele Anfragen. Bitte kurz warten.' });
         return;
       }
 
       const body = (req.body || {}) as Record<string, unknown>;
-      const rpName = typeof body.rpName === 'string' ? body.rpName.trim() : '';
+      const rpName =
+        typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
       const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
@@ -856,29 +715,28 @@ async function startServer() {
       }
 
       const rpNameLower = rpName.toLowerCase();
-      const existing = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.rpNameLower, rpNameLower))
-        .limit(1);
+      const existing = await store.getUserByRpNameLower(rpNameLower);
 
-      if (existing.length > 0) {
+      if (existing) {
+        if (existing.deletedAt) {
+          res.status(409).json({
+            error:
+              'Dieses Konto wurde deaktiviert. Bitte einen Administrator in der Benutzerverwaltung um Wiederherstellung.',
+          });
+          return;
+        }
         res.status(409).json({ error: 'Dieser RP-Name ist bereits registriert.' });
         return;
       }
 
-      const activeCountRows = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(users)
-        .where(eq(users.deletedAt, ''));
-      const isFirstUser = (activeCountRows[0]?.count ?? 0) === 0;
+      const isFirstUser = (await store.countActiveUsers()) === 0;
       const role: UserRole = isFirstUser || isDesignatedAdminName(rpName) ? 'admin' : 'user';
 
       const id = `rp_${crypto.randomBytes(10).toString('hex')}`;
       const passwordHash = hashPassword(password);
       const createdAt = new Date().toISOString();
 
-      await db.insert(users).values({
+      await store.insertUser({
         id,
         email: '',
         rpName,
@@ -903,6 +761,10 @@ async function startServer() {
         user: { id, rpName, rank, station, role, clockedIn: false, clockedInAt: '' },
       });
     } catch (error) {
+      if (isUniqueViolationError(error)) {
+        res.status(409).json({ error: 'Dieser RP-Name ist bereits registriert.' });
+        return;
+      }
       console.error('Register error:', error);
       res.status(500).json({ error: 'Registrierung fehlgeschlagen. Bitte erneut versuchen.' });
     }
@@ -910,15 +772,16 @@ async function startServer() {
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try {
-      await ensureAppInitialized();
+      const store = await ensureStore();
       const ip = req.ip || 'local';
-      if (!checkRateLimit(`login:${ip}`)) {
+      if (!checkRateLimit(`login:${ip}`, 40)) {
         res.status(429).json({ error: 'Zu viele Anmeldeversuche. Bitte später erneut versuchen.' });
         return;
       }
 
       const body = (req.body || {}) as Record<string, unknown>;
-      const rpName = typeof body.rpName === 'string' ? body.rpName.trim() : '';
+      const rpName =
+        typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
 
       if (!rpName || !password) {
@@ -926,12 +789,7 @@ async function startServer() {
         return;
       }
 
-      const rows = await db
-        .select()
-        .from(users)
-        .where(eq(users.rpNameLower, rpName.toLowerCase()))
-        .limit(1);
-      const row = rows[0];
+      const row = await store.getUserByRpNameLower(rpName.toLowerCase());
 
       if (!row || !verifyPassword(password, row.passwordHash)) {
         res.status(401).json({ error: 'RP-Name oder Passwort ist falsch.' });
@@ -940,14 +798,15 @@ async function startServer() {
 
       if (row.deletedAt) {
         res.status(403).json({
-          error: 'Dieses Konto ist derzeit deaktiviert. Ein Administrator kann es in der Benutzerverwaltung jederzeit wiederherstellen.',
+          error:
+            'Dieses Konto ist derzeit deaktiviert. Ein Administrator kann es in der Benutzerverwaltung jederzeit wiederherstellen.',
         });
         return;
       }
 
       let effectiveRole = normalizeRole(row.role);
       if (isDesignatedAdminName(row.rpName) && effectiveRole !== 'admin') {
-        await db.update(users).set({ role: 'admin' }).where(eq(users.id, row.id));
+        await store.updateUser(row.id, { role: 'admin' });
         effectiveRole = 'admin';
       }
 
@@ -999,12 +858,10 @@ async function startServer() {
 
   app.post('/api/duty/clock-in', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       await ensureWeeklyRollover();
       const nowIso = new Date().toISOString();
-      await db
-        .update(users)
-        .set({ clockedIn: 1, clockedInAt: nowIso })
-        .where(eq(users.id, req.rpUser!.id));
+      await store.updateUser(req.rpUser!.id, { clockedIn: 1, clockedInAt: nowIso });
       broadcastEvent({ type: 'users:updated' });
       res.json({ clockedIn: true, clockedInAt: nowIso });
     } catch (error) {
@@ -1015,14 +872,10 @@ async function startServer() {
 
   app.post('/api/duty/clock-out', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const weekInfo = await ensureWeeklyRollover();
       const userId = req.rpUser!.id;
-      const rows = await db
-        .select({ clockedIn: users.clockedIn, clockedInAt: users.clockedInAt })
-        .from(users)
-        .where(eq(users.id, userId))
-        .limit(1);
-      const current = rows[0];
+      const current = await store.getUserById(userId);
 
       const nowIso = new Date().toISOString();
       let sessionSeconds = 0;
@@ -1033,31 +886,10 @@ async function startServer() {
         }
       }
 
-      await db
-        .update(users)
-        .set({ clockedIn: 0, clockedInAt: '' })
-        .where(eq(users.id, userId));
+      await store.updateUser(userId, { clockedIn: 0, clockedInAt: '' });
 
       if (sessionSeconds > 0) {
-        await db
-          .insert(weeklyDutyStats)
-          .values({
-            weekKey: weekInfo.weekKey,
-            userId,
-            dutySeconds: sessionSeconds,
-            dutySessions: 1,
-            scbaSeconds: 0,
-            scbaSessions: 0,
-            updatedAt: nowIso,
-          })
-          .onConflictDoUpdate({
-            target: [weeklyDutyStats.weekKey, weeklyDutyStats.userId],
-            set: {
-              dutySeconds: sql`${weeklyDutyStats.dutySeconds} + ${sessionSeconds}`,
-              dutySessions: sql`${weeklyDutyStats.dutySessions} + 1`,
-              updatedAt: nowIso,
-            },
-          });
+        await store.addDutyTime(weekInfo.weekKey, userId, sessionSeconds, 1, nowIso);
       }
 
       broadcastEvent({ type: 'users:updated' });
@@ -1070,6 +902,7 @@ async function startServer() {
 
   app.post('/api/duty/scba-session', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const weekInfo = await ensureWeeklyRollover();
       const body = (req.body || {}) as Record<string, unknown>;
       const squadId = typeof body.squadId === 'string' ? body.squadId.trim().slice(0, 80) : '';
@@ -1084,11 +917,7 @@ async function startServer() {
         return;
       }
 
-      const activeUsersList = await db
-        .select({ id: users.id, rpNameLower: users.rpNameLower })
-        .from(users)
-        .where(eq(users.deletedAt, ''));
-
+      const activeUsersList = await store.listActiveUsersOrderedByDuty();
       const userByLower = new Map(activeUsersList.map((u) => [u.rpNameLower, u.id]));
       const nowIso = new Date().toISOString();
       let recordedCount = 0;
@@ -1101,40 +930,14 @@ async function startServer() {
         if (!matchedUserId) continue;
 
         const dedupKey = `${weekInfo.weekKey}:${squadId}:${matchedUserId}`;
-        const inserted = await db
-          .insert(scbaRecordedSessions)
-          .values({
-            dedupKey,
-            weekKey: weekInfo.weekKey,
-            userId: matchedUserId,
-            durationSeconds,
-            recordedAt: nowIso,
-          })
-          .onConflictDoNothing()
-          .returning({ dedupKey: scbaRecordedSessions.dedupKey });
-
-        if (inserted.length === 0) continue;
-
-        await db
-          .insert(weeklyDutyStats)
-          .values({
-            weekKey: weekInfo.weekKey,
-            userId: matchedUserId,
-            dutySeconds: 0,
-            dutySessions: 0,
-            scbaSeconds: durationSeconds,
-            scbaSessions: 1,
-            updatedAt: nowIso,
-          })
-          .onConflictDoUpdate({
-            target: [weeklyDutyStats.weekKey, weeklyDutyStats.userId],
-            set: {
-              scbaSeconds: sql`${weeklyDutyStats.scbaSeconds} + ${durationSeconds}`,
-              scbaSessions: sql`${weeklyDutyStats.scbaSessions} + 1`,
-              updatedAt: nowIso,
-            },
-          });
-        recordedCount += 1;
+        const recorded = await store.recordScbaSession(
+          dedupKey,
+          weekInfo.weekKey,
+          matchedUserId,
+          durationSeconds,
+          nowIso
+        );
+        if (recorded) recordedCount += 1;
       }
 
       if (recordedCount > 0) {
@@ -1149,17 +952,10 @@ async function startServer() {
 
   app.get('/api/duty/weekly', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const weekInfo = await ensureWeeklyRollover();
-      const allUsers = await db
-        .select()
-        .from(users)
-        .where(eq(users.deletedAt, ''))
-        .orderBy(desc(users.clockedIn), asc(users.rpName));
-
-      const statRows = await db
-        .select()
-        .from(weeklyDutyStats)
-        .where(eq(weeklyDutyStats.weekKey, weekInfo.weekKey));
+      const allUsers = await store.listActiveUsersOrderedByDuty();
+      const statRows = await store.listWeeklyDutyStats(weekInfo.weekKey);
       const statMap = new Map(statRows.map((s) => [s.userId, s]));
 
       const nowMs = Date.now();
@@ -1206,12 +1002,8 @@ async function startServer() {
 
   app.get('/api/duty/active-users', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
-      const rows = await db
-        .select()
-        .from(users)
-        .where(and(eq(users.clockedIn, 1), eq(users.deletedAt, '')))
-        .orderBy(desc(users.clockedInAt));
-
+      const store = await ensureStore();
+      const rows = await store.listClockedInUsers();
       res.json({
         users: rows.map((r) => ({
           id: r.id,
@@ -1229,17 +1021,14 @@ async function startServer() {
 
   app.get('/api/rp-state', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
-      const rows = await db
-        .select({ stateJson: rpStates.stateJson })
-        .from(rpStates)
-        .where(eq(rpStates.userId, req.rpUser!.id))
-        .limit(1);
-      if (!rows[0]) {
+      const store = await ensureStore();
+      const raw = await store.getRpState(req.rpUser!.id);
+      if (!raw) {
         res.json({ state: null });
         return;
       }
       try {
-        res.json({ state: JSON.parse(rows[0].stateJson) });
+        res.json({ state: JSON.parse(raw) });
       } catch {
         res.json({ state: null });
       }
@@ -1251,6 +1040,7 @@ async function startServer() {
 
   app.put('/api/rp-state', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as { state?: unknown };
       if (!body.state || typeof body.state !== 'object') {
         res.status(400).json({ error: 'Ungültiger Zustand.' });
@@ -1258,13 +1048,7 @@ async function startServer() {
       }
       const serialized = JSON.stringify(body.state);
       const updatedAt = new Date().toISOString();
-      await db
-        .insert(rpStates)
-        .values({ userId: req.rpUser!.id, stateJson: serialized, updatedAt })
-        .onConflictDoUpdate({
-          target: rpStates.userId,
-          set: { stateJson: serialized, updatedAt },
-        });
+      await store.upsertRpState(req.rpUser!.id, serialized, updatedAt);
       res.json({ ok: true });
     } catch (error) {
       console.error('RP state save error:', error);
@@ -1274,12 +1058,8 @@ async function startServer() {
 
   app.get('/api/users/directory', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
-      const rows = await db
-        .select()
-        .from(users)
-        .where(eq(users.deletedAt, ''))
-        .orderBy(desc(users.clockedIn), asc(users.rpName));
-
+      const store = await ensureStore();
+      const rows = await store.listActiveUsersOrderedByDuty();
       res.json({
         users: rows.map((r) => ({
           id: r.id,
@@ -1311,6 +1091,7 @@ async function startServer() {
 
   app.post('/api/vehicles', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as Record<string, unknown>;
       const callsign = typeof body.callsign === 'string' ? body.callsign.trim().slice(0, 64) : '';
       const vehicleType = typeof body.vehicleType === 'string' ? body.vehicleType.trim().slice(0, 48) : '';
@@ -1332,13 +1113,8 @@ async function startServer() {
         return;
       }
 
-      const existing = await db
-        .select({ id: vehicles.id })
-        .from(vehicles)
-        .where(sql`LOWER(${vehicles.callsign}) = LOWER(${callsign})`)
-        .limit(1);
-
-      if (existing.length > 0) {
+      const existing = await store.getVehicleByCallsignLower(callsign.toLowerCase());
+      if (existing) {
         res.status(409).json({ error: 'Ein Fahrzeug mit diesem Funkrufnamen existiert bereits.' });
         return;
       }
@@ -1346,7 +1122,7 @@ async function startServer() {
       const id = `veh_${crypto.randomBytes(8).toString('hex')}`;
       const createdAt = new Date().toISOString();
 
-      await db.insert(vehicles).values({
+      await store.insertVehicle({
         id,
         callsign,
         vehicleType,
@@ -1372,6 +1148,10 @@ async function startServer() {
         },
       });
     } catch (error) {
+      if (isUniqueViolationError(error)) {
+        res.status(409).json({ error: 'Ein Fahrzeug mit diesem Funkrufnamen existiert bereits.' });
+        return;
+      }
       console.error('Create vehicle error:', error);
       res.status(500).json({ error: 'Fahrzeug konnte nicht angelegt werden.' });
     }
@@ -1379,13 +1159,9 @@ async function startServer() {
 
   app.patch('/api/vehicles/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
-      const existingRows = await db
-        .select()
-        .from(vehicles)
-        .where(eq(vehicles.id, targetId))
-        .limit(1);
-      const existing = existingRows[0];
+      const existing = await store.getVehicleById(targetId);
 
       if (!existing) {
         res.status(404).json({ error: 'Fahrzeug nicht gefunden.' });
@@ -1414,13 +1190,9 @@ async function startServer() {
           ? (body.status as VehicleStatus)
           : normalizeVehicleStatus(existing.status);
 
-      await db
-        .update(vehicles)
-        .set({ callsign, vehicleType, station, crewSize, status })
-        .where(eq(vehicles.id, targetId));
-
+      await store.updateVehicle(targetId, { callsign, vehicleType, station, crewSize, status });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1))[0];
+      const updated = (await store.getVehicleById(targetId))!;
       res.json({ vehicle: mapVehicleRow(updated) });
     } catch (error) {
       console.error('Update vehicle error:', error);
@@ -1430,9 +1202,9 @@ async function startServer() {
 
   app.post('/api/vehicles/:id/crew/join', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
-      const existingRows = await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1);
-      const target = existingRows[0];
+      const target = await store.getVehicleById(targetId);
       if (!target) {
         res.status(404).json({ error: 'Fahrzeug nicht gefunden.' });
         return;
@@ -1447,7 +1219,7 @@ async function startServer() {
 
       await removeUserFromAllVehicles(user.id, user.rpName);
 
-      const refreshed = (await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1))[0];
+      const refreshed = (await store.getVehicleById(targetId))!;
       const crew = parseCrewJson(refreshed.crewJson);
       const maxCrew = parseMaxCrew(refreshed.crewSize);
       if (crew.length >= maxCrew) {
@@ -1466,13 +1238,9 @@ async function startServer() {
         joinedAt: new Date().toISOString(),
       });
 
-      await db
-        .update(vehicles)
-        .set({ crewJson: JSON.stringify(crew) })
-        .where(eq(vehicles.id, targetId));
-
+      await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1))[0];
+      const updated = (await store.getVehicleById(targetId))!;
       res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
     } catch (error) {
       console.error('Vehicle join error:', error);
@@ -1482,9 +1250,9 @@ async function startServer() {
 
   app.post('/api/vehicles/:id/crew/leave', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
-      const existingRows = await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1);
-      const target = existingRows[0];
+      const target = await store.getVehicleById(targetId);
       if (!target) {
         res.status(404).json({ error: 'Fahrzeug nicht gefunden.' });
         return;
@@ -1496,13 +1264,9 @@ async function startServer() {
         (m) => !(m.userId === user.id || m.name.trim().toLowerCase() === lowerName)
       );
 
-      await db
-        .update(vehicles)
-        .set({ crewJson: JSON.stringify(crew) })
-        .where(eq(vehicles.id, targetId));
-
+      await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1))[0];
+      const updated = (await store.getVehicleById(targetId))!;
       res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
     } catch (error) {
       console.error('Vehicle leave error:', error);
@@ -1512,9 +1276,9 @@ async function startServer() {
 
   app.post('/api/vehicles/:id/crew/assign', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
-      const existingRows = await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1);
-      const target = existingRows[0];
+      const target = await store.getVehicleById(targetId);
       if (!target) {
         res.status(404).json({ error: 'Fahrzeug nicht gefunden.' });
         return;
@@ -1529,16 +1293,12 @@ async function startServer() {
           ? body.role.trim().slice(0, 32)
           : 'Besatzung';
 
-      let resolvedUserId: string | undefined = requestedUserId || undefined;
+      const resolvedUserId: string | undefined = requestedUserId || undefined;
       if (requestedUserId) {
-        const userRows = await db
-          .select()
-          .from(users)
-          .where(and(eq(users.id, requestedUserId), eq(users.deletedAt, '')))
-          .limit(1);
-        if (userRows[0]) {
-          memberName = userRows[0].rpName;
-          memberRank = userRows[0].rank || memberRank;
+        const userRow = await store.getUserById(requestedUserId);
+        if (userRow && !userRow.deletedAt) {
+          memberName = userRow.rpName;
+          memberRank = userRow.rank || memberRank;
         }
       }
 
@@ -1549,7 +1309,7 @@ async function startServer() {
 
       await removeUserFromAllVehicles(resolvedUserId || '__none__', memberName);
 
-      const refreshed = (await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1))[0];
+      const refreshed = (await store.getVehicleById(targetId))!;
       const crew = parseCrewJson(refreshed.crewJson);
       const maxCrew = parseMaxCrew(refreshed.crewSize);
       if (crew.length >= maxCrew) {
@@ -1568,13 +1328,9 @@ async function startServer() {
         joinedAt: new Date().toISOString(),
       });
 
-      await db
-        .update(vehicles)
-        .set({ crewJson: JSON.stringify(crew) })
-        .where(eq(vehicles.id, targetId));
-
+      await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1))[0];
+      const updated = (await store.getVehicleById(targetId))!;
       res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
     } catch (error) {
       console.error('Vehicle assign error:', error);
@@ -1584,23 +1340,19 @@ async function startServer() {
 
   app.delete('/api/vehicles/:id/crew/:memberId', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
       const memberId = String(req.params.memberId || '');
-      const existingRows = await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1);
-      const target = existingRows[0];
+      const target = await store.getVehicleById(targetId);
       if (!target) {
         res.status(404).json({ error: 'Fahrzeug nicht gefunden.' });
         return;
       }
 
       const crew = parseCrewJson(target.crewJson).filter((m) => m.id !== memberId);
-      await db
-        .update(vehicles)
-        .set({ crewJson: JSON.stringify(crew) })
-        .where(eq(vehicles.id, targetId));
-
+      await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await db.select().from(vehicles).where(eq(vehicles.id, targetId)).limit(1))[0];
+      const updated = (await store.getVehicleById(targetId))!;
       res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
     } catch (error) {
       console.error('Vehicle remove crew error:', error);
@@ -1610,12 +1362,10 @@ async function startServer() {
 
   app.delete('/api/vehicles/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
-      const deleted = await db
-        .delete(vehicles)
-        .where(eq(vehicles.id, targetId))
-        .returning({ id: vehicles.id });
-      if (deleted.length === 0) {
+      const deleted = await store.deleteVehicle(targetId);
+      if (!deleted) {
         res.status(404).json({ error: 'Fahrzeug nicht gefunden.' });
         return;
       }
@@ -1640,6 +1390,7 @@ async function startServer() {
 
   app.post('/api/firefighters', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as Record<string, unknown>;
       const items = Array.isArray(body.firefighters) ? body.firefighters : [body];
       const nowIso = new Date().toISOString();
@@ -1679,33 +1430,18 @@ async function startServer() {
             ? item.defaultScbaType
             : '300_6L';
 
-        await db
-          .insert(firefighters)
-          .values({
-            id,
-            name,
-            rank,
-            station,
-            g263ValidUntil,
-            lastDrillDate,
-            status,
-            defaultScbaType,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          })
-          .onConflictDoUpdate({
-            target: firefighters.id,
-            set: {
-              name,
-              rank,
-              station,
-              g263ValidUntil,
-              lastDrillDate,
-              status,
-              defaultScbaType,
-              updatedAt: nowIso,
-            },
-          });
+        await store.upsertFirefighter({
+          id,
+          name,
+          rank,
+          station,
+          g263ValidUntil,
+          lastDrillDate,
+          status,
+          defaultScbaType,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
       }
 
       broadcastEvent({ type: 'firefighters:updated' });
@@ -1718,13 +1454,9 @@ async function startServer() {
 
   app.put('/api/firefighters/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-      const existingRows = await db
-        .select()
-        .from(firefighters)
-        .where(eq(firefighters.id, targetId))
-        .limit(1);
-      const existing = existingRows[0];
+      const existing = await store.getFirefighterById(targetId);
 
       if (!existing) {
         res.status(404).json({ error: 'Einsatzkraft nicht gefunden.' });
@@ -1762,19 +1494,16 @@ async function startServer() {
           : existing.defaultScbaType;
       const updatedAt = new Date().toISOString();
 
-      await db
-        .update(firefighters)
-        .set({
-          name,
-          rank,
-          station,
-          g263ValidUntil,
-          lastDrillDate,
-          status,
-          defaultScbaType,
-          updatedAt,
-        })
-        .where(eq(firefighters.id, targetId));
+      await store.updateFirefighter(targetId, {
+        name,
+        rank,
+        station,
+        g263ValidUntil,
+        lastDrillDate,
+        status,
+        defaultScbaType,
+        updatedAt,
+      });
 
       broadcastEvent({ type: 'firefighters:updated' });
       res.json({ firefighters: await listAllFirefighters() });
@@ -1786,7 +1515,8 @@ async function startServer() {
 
   app.delete('/api/firefighters', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
-      await db.delete(firefighters);
+      const store = await ensureStore();
+      await store.deleteAllFirefighters();
       broadcastEvent({ type: 'firefighters:updated' });
       res.json({ ok: true, firefighters: [] });
     } catch (error) {
@@ -1797,8 +1527,9 @@ async function startServer() {
 
   app.delete('/api/firefighters/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-      await db.delete(firefighters).where(eq(firefighters.id, targetId));
+      await store.deleteFirefighter(targetId);
       broadcastEvent({ type: 'firefighters:updated' });
       res.json({ ok: true, firefighters: await listAllFirefighters() });
     } catch (error) {
@@ -1811,8 +1542,9 @@ async function startServer() {
 
   app.get('/api/admin/users', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
-      const rows = await db.select().from(users).orderBy(asc(users.createdAt));
-      const mapRow = (r: typeof users.$inferSelect) => ({
+      const store = await ensureStore();
+      const rows = await store.listAllUsersOrderedByCreated();
+      const mapRow = (r: UserRow) => ({
         id: r.id,
         rpName: r.rpName,
         rank: r.rank,
@@ -1835,8 +1567,10 @@ async function startServer() {
 
   app.post('/api/admin/users', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as Record<string, unknown>;
-      const rpName = typeof body.rpName === 'string' ? body.rpName.trim() : '';
+      const rpName =
+        typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
       const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
@@ -1852,13 +1586,37 @@ async function startServer() {
       }
 
       const rpNameLower = rpName.toLowerCase();
-      const existing = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.rpNameLower, rpNameLower))
-        .limit(1);
+      const existing = await store.getUserByRpNameLower(rpNameLower);
 
-      if (existing.length > 0) {
+      if (existing) {
+        if (existing.deletedAt) {
+          const passwordHash = hashPassword(password);
+          await store.updateUser(existing.id, {
+            rpName,
+            rank,
+            station,
+            role,
+            passwordHash,
+            deletedAt: '',
+            clockedIn: 0,
+            clockedInAt: '',
+          });
+          broadcastEvent({ type: 'users:updated' });
+          res.status(201).json({
+            user: {
+              id: existing.id,
+              rpName,
+              rank,
+              station,
+              role,
+              clockedIn: false,
+              clockedInAt: '',
+              createdAt: existing.createdAt,
+              deletedAt: '',
+            },
+          });
+          return;
+        }
         res.status(409).json({ error: 'Dieser RP-Name ist bereits vergeben.' });
         return;
       }
@@ -1867,7 +1625,7 @@ async function startServer() {
       const passwordHash = hashPassword(password);
       const createdAt = new Date().toISOString();
 
-      await db.insert(users).values({
+      await store.insertUser({
         id,
         email: '',
         rpName,
@@ -1887,6 +1645,10 @@ async function startServer() {
         user: { id, rpName, rank, station, role, clockedIn: false, clockedInAt: '', createdAt, deletedAt: '' },
       });
     } catch (error) {
+      if (isUniqueViolationError(error)) {
+        res.status(409).json({ error: 'Dieser RP-Name ist bereits vergeben.' });
+        return;
+      }
       console.error('Admin create user error:', error);
       res.status(500).json({ error: 'Benutzer konnte nicht angelegt werden.' });
     }
@@ -1894,34 +1656,26 @@ async function startServer() {
 
   app.patch('/api/admin/users/:id/role', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
       const body = (req.body || {}) as Record<string, unknown>;
       const nextRole: UserRole = body.role === 'admin' ? 'admin' : 'user';
 
-      const targetRows = await db
-        .select({ id: users.id, role: users.role })
-        .from(users)
-        .where(and(eq(users.id, targetId), eq(users.deletedAt, '')))
-        .limit(1);
-      const target = targetRows[0];
-
-      if (!target) {
+      const target = await store.getUserById(targetId);
+      if (!target || target.deletedAt) {
         res.status(404).json({ error: 'Benutzer nicht gefunden.' });
         return;
       }
 
       if (target.role === 'admin' && nextRole !== 'admin') {
-        const adminCountRows = await db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(users)
-          .where(and(eq(users.role, 'admin'), eq(users.deletedAt, '')));
-        if ((adminCountRows[0]?.count ?? 0) <= 1) {
+        const adminCount = await store.countActiveAdmins();
+        if (adminCount <= 1) {
           res.status(400).json({ error: 'Es muss mindestens ein Administrator bestehen bleiben.' });
           return;
         }
       }
 
-      await db.update(users).set({ role: nextRole }).where(eq(users.id, targetId));
+      await store.updateUser(targetId, { role: nextRole });
       broadcastEvent({ type: 'users:updated' });
       res.json({ ok: true, id: targetId, role: nextRole });
     } catch (error) {
@@ -1932,6 +1686,7 @@ async function startServer() {
 
   app.delete('/api/admin/users/:id', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
       if (targetId === req.rpUser!.id) {
         res.status(400).json({ error: 'Eigenes Administratorkonto kann nicht deaktiviert werden.' });
@@ -1939,13 +1694,8 @@ async function startServer() {
       }
 
       const deletedAt = new Date().toISOString();
-      const updated = await db
-        .update(users)
-        .set({ deletedAt, clockedIn: 0, clockedInAt: '' })
-        .where(and(eq(users.id, targetId), eq(users.deletedAt, '')))
-        .returning({ id: users.id });
-
-      if (updated.length === 0) {
+      const ok = await store.deactivateUser(targetId, deletedAt);
+      if (!ok) {
         res.status(404).json({ error: 'Benutzer nicht gefunden.' });
         return;
       }
@@ -1959,13 +1709,10 @@ async function startServer() {
 
   app.post('/api/admin/users/restore-all', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
-      const updated = await db
-        .update(users)
-        .set({ deletedAt: '' })
-        .where(ne(users.deletedAt, ''))
-        .returning({ id: users.id });
+      const store = await ensureStore();
+      const restoredCount = await store.restoreAllDeletedUsers();
       broadcastEvent({ type: 'users:updated' });
-      res.json({ ok: true, restoredCount: updated.length });
+      res.json({ ok: true, restoredCount });
     } catch (error) {
       console.error('Admin restore all error:', error);
       res.status(500).json({ error: 'Wiederherstellen fehlgeschlagen.' });
@@ -1974,13 +1721,10 @@ async function startServer() {
 
   app.post('/api/admin/users/:id/restore', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const targetId = String(req.params.id || '');
-      const updated = await db
-        .update(users)
-        .set({ deletedAt: '' })
-        .where(and(eq(users.id, targetId), ne(users.deletedAt, '')))
-        .returning({ id: users.id });
-      if (updated.length === 0) {
+      const ok = await store.restoreDeletedUser(targetId);
+      if (!ok) {
         res.status(404).json({ error: 'Gelöschter Benutzer nicht gefunden.' });
         return;
       }
@@ -1994,7 +1738,8 @@ async function startServer() {
 
   app.get('/api/admin/users/backup', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
-      const rows = await db.select().from(users).orderBy(asc(users.createdAt));
+      const store = await ensureStore();
+      const rows = await store.listAllUsersOrderedByCreated();
       res.json({
         version: 1,
         exportedAt: new Date().toISOString(),
@@ -2018,6 +1763,7 @@ async function startServer() {
 
   app.post('/api/admin/users/restore-backup', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as { users?: unknown };
       if (!Array.isArray(body.users) || body.users.length === 0) {
         res.status(400).json({ error: 'Ungültige oder leere Backup-Datei.' });
@@ -2044,25 +1790,21 @@ async function startServer() {
             ? item.created_at.trim().slice(0, 40)
             : new Date().toISOString();
 
-        const inserted = await db
-          .insert(users)
-          .values({
-            id,
-            email: '',
-            rpName,
-            rpNameLower,
-            rank,
-            station,
-            role,
-            clockedIn: 0,
-            clockedInAt: '',
-            passwordHash,
-            createdAt,
-            deletedAt: '',
-          })
-          .onConflictDoNothing()
-          .returning({ id: users.id });
-        if (inserted.length > 0) restoredCount += 1;
+        const inserted = await store.insertUserIgnoreConflict({
+          id,
+          email: '',
+          rpName,
+          rpNameLower,
+          rank,
+          station,
+          role,
+          clockedIn: 0,
+          clockedInAt: '',
+          passwordHash,
+          createdAt,
+          deletedAt: '',
+        });
+        if (inserted) restoredCount += 1;
       }
       broadcastEvent({ type: 'users:updated' });
       res.json({ ok: true, restoredCount });
@@ -2352,6 +2094,7 @@ async function startServer() {
 
   app.put('/api/watch-roster/slot', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as Record<string, unknown>;
       const slotId =
         typeof body.slotId === 'string'
@@ -2374,25 +2117,20 @@ async function startServer() {
       const actorName = req.rpUser?.rpName || 'System';
 
       if (!name) {
-        await db.delete(watchRosterSlots).where(eq(watchRosterSlots.slotId, slotId));
+        await store.deleteWatchRosterSlot(slotId);
       } else {
-        await db
-          .insert(watchRosterSlots)
-          .values({ slotId, userId, name, rank, note, updatedAt: nowIso, updatedBy: actorName })
-          .onConflictDoUpdate({
-            target: watchRosterSlots.slotId,
-            set: { userId, name, rank, note, updatedAt: nowIso, updatedBy: actorName },
-          });
+        await store.upsertWatchRosterSlot({
+          slotId,
+          userId,
+          name,
+          rank,
+          note,
+          updatedAt: nowIso,
+          updatedBy: actorName,
+        });
       }
 
-      await db
-        .insert(appMeta)
-        .values({ key: 'watch_roster_updated_at', value: nowIso })
-        .onConflictDoUpdate({
-          target: appMeta.key,
-          set: { value: nowIso },
-        });
-
+      await store.setMeta('watch_roster_updated_at', nowIso);
       broadcastEvent({ type: 'watch_roster:updated' });
       res.json({ roster: await buildWatchRosterPayload() });
     } catch (error) {
@@ -2403,26 +2141,20 @@ async function startServer() {
 
   app.put('/api/watch-roster/meta', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as Record<string, unknown>;
       const nowIso = new Date().toISOString();
 
-      const upsertMeta = async (key: string, value: string) => {
-        await db
-          .insert(appMeta)
-          .values({ key, value })
-          .onConflictDoUpdate({ target: appMeta.key, set: { value } });
-      };
-
       if (typeof body.watchGroup === 'string' && body.watchGroup.trim()) {
-        await upsertMeta('watch_roster_group', body.watchGroup.trim().slice(0, 64));
+        await store.setMeta('watch_roster_group', body.watchGroup.trim().slice(0, 64));
       }
       if (typeof body.shiftLabel === 'string' && body.shiftLabel.trim()) {
-        await upsertMeta('watch_roster_shift', body.shiftLabel.trim().slice(0, 80));
+        await store.setMeta('watch_roster_shift', body.shiftLabel.trim().slice(0, 80));
       }
       if (body.groupMode === 'staffel' || body.groupMode === 'gruppe') {
-        await upsertMeta('watch_roster_mode', body.groupMode);
+        await store.setMeta('watch_roster_mode', body.groupMode);
       }
-      await upsertMeta('watch_roster_updated_at', nowIso);
+      await store.setMeta('watch_roster_updated_at', nowIso);
 
       broadcastEvent({ type: 'watch_roster:updated' });
       res.json({ roster: await buildWatchRosterPayload() });
@@ -2434,12 +2166,10 @@ async function startServer() {
 
   app.delete('/api/watch-roster', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const nowIso = new Date().toISOString();
-      await db.delete(watchRosterSlots);
-      await db
-        .insert(appMeta)
-        .values({ key: 'watch_roster_updated_at', value: nowIso })
-        .onConflictDoUpdate({ target: appMeta.key, set: { value: nowIso } });
+      await store.clearWatchRosterSlots();
+      await store.setMeta('watch_roster_updated_at', nowIso);
       broadcastEvent({ type: 'watch_roster:updated' });
       res.json({ roster: await buildWatchRosterPayload() });
     } catch (error) {
@@ -2479,7 +2209,8 @@ async function startServer() {
 
   app.delete('/api/chat', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
-      await db.delete(chatMessages);
+      const store = await ensureStore();
+      await store.clearChatMessages();
       broadcastEvent({ type: 'chat:cleared', clearedBy: req.rpUser?.rpName || 'Unbekannt' });
       res.json({ ok: true });
     } catch (error) {
@@ -2501,6 +2232,7 @@ async function startServer() {
 
   app.post('/api/dispatch/alarms', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const body = (req.body || {}) as Record<string, unknown>;
       const keyword = typeof body.keyword === 'string' ? body.keyword.trim().slice(0, 120) : '';
       const location = typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '';
@@ -2533,10 +2265,7 @@ async function startServer() {
         return;
       }
 
-      const activeUsersRows = await db
-        .select({ id: users.id, rpNameLower: users.rpNameLower })
-        .from(users)
-        .where(eq(users.deletedAt, ''));
+      const activeUsersRows = await store.listActiveUsersOrderedByDuty();
       const userIdByLowerName = new Map(activeUsersRows.map((u) => [u.rpNameLower, u.id]));
 
       const selectedVehicles: DispatchVehicleSnapshot[] = [];
@@ -2546,8 +2275,7 @@ async function startServer() {
       const targetNamesLower = new Set<string>();
 
       for (const vehId of vehicleIds) {
-        const vehRows = await db.select().from(vehicles).where(eq(vehicles.id, vehId)).limit(1);
-        const row = vehRows[0];
+        const row = await store.getVehicleById(vehId);
         if (!row) continue;
 
         selectedVehicles.push({
@@ -2577,7 +2305,7 @@ async function startServer() {
         }
 
         if (setVehiclesToInUse && row.status !== 'im_einsatz') {
-          await db.update(vehicles).set({ status: 'im_einsatz' }).where(eq(vehicles.id, row.id));
+          await store.updateVehicle(row.id, { status: 'im_einsatz' });
         }
       }
 
@@ -2596,9 +2324,8 @@ async function startServer() {
       )}-${String(bp.hour).padStart(2, '0')}${String(bp.minute).padStart(2, '0')}`;
 
       const dispatcher = req.rpUser!;
-      const insertedRows = await db
-        .insert(dispatchAlarms)
-        .values({
+      const inserted = await store.insertDispatchAlarm(
+        {
           id,
           alarmNumber,
           keyword,
@@ -2615,21 +2342,11 @@ async function startServer() {
           acksJson: '[]',
           createdAt,
           closedAt: '',
-        })
-        .returning();
+        },
+        80
+      );
 
-      const keepIds = await db
-        .select({ id: dispatchAlarms.id })
-        .from(dispatchAlarms)
-        .orderBy(desc(dispatchAlarms.createdAt))
-        .limit(80);
-      if (keepIds.length >= 80) {
-        await db
-          .delete(dispatchAlarms)
-          .where(notInArray(dispatchAlarms.id, keepIds.map((r) => r.id)));
-      }
-
-      const alarm = mapDispatchAlarmRow(insertedRows[0]);
+      const alarm = mapDispatchAlarmRow(inserted);
 
       if (setVehiclesToInUse) {
         broadcastEvent({ type: 'vehicles:updated' });
@@ -2650,13 +2367,9 @@ async function startServer() {
 
   app.post('/api/dispatch/alarms/:id/ack', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const alarmId = String(req.params.id || '');
-      const rows = await db
-        .select()
-        .from(dispatchAlarms)
-        .where(eq(dispatchAlarms.id, alarmId))
-        .limit(1);
-      const row = rows[0];
+      const row = await store.getDispatchAlarmById(alarmId);
       if (!row) {
         res.status(404).json({ error: 'Einsatzalarm nicht gefunden.' });
         return;
@@ -2675,16 +2388,11 @@ async function startServer() {
           rank: me.rank || '',
           ackedAt: new Date().toISOString(),
         });
-        await db
-          .update(dispatchAlarms)
-          .set({ acksJson: JSON.stringify(acks) })
-          .where(eq(dispatchAlarms.id, alarmId));
+        await store.updateDispatchAlarm(alarmId, { acksJson: JSON.stringify(acks) });
         broadcastEvent({ type: 'dispatch:updated' });
       }
 
-      const updated = (
-        await db.select().from(dispatchAlarms).where(eq(dispatchAlarms.id, alarmId)).limit(1)
-      )[0];
+      const updated = (await store.getDispatchAlarmById(alarmId))!;
       res.json({ alarm: mapDispatchAlarmRow(updated) });
     } catch (error) {
       console.error('Dispatch ack error:', error);
@@ -2694,13 +2402,9 @@ async function startServer() {
 
   app.post('/api/dispatch/alarms/:id/close', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const alarmId = String(req.params.id || '');
-      const rows = await db
-        .select()
-        .from(dispatchAlarms)
-        .where(eq(dispatchAlarms.id, alarmId))
-        .limit(1);
-      const row = rows[0];
+      const row = await store.getDispatchAlarmById(alarmId);
       if (!row) {
         res.status(404).json({ error: 'Einsatzalarm nicht gefunden.' });
         return;
@@ -2710,21 +2414,15 @@ async function startServer() {
       const resetVehiclesToFree = body.resetVehiclesToFree !== false;
       const closedAt = new Date().toISOString();
 
-      await db
-        .update(dispatchAlarms)
-        .set({ status: 'closed', closedAt })
-        .where(eq(dispatchAlarms.id, alarmId));
+      await store.updateDispatchAlarm(alarmId, { status: 'closed', closedAt });
 
       if (resetVehiclesToFree) {
         const alarmVehicles = safeParseJsonArray<DispatchVehicleSnapshot>(row.vehiclesJson);
         let anyUpdated = false;
         for (const v of alarmVehicles) {
-          const updatedVeh = await db
-            .update(vehicles)
-            .set({ status: 'einsatzbereit' })
-            .where(and(eq(vehicles.id, v.vehicleId), eq(vehicles.status, 'im_einsatz')))
-            .returning({ id: vehicles.id });
-          if (updatedVeh.length > 0) anyUpdated = true;
+          if (await store.resetVehicleStatusIfInUse(v.vehicleId)) {
+            anyUpdated = true;
+          }
         }
         if (anyUpdated) {
           broadcastEvent({ type: 'vehicles:updated' });
@@ -2732,9 +2430,7 @@ async function startServer() {
       }
 
       broadcastEvent({ type: 'dispatch:updated' });
-      const updated = (
-        await db.select().from(dispatchAlarms).where(eq(dispatchAlarms.id, alarmId)).limit(1)
-      )[0];
+      const updated = (await store.getDispatchAlarmById(alarmId))!;
       res.json({ alarm: mapDispatchAlarmRow(updated) });
     } catch (error) {
       console.error('Dispatch close error:', error);
@@ -2744,12 +2440,10 @@ async function startServer() {
 
   app.delete('/api/dispatch/alarms/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
+      const store = await ensureStore();
       const alarmId = String(req.params.id || '');
-      const deleted = await db
-        .delete(dispatchAlarms)
-        .where(eq(dispatchAlarms.id, alarmId))
-        .returning({ id: dispatchAlarms.id });
-      if (deleted.length === 0) {
+      const deleted = await store.deleteDispatchAlarm(alarmId);
+      if (!deleted) {
         res.status(404).json({ error: 'Einsatzalarm nicht gefunden.' });
         return;
       }
@@ -2832,7 +2526,8 @@ async function startServer() {
           const message = await insertChatMessage(sender.id, sender.rpName, sender.rank, text);
           broadcastEvent({ type: 'chat:message', message });
         } else if (parsed.type === 'chat:clear') {
-          await db.delete(chatMessages);
+          const store = await ensureStore();
+          await store.clearChatMessages();
           broadcastEvent({ type: 'chat:cleared', clearedBy: sender.rpName });
         }
       })().catch((err) => {
