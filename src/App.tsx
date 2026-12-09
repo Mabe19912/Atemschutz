@@ -115,6 +115,7 @@ type ActiveTab =
   | 'vehicles'
   | 'watch_roster'
   | 'duty_times'
+  | 'create_personnel'
   | 'create_vehicle'
   | 'create_user'
   | 'archive'
@@ -130,6 +131,7 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
   { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
+  { key: 'create_personnel', label: 'Personal anlegen', icon: UserPlus },
   { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus },
   { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, adminOnly: true },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive },
@@ -2330,7 +2332,7 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 p-3 flex flex-col gap-1">
+            <nav className="flex-1 p-3 flex flex-col gap-1 overflow-y-auto">
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.key;
@@ -2972,6 +2974,32 @@ export default function App() {
               onRefresh={() => {
                 if (rpToken) void refreshWeeklyDuty(rpToken, false);
               }}
+            />
+          )}
+
+          {activeTab === 'create_personnel' && (
+            <CreateEntitiesView
+              mode="personnel"
+              rpToken={rpToken}
+              rpUser={rpUser}
+              registeredUsers={registeredUsers}
+              firefighters={firefighters}
+              vehicles={vehicles}
+              onUserCreated={() => {
+                if (rpToken) {
+                  void refreshRegisteredUsers(rpToken);
+                  void refreshClockedInUsers(rpToken);
+                  void refreshWeeklyDuty(rpToken, true);
+                }
+                setAdminRefreshSignal((n) => n + 1);
+              }}
+              onSaveFirefighter={(ff, isNew) => handleSaveFirefighter(ff, isNew)}
+              onAddVehicle={handleAddVehicle}
+              onNavigateToVehicles={() => selectTab('vehicles')}
+              onNavigateToPersonnel={() => selectTab('personnel')}
+              onNavigateToAdmin={
+                rpUser?.role === 'admin' ? () => selectTab('admin') : undefined
+              }
             />
           )}
 

@@ -85,6 +85,7 @@ interface StartPageViewProps {
       | 'personnel'
       | 'vehicles'
       | 'duty_times'
+      | 'create_personnel'
       | 'create_vehicle'
       | 'create_user'
       | 'archive'
@@ -534,6 +535,23 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               </p>
             </div>
             <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('create_personnel')}
+            className="text-left rounded-xl border border-amber-600/40 bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
+          >
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                <UserPlus className="w-4 h-4 text-amber-400" />
+                <span>Personal anlegen</span>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Neue Einsatzkräfte (AGT) mit Dienstgrad, Wache und G26.3 direkt anlegen.
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
           </button>
 
           <button
