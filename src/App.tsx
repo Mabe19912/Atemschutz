@@ -43,7 +43,7 @@ import {
   type VehicleStatus,
 } from './components/VehiclesView';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
 import {
   archiveCloudIncident,
   createCloudIncident,
@@ -297,6 +297,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
