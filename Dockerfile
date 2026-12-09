@@ -12,4 +12,4 @@ ENV NODE_ENV=production
 
 EXPOSE 3000
 
-CMD ["node", "server.ts"]
+CMD ["npx", "tsx", "server.ts"]

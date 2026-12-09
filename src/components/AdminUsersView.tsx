@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, RotateCcw, Shield, Trash2, UserPlus } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, HardDrive, RefreshCw, RotateCcw, Shield, Trash2, Upload, UserPlus } from 'lucide-react';
 import type { RpUser } from './RpLoginModal';
 
 interface AdminUserRow extends RpUser {
@@ -33,6 +33,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const [rank, setRank] = useState('');
   const [station, setStation] = useState('');
   const [role, setRole] = useState<'user' | 'admin'>('user');
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadUsers = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -62,6 +63,63 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   useEffect(() => {
     void loadUsers(false);
   }, [loadUsers, refreshSignal]);
+
+  const handleExportBackup = async () => {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/users/backup', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        setError('Backup konnte nicht erstellt werden.');
+        return;
+      }
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bf-koeln-benutzer-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setNotice('Benutzer-Backup wurde als JSON-Datei heruntergeladen.');
+    } catch {
+      setError('Backup-Download fehlgeschlagen.');
+    }
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as { users?: unknown };
+      const res = await fetch('/api/admin/users/restore-backup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ users: parsed.users }),
+      });
+      const data = (await res.json()) as { restoredCount?: number; error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Backup konnte nicht eingespielt werden.');
+        return;
+      }
+      setNotice(`${data.restoredCount ?? 0} Benutzer aus dem Backup wiederhergestellt.`);
+      void loadUsers(false);
+      onUsersChanged?.();
+    } catch {
+      setError('Ungültige Backup-Datei.');
+    }
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -483,6 +541,44 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Benutzer-Backup (Nur Admin) */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <HardDrive className="w-4 h-4 text-amber-400" />
+            <span>Benutzer-Backup</span>
+          </div>
+          <p className="text-xs text-slate-400">
+            Alle Konten dauerhaft in der Datenbank gespeichert · optional zusätzlich als JSON exportieren oder einspielen.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExportBackup()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 text-amber-400" />
+            <span>Backup speichern (JSON)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-700/70 bg-emerald-950/40 hover:bg-emerald-900/50 text-xs font-medium text-emerald-200 transition-colors"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Backup einspielen</span>
+          </button>
+          <input
+            ref={backupFileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={(e) => void handleImportBackup(e)}
+            className="hidden"
+          />
+        </div>
+      </section>
     </div>
   );
 };
