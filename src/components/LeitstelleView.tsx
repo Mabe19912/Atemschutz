@@ -75,7 +75,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
   onTriggerTestPager,
   onRefresh,
 }) => {
-  const [keyword, setKeyword] = useState('Feuer 2 · Zimmer-/Wohnungsbrand');
+  const [keyword, setKeyword] = useState('');
   const [location, setLocation] = useState('');
   const [details, setDetails] = useState('');
   const [radioChannel, setRadioChannel] = useState('TMO Köln 1 / DMO 310');
@@ -171,6 +171,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
             ? `Alarm ausgelöst für ${selectedVehicles.length} Fahrzeug(e). ${onlineCount} von ${recipientCount} aufgesessenen Einsatzkräften sofort per Funkmeldeempfänger erreicht.`
             : `Alarm ausgelöst für ${selectedVehicles.length} Fahrzeug(e). Hinweis: Auf den gewählten Fahrzeugen saß aktuell niemand auf.`,
       });
+      setKeyword('');
       setLocation('');
       setDetails('');
       setSelectedVehicleIds([]);
@@ -183,9 +184,6 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
     const preset = COLOGNE_LOCATION_PRESETS.find((p) => p.name === presetName);
     if (!preset) return;
     setLocation(`${preset.name} (${preset.district})`);
-    if (!keyword.trim()) {
-      setKeyword(preset.defaultKeyword);
-    }
   };
 
   const handleTestFme = () => {
