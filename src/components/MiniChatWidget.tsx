@@ -24,7 +24,12 @@ interface MiniChatWidgetProps {
   nowMs: number;
   soundEnabled: boolean;
   onRealtimeEvent?: (
-    eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated' | 'dispatch:updated'
+    eventType:
+      | 'users:updated'
+      | 'vehicles:updated'
+      | 'firefighters:updated'
+      | 'dispatch:updated'
+      | 'watch_roster:updated'
   ) => void;
   onFmeAlarm?: (alarm: DispatchAlarm) => void;
 }
@@ -138,7 +143,8 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             payload.type === 'users:updated' ||
             payload.type === 'vehicles:updated' ||
             payload.type === 'firefighters:updated' ||
-            payload.type === 'dispatch:updated'
+            payload.type === 'dispatch:updated' ||
+            payload.type === 'watch_roster:updated'
           ) {
             onRealtimeEventRef.current?.(payload.type);
           }

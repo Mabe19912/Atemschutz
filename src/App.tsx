@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Network,
   PhoneCall,
   Plus,
   Radio,
@@ -52,8 +53,13 @@ import {
   type VehicleRecord,
   type VehicleStatus,
 } from './components/VehiclesView';
+import { WacheinteilungView } from './components/WacheinteilungView';
 import { WeltNewsBox } from './components/WeltNewsBox';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
+import {
+  DEFAULT_WATCH_ROSTER_STATE,
+  type WatchRosterState,
+} from './data/watchRosterStructure';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
 import {
   archiveCloudIncident,
@@ -107,6 +113,7 @@ type ActiveTab =
   | 'logs'
   | 'personnel'
   | 'vehicles'
+  | 'watch_roster'
   | 'duty_times'
   | 'create_vehicle'
   | 'create_user'
@@ -121,6 +128,7 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
+  { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
   { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus },
   { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, adminOnly: true },
@@ -190,6 +198,8 @@ export default function App() {
   >([]);
   const [vehicles, setVehicles] = useState<VehicleRecord[]>(DEFAULT_FALLBACK_VEHICLES);
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
+  const [watchRoster, setWatchRoster] = useState<WatchRosterState>(DEFAULT_WATCH_ROSTER_STATE);
+  const [watchRosterLoading, setWatchRosterLoading] = useState(false);
   const [weeklyDutyData, setWeeklyDutyData] = useState<WeeklyDutySummary | null>(null);
   const [weeklyDutyLoading, setWeeklyDutyLoading] = useState(false);
   const [dispatchAlarms, setDispatchAlarms] = useState<DispatchAlarm[]>([]);
@@ -582,8 +592,136 @@ export default function App() {
     setActiveFmeAlert({ alarm: testAlarm, isTestMode: true });
   };
 
+  const refreshWatchRoster = async (tokenOverride?: string, silent = false) => {
+    const activeToken = tokenOverride || rpToken;
+    if (!activeToken) return;
+    if (!silent) setWatchRosterLoading(true);
+    try {
+      const res = await fetch('/api/watch-roster', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { roster?: WatchRosterState };
+        if (data.roster) {
+          setWatchRoster(data.roster);
+        }
+      }
+    } catch {
+      // ignore transient network error
+    } finally {
+      if (!silent) setWatchRosterLoading(false);
+    }
+  };
+
+  const handleAssignWatchSlot = async (payload: {
+    slotId: string;
+    userId: string;
+    name: string;
+    rank: string;
+    note: string;
+  }): Promise<string | null> => {
+    if (!rpToken) {
+      setWatchRoster((prev) => {
+        const nextAssignments = { ...prev.assignments };
+        if (!payload.name.trim()) {
+          delete nextAssignments[payload.slotId];
+        } else {
+          nextAssignments[payload.slotId] = {
+            slotId: payload.slotId,
+            userId: payload.userId,
+            name: payload.name.trim(),
+            rank: payload.rank.trim(),
+            note: payload.note.trim(),
+            updatedAt: new Date().toISOString(),
+            updatedBy: 'Lokal',
+          };
+        }
+        return { ...prev, assignments: nextAssignments, updatedAt: new Date().toISOString() };
+      });
+      return null;
+    }
+    try {
+      const res = await fetch('/api/watch-roster/slot', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { roster?: WatchRosterState; error?: string };
+      if (!res.ok) {
+        return data.error || 'Position konnte nicht gespeichert werden.';
+      }
+      if (data.roster) {
+        setWatchRoster(data.roster);
+      }
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Speichern der Wacheinteilung.';
+    }
+  };
+
+  const handleUpdateWatchMeta = async (meta: {
+    watchGroup?: string;
+    shiftLabel?: string;
+    groupMode?: 'staffel' | 'gruppe';
+  }) => {
+    setWatchRoster((prev) => ({
+      ...prev,
+      ...(meta.watchGroup ? { watchGroup: meta.watchGroup } : {}),
+      ...(meta.shiftLabel ? { shiftLabel: meta.shiftLabel } : {}),
+      ...(meta.groupMode ? { groupMode: meta.groupMode } : {}),
+    }));
+    if (!rpToken) return;
+    try {
+      const res = await fetch('/api/watch-roster/meta', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(meta),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { roster?: WatchRosterState };
+        if (data.roster) setWatchRoster(data.roster);
+      }
+    } catch {
+      // ignore transient network error
+    }
+  };
+
+  const handleClearWatchRoster = async () => {
+    if (!rpToken) {
+      setWatchRoster((prev) => ({
+        ...prev,
+        assignments: {},
+        updatedAt: new Date().toISOString(),
+      }));
+      return;
+    }
+    try {
+      const res = await fetch('/api/watch-roster', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { roster?: WatchRosterState };
+        if (data.roster) setWatchRoster(data.roster);
+      }
+    } catch {
+      // ignore transient network error
+    }
+  };
+
   const handleRealtimeEvent = (
-    eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated' | 'dispatch:updated'
+    eventType:
+      | 'users:updated'
+      | 'vehicles:updated'
+      | 'firefighters:updated'
+      | 'dispatch:updated'
+      | 'watch_roster:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -597,6 +735,8 @@ export default function App() {
       void refreshFirefighters(rpToken);
     } else if (eventType === 'dispatch:updated') {
       void refreshDispatchAlarms(rpToken, true);
+    } else if (eventType === 'watch_roster:updated') {
+      void refreshWatchRoster(rpToken, true);
     }
   };
 
@@ -608,12 +748,14 @@ export default function App() {
     void refreshFirefighters(rpToken);
     void refreshWeeklyDuty(rpToken, false);
     void refreshDispatchAlarms(rpToken, false);
+    void refreshWatchRoster(rpToken, false);
     const id = window.setInterval(() => {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
       void refreshVehicles(rpToken, true);
       void refreshFirefighters(rpToken);
       void refreshWeeklyDuty(rpToken, true);
+      void refreshWatchRoster(rpToken, true);
     }, 15000);
     // Schneller 3-Sekunden-Backup-Abruf für FME-Alarme, falls WebSocket kurz unterbrochen ist
     const dispatchPollId = window.setInterval(() => {
@@ -908,6 +1050,7 @@ export default function App() {
     setRegisteredUsers([]);
     setWeeklyDutyData(null);
     setVehicles(DEFAULT_FALLBACK_VEHICLES);
+    setWatchRoster(DEFAULT_WATCH_ROSTER_STATE);
     setLastDutyDurationMs(null);
     setCloudClockedInAt('');
     setFirefighters([]);
@@ -2800,6 +2943,22 @@ export default function App() {
               onAddVehicle={handleAddVehicle}
               onUpdateVehicle={handleUpdateVehicle}
               onDeleteVehicle={handleDeleteVehicle}
+            />
+          )}
+
+          {activeTab === 'watch_roster' && (
+            <WacheinteilungView
+              roster={watchRoster}
+              loading={watchRosterLoading}
+              rpUser={rpUser}
+              clockedInUsers={clockedInUsers}
+              registeredUsers={registeredUsers}
+              onAssignSlot={handleAssignWatchSlot}
+              onUpdateMeta={handleUpdateWatchMeta}
+              onClearAll={handleClearWatchRoster}
+              onRefresh={() => {
+                if (rpToken) void refreshWatchRoster(rpToken, false);
+              }}
             />
           )}
 

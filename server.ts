@@ -114,6 +114,16 @@ db.exec(`
     created_at TEXT NOT NULL,
     closed_at TEXT NOT NULL DEFAULT ''
   );
+
+  CREATE TABLE IF NOT EXISTS watch_roster_slots (
+    slot_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    rank TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT ''
+  );
 `);
 
 const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
@@ -1902,6 +1912,145 @@ async function startServer() {
       return;
     }
     res.status(502).json({ error: 'Nachrichten von welt.de aktuell nicht erreichbar.' });
+  });
+
+  // Watch Roster (Wacheinteilung Organigramm nach FwDV 3 / FwDV 100)
+  const buildWatchRosterPayload = () => {
+    const metaWatchGroup = db
+      .prepare("SELECT value FROM app_meta WHERE key = 'watch_roster_group'")
+      .get() as { value: string } | undefined;
+    const metaShiftLabel = db
+      .prepare("SELECT value FROM app_meta WHERE key = 'watch_roster_shift'")
+      .get() as { value: string } | undefined;
+    const metaGroupMode = db
+      .prepare("SELECT value FROM app_meta WHERE key = 'watch_roster_mode'")
+      .get() as { value: string } | undefined;
+    const metaUpdatedAt = db
+      .prepare("SELECT value FROM app_meta WHERE key = 'watch_roster_updated_at'")
+      .get() as { value: string } | undefined;
+
+    const rows = db
+      .prepare(
+        'SELECT slot_id, user_id, name, rank, note, updated_at, updated_by FROM watch_roster_slots'
+      )
+      .all() as Array<{
+      slot_id: string;
+      user_id: string;
+      name: string;
+      rank: string;
+      note: string;
+      updated_at: string;
+      updated_by: string;
+    }>;
+
+    const assignments: Record<
+      string,
+      {
+        slotId: string;
+        userId: string;
+        name: string;
+        rank: string;
+        note: string;
+        updatedAt: string;
+        updatedBy: string;
+      }
+    > = {};
+    for (const r of rows) {
+      if (!r.name.trim()) continue;
+      assignments[r.slot_id] = {
+        slotId: r.slot_id,
+        userId: r.user_id,
+        name: r.name,
+        rank: r.rank,
+        note: r.note,
+        updatedAt: r.updated_at,
+        updatedBy: r.updated_by,
+      };
+    }
+
+    return {
+      watchGroup: metaWatchGroup?.value || '1. Wachabteilung',
+      shiftLabel: metaShiftLabel?.value || '24-Stunden-Dienst · Feuerwache 2',
+      groupMode: metaGroupMode?.value === 'gruppe' ? 'gruppe' : 'staffel',
+      assignments,
+      updatedAt: metaUpdatedAt?.value || '',
+    };
+  };
+
+  app.get('/api/watch-roster', requireRpAuth, (_req: AuthedRequest, res: Response) => {
+    res.json({ roster: buildWatchRosterPayload() });
+  });
+
+  app.put('/api/watch-roster/slot', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const slotId = typeof body.slotId === 'string' ? body.slotId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+    const userId = typeof body.userId === 'string' ? body.userId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+    const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 100) : '';
+
+    if (!slotId) {
+      res.status(400).json({ error: 'Ungültige Position.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorName = req.rpUser?.rpName || 'System';
+
+    if (!name) {
+      db.prepare('DELETE FROM watch_roster_slots WHERE slot_id = ?').run(slotId);
+    } else {
+      db.prepare(
+        `INSERT INTO watch_roster_slots (slot_id, user_id, name, rank, note, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(slot_id) DO UPDATE SET
+           user_id = excluded.user_id,
+           name = excluded.name,
+           rank = excluded.rank,
+           note = excluded.note,
+           updated_at = excluded.updated_at,
+           updated_by = excluded.updated_by`
+      ).run(slotId, userId, name, rank, note, nowIso, actorName);
+    }
+
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('watch_roster_updated_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    ).run(nowIso);
+
+    broadcastEvent({ type: 'watch_roster:updated' });
+    res.json({ roster: buildWatchRosterPayload() });
+  });
+
+  app.put('/api/watch-roster/meta', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const nowIso = new Date().toISOString();
+    const upsertMeta = db.prepare(
+      'INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+    );
+
+    if (typeof body.watchGroup === 'string' && body.watchGroup.trim()) {
+      upsertMeta.run('watch_roster_group', body.watchGroup.trim().slice(0, 64));
+    }
+    if (typeof body.shiftLabel === 'string' && body.shiftLabel.trim()) {
+      upsertMeta.run('watch_roster_shift', body.shiftLabel.trim().slice(0, 80));
+    }
+    if (body.groupMode === 'staffel' || body.groupMode === 'gruppe') {
+      upsertMeta.run('watch_roster_mode', body.groupMode);
+    }
+    upsertMeta.run('watch_roster_updated_at', nowIso);
+
+    broadcastEvent({ type: 'watch_roster:updated' });
+    res.json({ roster: buildWatchRosterPayload() });
+  });
+
+  app.delete('/api/watch-roster', requireRpAuth, (_req: AuthedRequest, res: Response) => {
+    const nowIso = new Date().toISOString();
+    db.prepare('DELETE FROM watch_roster_slots').run();
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('watch_roster_updated_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    ).run(nowIso);
+    broadcastEvent({ type: 'watch_roster:updated' });
+    res.json({ roster: buildWatchRosterPayload() });
   });
 
   interface ChatMessageRecord {
