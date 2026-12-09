@@ -10,6 +10,7 @@ import type { DutyUser, RpUser } from './RpLoginModal';
 import type { VehicleRecord, VehicleStatus } from './VehiclesView';
 
 interface CreateEntitiesViewProps {
+  mode: 'user' | 'vehicle';
   rpToken: string | null;
   rpUser: RpUser | null;
   registeredUsers: Array<DutyUser & { clockedIn?: boolean; role?: string }>;
@@ -40,6 +41,7 @@ const VEHICLE_TYPES = [
 ];
 
 export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
+  mode,
   rpToken,
   rpUser,
   registeredUsers,
@@ -148,18 +150,21 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-3xl mx-auto">
       <div>
         <h1 className="font-display text-2xl font-semibold text-white">
-          Benutzer & Fahrzeuge anlegen
+          {mode === 'user' ? 'Benutzer anlegen' : 'Kfz anlegen'}
         </h1>
         <p className="text-xs text-slate-400 mt-1">
-          Zentrale Funktionsseite zum sofortigen Anlegen neuer RP-Benutzer und Einsatzfahrzeuge für die DRAGER REGIS 300 Tafel.
+          {mode === 'user'
+            ? 'Nur für Administratoren · Neue RP-Benutzer stehen sofort in Einsätzen, Dienstzeiten, Tafel und Benutzerverwaltung bereit.'
+            : 'Neues Einsatzfahrzeug anlegen · Erscheint sofort in den Startseiten-Reitern und im Dropdown der DRAGER REGIS 300 Tafel.'}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* Left Card: Benutzer anlegen */}
+      <div>
+        {/* Card: Benutzer anlegen (nur Admin) */}
+        {mode === 'user' && (
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4">
           <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
             <div className="flex items-center gap-2.5">
@@ -329,8 +334,10 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             )}
           </div>
         </section>
+        )}
 
-        {/* Right Card: Fahrzeug anlegen */}
+        {/* Card: Fahrzeug anlegen */}
+        {mode === 'vehicle' && (
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4">
           <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
             <div className="flex items-center gap-2.5">
@@ -478,6 +485,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             </div>
           </div>
         </section>
+        )}
       </div>
     </div>
   );

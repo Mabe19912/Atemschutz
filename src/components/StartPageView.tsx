@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Thermometer,
   Truck,
+  UserPlus,
   Users,
   Wind,
 } from 'lucide-react';
@@ -80,7 +81,8 @@ interface StartPageViewProps {
       | 'personnel'
       | 'vehicles'
       | 'duty_times'
-      | 'create'
+      | 'create_vehicle'
+      | 'create_user'
       | 'archive'
       | 'admin'
   ) => void;
@@ -376,7 +378,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
         onLeaveVehicle={onLeaveVehicle}
         onAssignCrew={onAssignVehicleCrew}
         onRemoveCrew={onRemoveVehicleCrew}
-        onOpenCreateVehicle={() => onNavigate('create')}
+        onOpenCreateVehicle={() => onNavigate('create_vehicle')}
       />
 
       {/* Live Status-Überblick */}
@@ -498,20 +500,39 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('create')}
+            onClick={() => onNavigate('create_vehicle')}
             className="text-left rounded-xl border border-amber-600/40 bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
           >
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
                 <FolderPlus className="w-4 h-4 text-amber-400" />
-                <span>Benutzer & Fahrzeuge anlegen</span>
+                <span>Kfz anlegen</span>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Neue RP-Benutzerkonten und Einsatzfahrzeuge gebündelt auf einer Funktionsseite direkt anlegen.
+                Neue Einsatzfahrzeuge anlegen — erscheinen direkt als Reiter auf der Startseite und in der ASÜ-Tafel.
               </p>
             </div>
             <ArrowRight className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
           </button>
+
+          {rpUser?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => onNavigate('create_user')}
+              className="text-left rounded-xl border border-amber-600/40 bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
+            >
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                  <UserPlus className="w-4 h-4 text-amber-400" />
+                  <span>Benutzer anlegen (Admin)</span>
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Nur für Administratoren: Neue RP-Benutzerkonten direkt anlegen und Rollen zuweisen.
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
+            </button>
+          )}
 
           <button
             type="button"

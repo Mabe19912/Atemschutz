@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Truck,
+  UserPlus,
   Users,
   Volume2,
   VolumeX,
@@ -94,7 +95,8 @@ type ActiveTab =
   | 'personnel'
   | 'vehicles'
   | 'duty_times'
-  | 'create'
+  | 'create_vehicle'
+  | 'create_user'
   | 'archive'
   | 'admin';
 
@@ -105,7 +107,8 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
-  { key: 'create', label: 'Benutzer & Kfz anlegen', icon: FolderPlus },
+  { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus },
+  { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, adminOnly: true },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive },
   { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
 ];
@@ -2447,8 +2450,9 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'create' && (
+          {activeTab === 'create_vehicle' && (
             <CreateEntitiesView
+              mode="vehicle"
               rpToken={rpToken}
               rpUser={rpUser}
               registeredUsers={registeredUsers}
@@ -2457,6 +2461,7 @@ export default function App() {
                 if (rpToken) {
                   void refreshRegisteredUsers(rpToken);
                   void refreshClockedInUsers(rpToken);
+                  void refreshWeeklyDuty(rpToken, true);
                 }
                 setAdminRefreshSignal((n) => n + 1);
               }}
@@ -2465,6 +2470,27 @@ export default function App() {
               onNavigateToAdmin={
                 rpUser?.role === 'admin' ? () => selectTab('admin') : undefined
               }
+            />
+          )}
+
+          {activeTab === 'create_user' && rpUser?.role === 'admin' && rpToken && (
+            <CreateEntitiesView
+              mode="user"
+              rpToken={rpToken}
+              rpUser={rpUser}
+              registeredUsers={registeredUsers}
+              vehicles={vehicles}
+              onUserCreated={() => {
+                if (rpToken) {
+                  void refreshRegisteredUsers(rpToken);
+                  void refreshClockedInUsers(rpToken);
+                  void refreshWeeklyDuty(rpToken, true);
+                }
+                setAdminRefreshSignal((n) => n + 1);
+              }}
+              onAddVehicle={handleAddVehicle}
+              onNavigateToVehicles={() => selectTab('vehicles')}
+              onNavigateToAdmin={() => selectTab('admin')}
             />
           )}
 
