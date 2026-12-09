@@ -90,6 +90,7 @@ import {
   playMaydaySiren,
   playWarningWhistle,
 } from './utils/soundAlerts';
+import { initFmeAudioUnlock, unlockFmeAudioNow } from './utils/fmeAudioSequence';
 
 import type { DispatchAlarm, DispatchPriority } from './types/dispatch';
 
@@ -200,7 +201,16 @@ export default function App() {
   const alertedTimeExpiredIdsRef = useRef<Set<string>>(new Set());
   const alertedPressureExpiredIdsRef = useRef<Set<string>>(new Set());
   const seenFmeAlarmIdsRef = useRef<Set<string>>(new Set());
+  const rpUserRef = useRef<RpUser | null>(rpUser);
   const rpHydratedRef = useRef(false);
+
+  useEffect(() => {
+    rpUserRef.current = rpUser;
+  }, [rpUser]);
+
+  useEffect(() => {
+    initFmeAudioUnlock();
+  }, []);
 
   const isCloudMode = Boolean(user && user.emailVerified);
   const isAuthenticated = Boolean(rpUser || isCloudMode);
@@ -333,19 +343,19 @@ export default function App() {
 
   const isAlarmTargetingUser = (alarm: DispatchAlarm, targetUser: RpUser | null): boolean => {
     if (!targetUser) return false;
-    const lowerName = targetUser.rpName.toLowerCase();
+    const lowerName = targetUser.rpName.trim().toLowerCase();
     return alarm.recipients.some(
       (r) =>
         (r.userId && r.userId === targetUser.id) ||
-        r.name.toLowerCase() === lowerName
+        r.name.trim().toLowerCase() === lowerName
     );
   };
 
   const isAlarmAckedByUser = (alarm: DispatchAlarm, targetUser: RpUser | null): boolean => {
     if (!targetUser) return false;
-    const lowerName = targetUser.rpName.toLowerCase();
+    const lowerName = targetUser.rpName.trim().toLowerCase();
     return alarm.acks.some(
-      (a) => a.userId === targetUser.id || a.name.toLowerCase() === lowerName
+      (a) => a.userId === targetUser.id || a.name.trim().toLowerCase() === lowerName
     );
   };
 
@@ -361,14 +371,15 @@ export default function App() {
         const data = (await res.json()) as { alarms?: DispatchAlarm[] };
         if (Array.isArray(data.alarms)) {
           setDispatchAlarms(data.alarms);
-          if (rpUser) {
+          const currentUser = rpUserRef.current;
+          if (currentUser) {
             const tenMinAgo = Date.now() - 10 * 60 * 1000;
             const pendingForMe = data.alarms.find(
               (a) =>
                 a.status === 'active' &&
                 new Date(a.createdAt).getTime() >= tenMinAgo &&
-                isAlarmTargetingUser(a, rpUser) &&
-                !isAlarmAckedByUser(a, rpUser) &&
+                isAlarmTargetingUser(a, currentUser) &&
+                !isAlarmAckedByUser(a, currentUser) &&
                 !seenFmeAlarmIdsRef.current.has(a.id)
             );
             if (pendingForMe) {
@@ -386,7 +397,8 @@ export default function App() {
   };
 
   const handleIncomingFmeAlarm = (alarm: DispatchAlarm) => {
-    if (!rpUser || !isAlarmTargetingUser(alarm, rpUser)) return;
+    const currentUser = rpUserRef.current;
+    if (!currentUser || !isAlarmTargetingUser(alarm, currentUser)) return;
     if (seenFmeAlarmIdsRef.current.has(alarm.id)) return;
     seenFmeAlarmIdsRef.current.add(alarm.id);
     setDispatchAlarms((prev) =>
@@ -412,6 +424,7 @@ export default function App() {
     if (!rpToken) {
       return { ok: false, error: 'Bitte zuerst im RP-System anmelden.' };
     }
+    unlockFmeAudioNow();
     try {
       const res = await fetch('/api/dispatch/alarms', {
         method: 'POST',
@@ -435,6 +448,10 @@ export default function App() {
       );
       if (payload.setVehiclesToInUse) {
         void refreshVehicles(rpToken, true);
+      }
+      // Falls der Disponent selbst auf einem der alarmierten Fahrzeuge sitzt, FME sofort auslösen
+      if (isAlarmTargetingUser(created, rpUserRef.current)) {
+        handleIncomingFmeAlarm(created);
       }
       return {
         ok: true,
@@ -529,6 +546,7 @@ export default function App() {
     priority: DispatchPriority;
     vehicleCallsigns: string[];
   }) => {
+    unlockFmeAudioNow();
     const testAlarm: DispatchAlarm = {
       id: `test_${Date.now()}`,
       alarmNumber: 'TEST-FME',
@@ -587,9 +605,15 @@ export default function App() {
       void refreshVehicles(rpToken, true);
       void refreshFirefighters(rpToken);
       void refreshWeeklyDuty(rpToken, true);
-      void refreshDispatchAlarms(rpToken, true);
     }, 15000);
-    return () => window.clearInterval(id);
+    // Schneller 3-Sekunden-Backup-Abruf für FME-Alarme, falls WebSocket kurz unterbrochen ist
+    const dispatchPollId = window.setInterval(() => {
+      void refreshDispatchAlarms(rpToken, true);
+    }, 3000);
+    return () => {
+      window.clearInterval(id);
+      window.clearInterval(dispatchPollId);
+    };
   }, [rpToken]);
 
   useEffect(() => {
@@ -2896,6 +2920,7 @@ export default function App() {
       )}
       {activeFmeAlert && (
         <FmePagerModal
+          key={activeFmeAlert.alarm.id}
           alarm={activeFmeAlert.alarm}
           myVehicleCallsigns={
             rpUser && !activeFmeAlert.isTestMode
@@ -2903,7 +2928,7 @@ export default function App() {
                   .filter(
                     (r) =>
                       (r.userId && r.userId === rpUser.id) ||
-                      r.name.toLowerCase() === rpUser.rpName.toLowerCase()
+                      r.name.trim().toLowerCase() === rpUser.rpName.trim().toLowerCase()
                   )
                   .map((r) => r.vehicleCallsign)
               : activeFmeAlert.alarm.vehicles.map((v) => v.callsign)
