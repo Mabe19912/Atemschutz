@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Radio, Volume2, VolumeX, X } from 'lucide-react';
+import { Volume2, VolumeX, X } from 'lucide-react';
 import type { DispatchAlarm } from '../types/dispatch';
 import { playFmeAckBeep, playFmePagerAlarm } from '../utils/soundAlerts';
 
@@ -27,36 +27,38 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
   const [muted, setMuted] = useState(!soundEnabled || alreadyAcked);
   const [ackBusy, setAckBusy] = useState(false);
   const [ledOn, setLedOn] = useState(true);
+  const [lcdPage, setLcdPage] = useState<0 | 1>(0);
   const cyclesPlayedRef = useRef(0);
 
   const isSosi = alarm.priority === 'sosi';
 
-  // Repeating FME alarm sound (max 6 cycles so speakers never loop indefinitely)
+  // Originalgetreuer Swissphone Quattro XLS Alarmton:
+  // 1. Zyklus mit ZVEI-1 5-Ton-Folge + Quattro-XLS-Piezo-Weckton, danach Wiederholung bis Quittierung (max. 6 Zyklen)
   useEffect(() => {
     if (muted) return;
     cyclesPlayedRef.current = 0;
 
-    const triggerCycle = () => {
+    const triggerCycle = (isFirst: boolean) => {
       if (cyclesPlayedRef.current >= 6) return;
       cyclesPlayedRef.current += 1;
-      playFmePagerAlarm(alarm.priority);
+      playFmePagerAlarm(alarm.priority, isFirst);
     };
 
-    triggerCycle();
+    triggerCycle(true);
     const intervalId = window.setInterval(() => {
       if (cyclesPlayedRef.current >= 6) {
         window.clearInterval(intervalId);
         return;
       }
-      triggerCycle();
-    }, 2400);
+      triggerCycle(false);
+    }, 2800);
 
     return () => {
       window.clearInterval(intervalId);
     };
   }, [alarm.id, alarm.priority, muted]);
 
-  // Authentic hardware alarm LED blink while unacknowledged
+  // Blinkende Alarm-LED im oberen Gehäusekranz
   useEffect(() => {
     if (alreadyAcked && muted) {
       setLedOn(false);
@@ -64,7 +66,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
     }
     const id = window.setInterval(() => {
       setLedOn((v) => !v);
-    }, 420);
+    }, 360);
     return () => window.clearInterval(id);
   }, [alreadyAcked, muted]);
 
@@ -86,14 +88,17 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
     }
   };
 
-  const alarmTimeStr = new Date(alarm.createdAt).toLocaleTimeString('de-DE', {
+  const handleToggleMute = () => {
+    setMuted((v) => !v);
+  };
+
+  const handleCyclePage = () => {
+    setLcdPage((p) => (p === 0 ? 1 : 0));
+  };
+
+  const alarmTimeHM = new Date(alarm.createdAt).toLocaleTimeString('de-DE', {
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
-  });
-  const alarmDateStr = new Date(alarm.createdAt).toLocaleDateString('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
   });
 
   const displayVehicles =
@@ -105,163 +110,298 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Funkmeldeempfänger Alarmierung"
+      aria-label="SWASSCALL BUSS Funkmeldeempfänger"
       className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      {/* Hardware-Gehäuse im Stil eines digitalen Feuerwehr-Funkmeldeempfängers (DME) */}
-      <div className="w-full max-w-[440px] rounded-[28px] border-2 border-slate-700 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
-        {/* Obere Gehäuseleiste: Lautsprecherschlitze, Alarm-LED & Typbezeichnung */}
-        <div className="flex items-center justify-between gap-3 px-2 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`w-3.5 h-3.5 rounded-full border transition-opacity duration-150 ${
-                isSosi
-                  ? ledOn
-                    ? 'bg-red-500 border-red-300 shadow-[0_0_14px_rgba(239,68,68,0.95)] opacity-100'
-                    : 'bg-red-950 border-red-900 opacity-45'
-                  : ledOn
-                  ? 'bg-amber-400 border-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.9)] opacity-100'
-                  : 'bg-amber-950 border-amber-900 opacity-45'
-              }`}
-              aria-hidden="true"
-            />
-            <div>
-              <div className="font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
-                BF Domstadt Köln · DME
-              </div>
-              <div className="font-mono text-[9px] text-slate-500">
-                {isTestMode ? 'TESTALARM · PROBEAUSLÖSUNG' : `ALARM-NR. ${alarm.alarmNumber}`}
-              </div>
-            </div>
-          </div>
-
-          {/* Lautsprecher-Schlitze */}
-          <div className="flex items-center gap-1" aria-hidden="true">
-            <span className="w-1 h-4 rounded-full bg-slate-950 border border-slate-700/80" />
-            <span className="w-1 h-4 rounded-full bg-slate-950 border border-slate-700/80" />
-            <span className="w-1 h-4 rounded-full bg-slate-950 border border-slate-700/80" />
-            <span className="w-1 h-4 rounded-full bg-slate-950 border border-slate-700/80" />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMuted(true);
-              onDismiss();
-            }}
-            title="Fenster schließen"
-            aria-label="Funkmeldeempfänger schließen"
-            className="p-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-400 hover:text-white transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Eingelassener Display-Rahmen */}
-        <div className="rounded-2xl border-2 border-slate-950 bg-slate-950 p-2 shadow-inner">
-          {/* Beleuchtetes LCD-Melderdisplay */}
+      <div className="flex flex-col items-center gap-3.5 max-w-full">
+        {/* SWASSCALL BUSS Melder-Gehäuse (originalgetreu nach Vorlage) */}
+        <div className="relative select-none">
+          {/* Oberer Haltebügel / Knopf-Aufsatz */}
           <div
-            className={`rounded-xl border p-3.5 font-mono transition-colors ${
-              isSosi
-                ? 'border-amber-500/70 bg-gradient-to-b from-amber-300 via-amber-200 to-amber-300 text-slate-950 shadow-[inset_0_0_24px_rgba(217,119,6,0.35)]'
-                : 'border-emerald-500/60 bg-gradient-to-b from-lime-200 via-lime-100 to-lime-200 text-slate-950 shadow-[inset_0_0_20px_rgba(101,163,13,0.28)]'
-            }`}
-          >
-            {/* LCD Kopfzeile */}
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-950/25 text-[11px] font-bold">
-              <div className="flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 shrink-0" />
-                <span>{isSosi ? 'ALARM · MIT SOSI' : 'EINSATZ · INFO'}</span>
-              </div>
-              <div className="tabular-nums">
-                {alarmDateStr} · {alarmTimeStr}
-              </div>
+            aria-hidden="true"
+            className="mx-auto w-16 h-2.5 rounded-t-full bg-gradient-to-b from-zinc-400 via-zinc-500 to-zinc-700 border-x border-t border-zinc-400/70 -mb-0.5 relative z-0"
+          />
+
+          {/* Linke & rechte seitliche Gürtelclip-Halterungen */}
+          <div
+            aria-hidden="true"
+            className="absolute -left-2.5 top-7 w-3 h-24 rounded-l-md bg-gradient-to-r from-zinc-800 via-zinc-700 to-zinc-900 border border-zinc-700/80 shadow-md"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute -right-2.5 top-7 w-3 h-24 rounded-r-md bg-gradient-to-l from-zinc-800 via-zinc-700 to-zinc-900 border border-zinc-700/80 shadow-md"
+          />
+
+          {/* Hauptgehäuse (mattes Anthrazitgrau wie Vorlage) */}
+          <div className="relative z-10 w-[332px] max-w-[calc(100vw-2.5rem)] rounded-t-[26px] rounded-b-[14px] bg-gradient-to-b from-[#4f5156] via-[#45474b] to-[#36383c] border-2 border-[#25272a] shadow-[0_28px_70px_rgba(0,0,0,0.9),inset_0_2px_2px_rgba(255,255,255,0.22)] pt-2.5 pb-2 px-3 overflow-hidden">
+            {/* Oberer Glanzrand + blinkende Alarm-LED */}
+            <div className="flex items-center justify-between px-3 pb-1.5">
+              <span
+                aria-hidden="true"
+                className="h-1 w-14 rounded-full bg-zinc-300/35"
+              />
+              <span
+                aria-hidden="true"
+                className={`h-2 w-12 rounded-full transition-all duration-150 ${
+                  isSosi
+                    ? ledOn
+                      ? 'bg-red-500 shadow-[0_0_16px_rgba(239,68,68,1)]'
+                      : 'bg-red-950/80'
+                    : ledOn
+                    ? 'bg-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.95)]'
+                    : 'bg-amber-950/80'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setMuted(true);
+                  onDismiss();
+                }}
+                title="Melder schließen"
+                aria-label="Melder schließen"
+                className="p-0.5 rounded text-zinc-400 hover:text-white transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
 
-            {/* Hauptmeldung auf dem LCD */}
-            <div className="py-3 space-y-2.5">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-950/65">
-                  Einsatzstichwort
-                </div>
-                <div className="text-lg font-extrabold leading-tight tracking-tight text-slate-950 break-words">
-                  {alarm.keyword}
-                </div>
+            {/* Charakteristische V-förmige schwarze Frontplatte (wie Vorlage) */}
+            <div className="relative">
+              {/* SVG V-Frontplatte mit dezenter Kanten-Kontur */}
+              <svg
+                viewBox="0 0 304 402"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              >
+                <defs>
+                  <linearGradient id="swasscallVFace" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#2f3135" />
+                    <stop offset="45%" stopColor="#1f2124" />
+                    <stop offset="100%" stopColor="#141517" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M 10,4 Q 152,-3 294,4 C 299,8 299,110 291,158 C 276,246 239,330 202,394 Q 152,398 102,394 C 65,330 28,246 13,158 C 5,110 5,8 10,4 Z"
+                  fill="url(#swasscallVFace)"
+                  stroke="#0b0c0d"
+                  strokeWidth="3"
+                />
+                <path
+                  d="M 12,6 Q 152,0 292,6 C 296,10 296,110 288,158 C 273,244 237,328 200,391 Q 152,395 104,391 C 67,328 31,244 16,158 C 8,110 8,10 12,6 Z"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.14)"
+                  strokeWidth="1.2"
+                />
+              </svg>
+
+              {/* Seitliche Griffkerben am grauen Außenkörper (links & rechts) */}
+              <div
+                aria-hidden="true"
+                className="absolute -left-2.5 top-28 flex flex-col gap-2 opacity-60"
+              >
+                <span className="w-1.5 h-3 rounded-r bg-zinc-900" />
+                <span className="w-1.5 h-3 rounded-r bg-zinc-900" />
+                <span className="w-1.5 h-3 rounded-r bg-zinc-900" />
+              </div>
+              <div
+                aria-hidden="true"
+                className="absolute -right-2.5 top-28 flex flex-col gap-2 opacity-60"
+              >
+                <span className="w-1.5 h-3 rounded-l bg-zinc-900" />
+                <span className="w-1.5 h-3 rounded-l bg-zinc-900" />
+                <span className="w-1.5 h-3 rounded-l bg-zinc-900" />
               </div>
 
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-950/65">
-                  Einsatzort / Objekt
-                </div>
-                <div className="text-sm font-bold leading-snug text-slate-950 break-words">
-                  {alarm.location}
-                </div>
-              </div>
+              {/* Inhalt innerhalb der V-Frontplatte */}
+              <div className="relative z-10 px-6 pt-3.5 pb-4 flex flex-col items-center">
+                {/* Grünes LCD-Display (originalgetreu beleuchtet) */}
+                <div className="w-full rounded-[7px] border-[3px] border-[#111214] bg-[#0e1011] p-[2px] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.14)]">
+                  <div
+                    className={`w-full min-h-[146px] rounded-[4px] px-2.5 py-2 font-mono text-[#1f3012] flex flex-col justify-between transition-all ${
+                      ledOn && !muted
+                        ? 'bg-gradient-to-b from-[#dcffa8] via-[#c7f48d] to-[#b3e674] shadow-[inset_0_0_18px_rgba(120,190,45,0.45),0_0_16px_rgba(182,242,102,0.35)]'
+                        : 'bg-gradient-to-b from-[#c8ef96] via-[#b8e480] to-[#a7d66d] shadow-[inset_0_0_14px_rgba(70,115,25,0.35)]'
+                    }`}
+                  >
+                    {/* LCD Statuszeile: Batterie · Lautsprecher · Uhrzeit (wie Vorlage) */}
+                    <div className="flex items-center justify-between text-[11px] font-bold tracking-wider border-b border-[#1f3012]/25 pb-1">
+                      {/* Pixel-Batterie */}
+                      <div className="flex items-center gap-0.5" aria-hidden="true">
+                        <div className="w-5 h-2.5 border border-[#1f3012] rounded-[1px] p-[1px] flex items-center gap-[1px]">
+                          <span className="h-full w-1.5 bg-[#1f3012]" />
+                          <span className="h-full w-1.5 bg-[#1f3012]" />
+                          <span className="h-full w-1 bg-[#1f3012]/70" />
+                        </div>
+                        <span className="w-[2px] h-1.5 bg-[#1f3012]" />
+                      </div>
 
-              <div className="pt-1.5 border-t border-slate-950/20">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-950/65">
-                  {myVehicleCallsigns.length > 0 ? 'Dein alarmiertes Fahrzeug' : 'Alarmierte Fahrzeuge'}
-                </div>
-                <div className="text-xs font-extrabold text-slate-950 leading-snug mt-0.5">
-                  {displayVehicles.join(' · ')}
-                </div>
-              </div>
+                      {/* Lautsprecher-Symbol */}
+                      <div className="flex items-center gap-1">
+                        {muted ? (
+                          <VolumeX className="w-3.5 h-3.5 text-[#1f3012]/70" />
+                        ) : (
+                          <Volume2 className="w-3.5 h-3.5 text-[#1f3012]" />
+                        )}
+                        <span className="text-[9px] font-extrabold tracking-tight">
+                          {isTestMode ? 'TEST' : isSosi ? 'SOSI' : 'INFO'}
+                        </span>
+                      </div>
 
-              {alarm.details && (
-                <div className="pt-1.5 border-t border-slate-950/20">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-950/65">
-                    Lagemeldung / Zusatzinfo
+                      {/* Uhrzeit im Stil "19 29" */}
+                      <span className="tabular-nums text-[12px] font-extrabold tracking-widest">
+                        {alarmTimeHM.replace(':', ' ')}
+                      </span>
+                    </div>
+
+                    {/* LCD Text-Anzeige */}
+                    {lcdPage === 0 ? (
+                      <div className="py-1.5 text-center space-y-1">
+                        <div className="text-[13px] font-black uppercase leading-tight tracking-wide break-words">
+                          {alarm.keyword}
+                        </div>
+                        <div className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#1f3012]/90 break-words">
+                          {alarm.location}
+                        </div>
+                        <div className="pt-1 border-t border-[#1f3012]/20 text-[10px] font-extrabold uppercase tracking-wide truncate">
+                          {displayVehicles.join(' · ')}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="py-1.5 text-left space-y-1 text-[10px] leading-snug">
+                        <div className="font-extrabold uppercase">
+                          FUNK: {alarm.radioChannel}
+                        </div>
+                        <div className="font-bold uppercase break-words">
+                          {alarm.details || 'KEINE ZUSATZMELDUNG VORHANDEN'}
+                        </div>
+                        <div className="pt-0.5 border-t border-[#1f3012]/20 font-bold uppercase truncate">
+                          LST: {alarm.dispatchedByName} · {alarm.alarmNumber}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Dezente Seiten-Fusszeile im LCD */}
+                    <div className="flex items-center justify-between text-[9px] font-bold uppercase text-[#1f3012]/75 pt-0.5 border-t border-[#1f3012]/15">
+                      <span>BF DOMSTADT KÖLN</span>
+                      <span className="tabular-nums">SEITE {lcdPage + 1}/2</span>
+                    </div>
                   </div>
-                  <div className="text-xs font-semibold leading-snug text-slate-950 break-words mt-0.5">
-                    {alarm.details}
+                </div>
+
+                {/* Markanter roter Bogen mit 2 Punkten + SWASSCALL Schriftzug */}
+                <div className="mt-3 mb-4 flex flex-col items-center">
+                  <svg
+                    viewBox="0 0 180 18"
+                    className="w-40 h-4 -mb-1"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M 14,13 Q 90,1 166,13"
+                      fill="none"
+                      stroke="#dc2626"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                    />
+                    <circle cx="14" cy="13" r="2.2" fill="#dc2626" />
+                    <circle cx="166" cy="13" r="2.2" fill="#dc2626" />
+                  </svg>
+                  <div className="font-display text-[15px] font-extrabold tracking-[0.2em] text-white uppercase leading-none">
+                    SWASSCALL
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* LCD Fußzeile */}
-            <div className="pt-2 border-t border-slate-950/25 flex items-center justify-between gap-2 text-[10px] font-bold text-slate-950/80">
-              <span className="truncate">Funk: {alarm.radioChannel}</span>
-              <span className="truncate shrink-0">
-                Lst: {alarm.dispatchedByName}
-              </span>
+                {/* 3-Tasten-Anordnung exakt nach Vorlage */}
+                <div className="relative w-full h-[146px]">
+                  {/* Große runde orangene Quittier-Taste (links) */}
+                  <div className="absolute left-4 top-1 p-1.5 rounded-full bg-gradient-to-b from-black/80 to-zinc-800/70 shadow-[inset_0_3px_8px_rgba(0,0,0,0.9)]">
+                    <button
+                      type="button"
+                      disabled={ackBusy}
+                      onClick={() => void handleAck()}
+                      title={
+                        isTestMode
+                          ? 'Testalarm quittieren & beenden'
+                          : alreadyAcked
+                          ? 'Melder schließen'
+                          : 'Alarm quittieren & bestätigen'
+                      }
+                      aria-label="Alarm quittieren (orangene Taste)"
+                      className="w-[74px] h-[74px] rounded-full bg-gradient-to-b from-[#ff8c1a] via-[#ff6a00] to-[#d94800] border border-[#ffb366]/60 shadow-[0_5px_12px_rgba(0,0,0,0.75),inset_0_3px_6px_rgba(255,220,160,0.45)] active:translate-y-0.5 active:shadow-[0_2px_4px_rgba(0,0,0,0.8)] transition-all disabled:opacity-60 flex items-center justify-center cursor-pointer"
+                    >
+                      <span className="sr-only">Quittieren</span>
+                    </button>
+                  </div>
+
+                  {/* Obere rechte kleine runde Taste (Ton aus/an) */}
+                  <div className="absolute right-6 top-8 p-1 rounded-full bg-gradient-to-b from-black/85 to-zinc-800/60 shadow-[inset_0_3px_6px_rgba(0,0,0,0.9)]">
+                    <button
+                      type="button"
+                      onClick={handleToggleMute}
+                      title={muted ? 'Alarmton wieder einschalten' : 'Alarmton ausschalten'}
+                      aria-label={muted ? 'Alarmton einschalten' : 'Alarmton ausschalten'}
+                      className="w-[40px] h-[40px] rounded-full bg-gradient-to-b from-[#7b7e85] via-[#5c5f66] to-[#3f4247] border border-zinc-400/35 shadow-[0_4px_8px_rgba(0,0,0,0.8),inset_0_2px_3px_rgba(255,255,255,0.28)] active:translate-y-0.5 transition-all cursor-pointer"
+                    >
+                      <span className="sr-only">Ton umschalten</span>
+                    </button>
+                  </div>
+
+                  {/* Untere rechte kleine runde Taste (Details / Seite wechseln) */}
+                  <div className="absolute right-[72px] bottom-1 p-1 rounded-full bg-gradient-to-b from-black/85 to-zinc-800/60 shadow-[inset_0_3px_6px_rgba(0,0,0,0.9)]">
+                    <button
+                      type="button"
+                      onClick={handleCyclePage}
+                      title="Zwischen Einsatzdaten und Lagemeldung/Funk wechseln"
+                      aria-label="Display-Seite wechseln"
+                      className="w-[40px] h-[40px] rounded-full bg-gradient-to-b from-[#7b7e85] via-[#5c5f66] to-[#3f4247] border border-zinc-400/35 shadow-[0_4px_8px_rgba(0,0,0,0.8),inset_0_2px_3px_rgba(255,255,255,0.28)] active:translate-y-0.5 transition-all cursor-pointer"
+                    >
+                      <span className="sr-only">Details anzeigen</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* BUSS Schriftzug unten in der V-Spitze (weißes BUS + rotes S kursiv) */}
+                <div className="mt-1 font-display text-[26px] font-bold italic tracking-wider leading-none select-none">
+                  <span className="text-white">BUS</span>
+                  <span className="text-red-500">S</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Haptische Melder-Tasten */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 px-1">
-          <button
-            type="button"
-            onClick={() => setMuted((v) => !v)}
-            className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 transition-colors whitespace-nowrap"
-          >
-            {muted ? (
-              <>
-                <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Ton stumm</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Ton ausschalten</span>
-              </>
-            )}
-          </button>
+        {/* Kompakte Bedienhilfe & Schnellaktionen unterhalb des Melders */}
+        <div className="w-[332px] max-w-[calc(100vw-2.5rem)] rounded-xl border border-slate-800 bg-slate-950/95 px-3.5 py-2.5 space-y-2 text-center shadow-xl">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+            <button
+              type="button"
+              disabled={ackBusy}
+              onClick={() => void handleAck()}
+              className="inline-flex items-center gap-1.5 text-orange-400 hover:text-orange-300 font-semibold"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" />
+              <span>{isTestMode ? 'Test beenden' : alreadyAcked ? 'Schließen' : 'Quittieren'}</span>
+            </button>
+            <span className="text-slate-600" aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
+            >
+              <span>{muted ? 'Ton an' : 'Ton aus'}</span>
+            </button>
+            <span className="text-slate-600" aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={handleCyclePage}
+              className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
+            >
+              <span>{lcdPage === 0 ? 'Lagemeldung' : 'Einsatzdaten'}</span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            disabled={ackBusy}
-            onClick={() => void handleAck()}
-            className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60 whitespace-nowrap"
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{isTestMode ? 'Test beenden' : alreadyAcked ? 'Schließen' : 'Quittieren'}</span>
-          </button>
-        </div>
-
-        {onOpenInMonitor && !isTestMode && (
-          <div className="mt-2 px-1">
+          {onOpenInMonitor && !isTestMode && (
             <button
               type="button"
               onClick={() => {
@@ -272,12 +412,12 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                 onOpenInMonitor(alarm);
                 onDismiss();
               }}
-              className="w-full py-2 px-3 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-semibold text-amber-300 transition-colors"
+              className="w-full py-1.5 px-3 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-semibold text-amber-300 transition-colors"
             >
               Quittieren & direkt in ASÜ-Überwachung übernehmen
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

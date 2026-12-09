@@ -105,38 +105,123 @@ export function playChatNotificationTone(): void {
 }
 
 /**
- * Authentischer Funkmeldeempfänger (DME / Swissphone BOSS) Alarmton.
- * 'sosi': Klassische durchdringende DME-Einsatzmelodie (Piezo-Reihe)
- * 'info': Dezenter Zweiklang-Infoton für Einsätze ohne Sonderrechte
+ * Hilfsfunktion für den durchdringenden Piezo-Schallwandler eines Swissphone Quattro XLS (RE429).
+ * Nutzt Rechteck-Grundton + charakteristische Piezo-Resonanzanhebung bei ~2,85 kHz.
  */
-export function playFmePagerAlarm(priority: 'sosi' | 'info' = 'sosi'): void {
+function playQuattroPiezoStep(
+  freq: number,
+  subFreq: number,
+  startOffsetSec: number,
+  durationSec: number,
+  gainPeak = 0.085
+): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + startOffsetSec;
+
+  const mainOsc = ctx.createOscillator();
+  const subOsc = ctx.createOscillator();
+  const mainGain = ctx.createGain();
+  const subGain = ctx.createGain();
+  const piezoFilter = ctx.createBiquadFilter();
+
+  mainOsc.type = 'square';
+  mainOsc.frequency.setValueAtTime(freq, now);
+
+  subOsc.type = 'triangle';
+  subOsc.frequency.setValueAtTime(subFreq, now);
+
+  // Mechanische Piezo-Resonanz des RE429-Schallwandlers (~2,85 kHz)
+  piezoFilter.type = 'peaking';
+  piezoFilter.frequency.setValueAtTime(2850, now);
+  piezoFilter.Q.setValueAtTime(2.2, now);
+  piezoFilter.gain.setValueAtTime(7.5, now);
+
+  mainGain.gain.setValueAtTime(0.0001, now);
+  mainGain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.006);
+  mainGain.gain.setValueAtTime(gainPeak, now + Math.max(0.01, durationSec - 0.012));
+  mainGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+  subGain.gain.setValueAtTime(0.0001, now);
+  subGain.gain.exponentialRampToValueAtTime(gainPeak * 0.32, now + 0.006);
+  subGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+  mainOsc.connect(mainGain);
+  subOsc.connect(subGain);
+  mainGain.connect(piezoFilter);
+  subGain.connect(piezoFilter);
+  piezoFilter.connect(ctx.destination);
+
+  mainOsc.start(now);
+  subOsc.start(now);
+  mainOsc.stop(now + durationSec + 0.02);
+  subOsc.stop(now + durationSec + 0.02);
+}
+
+/**
+ * Genormte analoge BOS 5-Ton-Folge nach ZVEI-1 (je 70 ms pro Ton)
+ * für die Schleifenauslösung des Swissphone Quattro XLS.
+ */
+export function playZveiFiveTone(): void {
+  // ZVEI-1 Schleife (5-3-1-2-4 -> 1530, 1270, 1060, 1160, 1400 Hz, je 70 ms)
+  const zveiFreqs = [1530, 1270, 1060, 1160, 1400];
+  zveiFreqs.forEach((freq, idx) => {
+    playTone(freq, idx * 0.072, 0.07, 0.08, 'sine');
+  });
+}
+
+/**
+ * Originalgetreuer Alarmton des Swissphone Quattro XLS (RE429-Serie):
+ * - Bei Erstauslösung (includeFiveTone=true): ZVEI-1 5-Ton-Folge + kurzer Vorlauf
+ * - Danach das charakteristische 8-Schritt-1-Sekunden-Piezo-Alarmmuster (ABABABAB / Triller)
+ *   des Quattro XLS mit RE429-Grundtönen (A/B/C) und Piezo-Resonanz.
+ */
+export function playFmePagerAlarm(
+  priority: 'sosi' | 'info' = 'sosi',
+  includeFiveTone = false
+): void {
+  let leadOffset = 0;
+
+  if (includeFiveTone) {
+    playZveiFiveTone();
+    leadOffset = 0.48;
+  }
+
   if (priority === 'info') {
-    playTone(2350, 0, 0.14, 0.06, 'square');
-    playTone(2960, 0.18, 0.18, 0.065, 'square');
-    playTone(2350, 0.44, 0.14, 0.06, 'square');
-    playTone(2960, 0.62, 0.22, 0.065, 'square');
+    // Quattro XLS Info-/Probealarm (dezenteres 4-Schritt-Intervall A-C-Pause-A-C)
+    playQuattroPiezoStep(2400, 800, leadOffset + 0.0, 0.14, 0.065);
+    playQuattroPiezoStep(3020, 1200, leadOffset + 0.16, 0.18, 0.07);
+    playQuattroPiezoStep(2400, 800, leadOffset + 0.56, 0.14, 0.065);
+    playQuattroPiezoStep(3020, 1200, leadOffset + 0.72, 0.2, 0.07);
     return;
   }
 
-  // Klassischer digitaler Feuerwehr-Melder (DME BOSS / Quattro Piezo-Folge)
-  const pattern: Array<[number, number, number]> = [
-    [2793, 0.0, 0.11],
-    [3520, 0.12, 0.11],
-    [2793, 0.24, 0.11],
-    [3520, 0.36, 0.11],
-    [2793, 0.56, 0.11],
-    [3520, 0.68, 0.11],
-    [2793, 0.8, 0.11],
-    [3520, 0.92, 0.22],
+  // Swissphone Quattro XLS (RE429) Standard-Einsatzalarm (8-Schritt-1,00s-Sequenz ABABABAB × 2)
+  // Grundtöne A (800 Hz / Piezo 2400 Hz) & B (1011 Hz / Piezo 3033 Hz) im markanten 125ms-Wechseltakt
+  const steps: Array<[number, number]> = [
+    [2400, 800],
+    [3033, 1011],
+    [2400, 800],
+    [3033, 1011],
+    [2400, 800],
+    [3033, 1011],
+    [2400, 800],
+    [3033, 1011],
   ];
-  for (const [freq, offset, dur] of pattern) {
-    playTone(freq, offset, dur, 0.085, 'square');
+
+  // 2 direkt aufeinanderfolgende 1-Sekunden-Takte mit kurzer Quattro-Pause dazwischen
+  for (let rep = 0; rep < 2; rep++) {
+    const base = leadOffset + rep * 1.08;
+    steps.forEach(([piezoFreq, subFreq], idx) => {
+      playQuattroPiezoStep(piezoFreq, subFreq, base + idx * 0.122, 0.112, 0.09);
+    });
   }
 }
 
-/** Kurzer FME-Quittungston beim Bestätigen des Alarms */
+/** Kurzer FME-Quittungston beim Drücken der orangenen Quittiertaste */
 export function playFmeAckBeep(): void {
-  playTone(2600, 0, 0.06, 0.05, 'square');
-  playTone(3200, 0.075, 0.09, 0.055, 'square');
+  playQuattroPiezoStep(2650, 1011, 0, 0.065, 0.055);
+  playQuattroPiezoStep(3200, 1200, 0.08, 0.095, 0.06);
 }
 
