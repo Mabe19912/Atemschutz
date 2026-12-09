@@ -1,0 +1,280 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUid(uid) {
+      return uid is string && uid.size() >= 1 && uid.size() <= 128 && uid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidFirefighter(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'rank', 'station',
+          'g263ValidUntil', 'lastDrillDate', 'status',
+          'defaultScbaType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'rank', 'station',
+          'g263ValidUntil', 'lastDrillDate', 'status',
+          'defaultScbaType', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidUid(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.rank is string && data.rank.size() >= 1 && data.rank.size() <= 48
+        && data.station is string && data.station.size() >= 1 && data.station.size() <= 64
+        && data.g263ValidUntil is string && data.g263ValidUntil.size() >= 10 && data.g263ValidUntil.size() <= 16
+        && data.lastDrillDate is string && data.lastDrillDate.size() >= 10 && data.lastDrillDate.size() <= 16
+        && data.status in ['ready', 'training', 'locked']
+        && data.defaultScbaType in ['300_6L', '300_2x6L', '300_6_8L', '200_4L']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'incidentNumber', 'keyword', 'location',
+          'supervisor', 'radioChannel', 'status', 'startedAtIso',
+          'endedAtIso', 'maydayOccurred', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'incidentNumber', 'keyword', 'location',
+          'supervisor', 'radioChannel', 'status', 'startedAtIso',
+          'endedAtIso', 'maydayOccurred', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidUid(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.incidentNumber is string && data.incidentNumber.size() >= 1 && data.incidentNumber.size() <= 40
+        && data.keyword is string && data.keyword.size() >= 1 && data.keyword.size() <= 96
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 120
+        && data.supervisor is string && data.supervisor.size() >= 1 && data.supervisor.size() <= 80
+        && data.radioChannel is string && data.radioChannel.size() >= 1 && data.radioChannel.size() <= 48
+        && data.status in ['active', 'archived']
+        && data.startedAtIso is string && data.startedAtIso.size() >= 1 && data.startedAtIso.size() <= 40
+        && data.endedAtIso is string && data.endedAtIso.size() <= 40
+        && data.maydayOccurred is bool
+        && data.notes is string && data.notes.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSquadMember(member) {
+      return member is map
+        && member.keys().hasAll(['id', 'name', 'roleLabel', 'startBar', 'lastBar', 'deviceNumber'])
+        && member.keys().hasOnly(['id', 'name', 'roleLabel', 'startBar', 'lastBar', 'deviceNumber'])
+        && member.id is string && member.id.size() >= 1 && member.id.size() <= 64
+        && member.name is string && member.name.size() >= 1 && member.name.size() <= 80
+        && member.roleLabel is string && member.roleLabel.size() >= 1 && member.roleLabel.size() <= 32
+        && member.startBar is number && member.startBar >= 0 && member.startBar <= 400
+        && member.lastBar is number && member.lastBar >= 0 && member.lastBar <= 400
+        && member.deviceNumber is string && member.deviceNumber.size() <= 32;
+    }
+
+    function isValidSquad(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'incidentId', 'callsign', 'role', 'task',
+          'radioChannel', 'scbaType', 'workload', 'status', 'memberCount',
+          'members', 'startTimeMs', 'targetTimeMs', 'retreatTimeMs',
+          'endTimeMs', 'lastCheckTimeMs', 'lastKnownLocation', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'incidentId', 'callsign', 'role', 'task',
+          'radioChannel', 'scbaType', 'workload', 'status', 'memberCount',
+          'members', 'startTimeMs', 'targetTimeMs', 'retreatTimeMs',
+          'endTimeMs', 'lastCheckTimeMs', 'lastKnownLocation', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidUid(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.incidentId)
+        && data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 64
+        && data.role in ['angriffstrupp', 'wassertrupp', 'sicherungstrupp', 'schlauchtrupp', 'messtrupp']
+        && data.task is string && data.task.size() >= 1 && data.task.size() <= 120
+        && data.radioChannel is string && data.radioChannel.size() >= 1 && data.radioChannel.size() <= 48
+        && data.scbaType in ['300_6L', '300_2x6L', '300_6_8L', '200_4L']
+        && data.workload in ['light', 'normal', 'heavy', 'extreme']
+        && data.status in ['ready', 'inside', 'at_target', 'retreating', 'mayday', 'finished']
+        && data.memberCount is int && data.memberCount >= 2 && data.memberCount <= 3
+        && data.members is list
+        && data.members.size() >= 2 && data.members.size() <= 3
+        && data.members.size() == data.memberCount
+        && isValidSquadMember(data.members[0])
+        && isValidSquadMember(data.members[1])
+        && (data.members.size() < 3 || isValidSquadMember(data.members[2]))
+        && data.startTimeMs is number && data.startTimeMs >= 0
+        && data.targetTimeMs is number && data.targetTimeMs >= 0
+        && data.retreatTimeMs is number && data.retreatTimeMs >= 0
+        && data.endTimeMs is number && data.endTimeMs >= 0
+        && data.lastCheckTimeMs is number && data.lastCheckTimeMs >= 0
+        && data.lastKnownLocation is string && data.lastKnownLocation.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncidentLog(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'incidentId', 'timestampIso', 'elapsedLabel',
+          'category', 'squadCallsign', 'message', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'incidentId', 'timestampIso', 'elapsedLabel',
+          'category', 'squadCallsign', 'message', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidUid(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.incidentId)
+        && data.timestampIso is string && data.timestampIso.size() >= 1 && data.timestampIso.size() <= 40
+        && data.elapsedLabel is string && data.elapsedLabel.size() >= 1 && data.elapsedLabel.size() <= 24
+        && data.category in ['system', 'pressure', 'status', 'radio', 'mayday']
+        && data.squadCallsign is string && data.squadCallsign.size() <= 64
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 320
+        && data.createdAt is timestamp;
+    }
+
+    match /firefighters/{firefighterId} {
+      allow get: if isSignedIn() && isValidId(firefighterId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(firefighterId)
+        && isValidFirefighter(incoming())
+        && incoming().id == firefighterId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(firefighterId)
+        && isValidFirefighter(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'rank', 'station', 'g263ValidUntil', 'lastDrillDate',
+          'status', 'defaultScbaType', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(firefighterId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /incidents/{incidentId} {
+      allow get: if isSignedIn() && isValidId(incidentId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(incidentId)
+        && isValidIncident(incoming())
+        && incoming().id == incidentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(incidentId)
+        && isValidIncident(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'archived'
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'keyword', 'location', 'supervisor', 'radioChannel', 'notes', 'maydayOccurred', 'updatedAt'
+            ])
+          ) || (
+            incoming().status == 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'endedAtIso', 'notes', 'maydayOccurred', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(incidentId) && existing().ownerId == request.auth.uid;
+
+      match /squads/{squadId} {
+        allow get: if isSignedIn() && isValidId(incidentId) && isValidId(squadId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && isValidId(incidentId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(incidentId)
+          && isValidId(squadId)
+          && isValidSquad(incoming())
+          && incoming().id == squadId
+          && incoming().incidentId == incidentId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/incidents/$(incidentId))
+          && get(/databases/$(database)/documents/incidents/$(incidentId)).data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/incidents/$(incidentId)).data.status == 'active';
+        allow update: if isVerifiedUser()
+          && isValidId(incidentId)
+          && isValidId(squadId)
+          && isValidSquad(incoming())
+          && existing().ownerId == request.auth.uid
+          && existing().status != 'finished'
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().incidentId == existing().incidentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'inside' && existing().status == 'ready' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startTimeMs', 'lastCheckTimeMs', 'updatedAt'])) ||
+            (incoming().status == 'inside' && existing().status == 'mayday' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (incoming().status == 'at_target' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'targetTimeMs', 'lastKnownLocation', 'updatedAt'])) ||
+            (incoming().status == 'retreating' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'retreatTimeMs', 'lastKnownLocation', 'updatedAt'])) ||
+            (incoming().status == 'mayday' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastKnownLocation', 'updatedAt'])) ||
+            (incoming().status == 'finished' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endTimeMs', 'members', 'lastCheckTimeMs', 'updatedAt'])) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['members', 'lastCheckTimeMs', 'lastKnownLocation', 'workload', 'task', 'updatedAt']))
+          )
+          && get(/databases/$(database)/documents/incidents/$(incidentId)).data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/incidents/$(incidentId)).data.status == 'active';
+        allow delete: if isVerifiedUser()
+          && isValidId(incidentId)
+          && isValidId(squadId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /logs/{logId} {
+        allow get: if isSignedIn() && isValidId(incidentId) && isValidId(logId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && isValidId(incidentId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(incidentId)
+          && isValidId(logId)
+          && isValidIncidentLog(incoming())
+          && incoming().id == logId
+          && incoming().incidentId == incidentId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/incidents/$(incidentId))
+          && get(/databases/$(database)/documents/incidents/$(incidentId)).data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/incidents/$(incidentId)).data.status == 'active';
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(incidentId)
+          && isValidId(logId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

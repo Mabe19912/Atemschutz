@@ -1,0 +1,6 @@
+{
+  "name": "Florian ASÜ · Atemschutzüberwachung GTA 5 RP",
+  "description": "Professionelle Atemschutzüberwachung nach FwDV 7 für GTA 5 RP mit Echtzeit-Drucküberwachung, Trupp-Timern, Mayday-Protokoll, Personalstamm und Einsatzarchiv.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

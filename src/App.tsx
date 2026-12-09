@@ -1,0 +1,2494 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  Activity,
+  AlertTriangle,
+  Archive,
+  CheckCircle2,
+  ClipboardList,
+  FolderPlus,
+  Home,
+  LogIn,
+  LogOut,
+  Menu,
+  Plus,
+  Radio,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Truck,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { AddSquadModal } from './components/AddSquadModal';
+import { AdminUsersView } from './components/AdminUsersView';
+import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView';
+import { CreateEntitiesView } from './components/CreateEntitiesView';
+import { DragerRegisBoard } from './components/DragerRegisBoard';
+import { IncidentLogPanel } from './components/IncidentLogPanel';
+import { MiniChatWidget } from './components/MiniChatWidget';
+import { NewIncidentModal } from './components/NewIncidentModal';
+import { PersonnelRosterView } from './components/PersonnelRosterView';
+import { PressureCheckModal } from './components/PressureCheckModal';
+import { SquadCard } from './components/SquadCard';
+import { StartPageView } from './components/StartPageView';
+import { RpLoginModal, type DutyUser, type RpUser } from './components/RpLoginModal';
+import {
+  parseMaxCrew,
+  VehiclesView,
+  type VehicleCrewMember,
+  type VehicleRecord,
+  type VehicleStatus,
+} from './components/VehiclesView';
+import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
+import { auth, signInWithGoogle, signOutUser } from './firebase';
+import {
+  archiveCloudIncident,
+  createCloudIncident,
+  createCloudLog,
+  createCloudSquad,
+  deleteCloudFirefighter,
+  deleteCloudFirefightersBatch,
+  deleteCloudSquadsBatch,
+  fetchCloudFirefighters,
+  fetchCloudIncidents,
+  loadLocalFirefighters,
+  safeId,
+  saveLocalActiveState,
+  saveLocalArchive,
+  saveLocalFirefighters,
+  seedCloudFirefightersBatch,
+  updateCloudIncidentFields,
+  updateCloudSquadAction,
+  upsertCloudFirefighter,
+} from './services/asuStorage';
+import type {
+  ArchivedIncidentRecord,
+  Firefighter,
+  Incident,
+  IncidentLog,
+  LogCategory,
+  ScbaType,
+  Squad,
+  SquadMember,
+  SquadRole,
+  WorkloadLevel,
+} from './types/asu';
+import { computeSquadTelemetry, formatDuration, STATUS_LABELS } from './utils/scbaPhysics';
+import {
+  playCheckDueBeep,
+  playDragerPressureExpiredAlarm,
+  playDragerTimeExpiredAlarm,
+  playMaydaySiren,
+  playWarningWhistle,
+} from './utils/soundAlerts';
+
+type ActiveTab =
+  | 'home'
+  | 'monitor'
+  | 'logs'
+  | 'personnel'
+  | 'vehicles'
+  | 'create'
+  | 'archive'
+  | 'admin';
+
+const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }[] = [
+  { key: 'home', label: 'Startseite', icon: Home },
+  { key: 'monitor', label: 'Überwachung', icon: Activity },
+  { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
+  { key: 'personnel', label: 'Personal & Geräte', icon: Users },
+  { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
+  { key: 'create', label: 'Benutzer & Kfz anlegen', icon: FolderPlus },
+  { key: 'archive', label: 'Archiv & Rechner', icon: Archive },
+  { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
+];
+
+const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsign, idx) => {
+  const crewSize = callsign.includes('HLF')
+    ? '1/5'
+    : callsign.includes('TLF') || callsign.includes('DLk')
+    ? '1/2'
+    : '1/1';
+  return {
+    id: `veh_default_${idx + 1}`,
+    callsign,
+    vehicleType: callsign.includes('HLF')
+      ? 'HLF'
+      : callsign.includes('TLF')
+      ? 'TLF 3000'
+      : callsign.includes('ELW')
+      ? 'ELW'
+      : callsign.includes('DLk') || callsign.includes('DLK')
+      ? 'DLK 23/12'
+      : 'Einsatzfahrzeug',
+    station: 'Feuerwache 2',
+    crewSize,
+    maxCrew: parseMaxCrew(crewSize),
+    status: 'einsatzbereit',
+    crew: [],
+    createdAt: new Date(0).toISOString(),
+  };
+});
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [rpToken, setRpToken] = useState<string | null>(null);
+  const [rpUser, setRpUser] = useState<RpUser | null>(null);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [syncLoading, setSyncLoading] = useState(false);
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  const [firefighters, setFirefighters] = useState<Firefighter[]>(() => loadLocalFirefighters() ?? []);
+
+  const [incident, setIncident] = useState<Incident | null>(null);
+  const [squads, setSquads] = useState<Squad[]>([]);
+  const [logs, setLogs] = useState<IncidentLog[]>([]);
+  const [archive, setArchive] = useState<ArchivedIncidentRecord[]>([]);
+
+  // Modals
+  const [showNewIncidentModal, setShowNewIncidentModal] = useState(false);
+  const [showAddSquadModal, setShowAddSquadModal] = useState(false);
+  const [pressureModalSquad, setPressureModalSquad] = useState<Squad | null>(null);
+  const [showCloseIncidentModal, setShowCloseIncidentModal] = useState(false);
+  const [closingNotes, setClosingNotes] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'finished'>('active');
+  const [monitorViewMode, setMonitorViewMode] = useState<'board' | 'cards'>('board');
+  const [clockedInUsers, setClockedInUsers] = useState<DutyUser[]>([]);
+  const [registeredUsers, setRegisteredUsers] = useState<
+    Array<DutyUser & { clockedIn?: boolean; role?: string }>
+  >([]);
+  const [vehicles, setVehicles] = useState<VehicleRecord[]>(DEFAULT_FALLBACK_VEHICLES);
+  const [vehiclesLoading, setVehiclesLoading] = useState(false);
+  const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
+  const [dutyLoading, setDutyLoading] = useState(false);
+  const [lastDutyDurationMs, setLastDutyDurationMs] = useState<number | null>(null);
+  const [cloudClockedInAt, setCloudClockedInAt] = useState<string>('');
+
+  const alertedCheckIdsRef = useRef<Set<string>>(new Set());
+  const alertedCritIdsRef = useRef<Set<string>>(new Set());
+  const alertedTimeExpiredIdsRef = useRef<Set<string>>(new Set());
+  const alertedPressureExpiredIdsRef = useRef<Set<string>>(new Set());
+  const rpHydratedRef = useRef(false);
+
+  const isCloudMode = Boolean(user && user.emailVerified);
+  const isAuthenticated = Boolean(rpUser || isCloudMode);
+
+  const refreshClockedInUsers = async (tokenOverride?: string) => {
+    const activeToken = tokenOverride || rpToken;
+    if (!activeToken) return;
+    try {
+      const res = await fetch('/api/duty/active-users', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { users?: DutyUser[] };
+        if (Array.isArray(data.users)) {
+          setClockedInUsers(data.users);
+        }
+      }
+    } catch {
+      // ignore transient network hiccup
+    }
+  };
+
+  const refreshRegisteredUsers = async (tokenOverride?: string) => {
+    const activeToken = tokenOverride || rpToken;
+    if (!activeToken) return;
+    try {
+      const res = await fetch('/api/users/directory', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          users?: Array<DutyUser & { clockedIn?: boolean; role?: string }>;
+        };
+        if (Array.isArray(data.users)) {
+          setRegisteredUsers(data.users);
+        }
+      }
+    } catch {
+      // ignore transient network hiccup
+    }
+  };
+
+  const refreshVehicles = async (tokenOverride?: string, silent = false) => {
+    const activeToken = tokenOverride || rpToken;
+    if (!activeToken) return;
+    if (!silent) setVehiclesLoading(true);
+    try {
+      const res = await fetch('/api/vehicles', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { vehicles?: VehicleRecord[] };
+        if (Array.isArray(data.vehicles)) {
+          setVehicles(data.vehicles);
+        }
+      }
+    } catch {
+      // ignore transient network hiccup
+    } finally {
+      if (!silent) setVehiclesLoading(false);
+    }
+  };
+
+  const refreshFirefighters = async (tokenOverride?: string) => {
+    const activeToken = tokenOverride || rpToken;
+    if (!activeToken) return;
+    try {
+      const res = await fetch('/api/firefighters', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { firefighters?: Firefighter[] };
+        if (Array.isArray(data.firefighters)) {
+          setFirefighters(data.firefighters);
+        }
+      }
+    } catch {
+      // ignore transient network hiccup
+    }
+  };
+
+  const handleRealtimeEvent = (
+    eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated'
+  ) => {
+    if (!rpToken) return;
+    if (eventType === 'users:updated') {
+      void refreshClockedInUsers(rpToken);
+      void refreshRegisteredUsers(rpToken);
+      setAdminRefreshSignal((n) => n + 1);
+    } else if (eventType === 'vehicles:updated') {
+      void refreshVehicles(rpToken, true);
+    } else if (eventType === 'firefighters:updated') {
+      void refreshFirefighters(rpToken);
+    }
+  };
+
+  useEffect(() => {
+    if (!rpToken) return;
+    void refreshClockedInUsers(rpToken);
+    void refreshRegisteredUsers(rpToken);
+    void refreshVehicles(rpToken, false);
+    void refreshFirefighters(rpToken);
+    const id = window.setInterval(() => {
+      void refreshClockedInUsers(rpToken);
+      void refreshRegisteredUsers(rpToken);
+      void refreshVehicles(rpToken, true);
+      void refreshFirefighters(rpToken);
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [rpToken]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (nextUser && nextUser.emailVerified) {
+        setSyncLoading(true);
+        try {
+          const [cloudRoster, cloudIncidents] = await Promise.all([
+            fetchCloudFirefighters(nextUser.uid),
+            fetchCloudIncidents(nextUser.uid),
+          ]);
+
+          setFirefighters(cloudRoster);
+
+          if (cloudIncidents.active) {
+            setIncident(cloudIncidents.active.incident);
+            setSquads(cloudIncidents.active.squads);
+            setLogs(cloudIncidents.active.logs);
+          }
+          setArchive(cloudIncidents.archived);
+        } catch (err) {
+          console.error('Cloud hydration error:', err);
+          setAuthError('Cloud-Synchronisation konnte nicht vollständig geladen werden (Lokalmodus aktiv).');
+        } finally {
+          setSyncLoading(false);
+        }
+      }
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || isCloudMode || rpUser) return;
+    saveLocalFirefighters(firefighters);
+  }, [firefighters, isAuthenticated, isCloudMode, rpUser]);
+
+  useEffect(() => {
+    if (!isAuthenticated || isCloudMode || rpUser) return;
+    saveLocalActiveState(incident, squads, logs);
+  }, [incident, squads, logs, isAuthenticated, isCloudMode, rpUser]);
+
+  useEffect(() => {
+    if (!isAuthenticated || isCloudMode || rpUser) return;
+    saveLocalArchive(archive);
+  }, [archive, isAuthenticated, isCloudMode, rpUser]);
+
+  // Debounced sync to server-side SQLite store when signed in via RP-Login
+  useEffect(() => {
+    if (!rpToken || !rpUser || !rpHydratedRef.current || isCloudMode) return;
+    const handle = window.setTimeout(() => {
+      void fetch('/api/rp-state', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({
+          state: { firefighters, incident, squads, logs, archive },
+        }),
+      }).catch(() => {
+        // ignore transient network error
+      });
+    }, 1000);
+    return () => window.clearTimeout(handle);
+  }, [rpToken, rpUser, isCloudMode, firefighters, incident, squads, logs, archive]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !soundEnabled) return;
+    for (const sq of squads) {
+      if (sq.status === 'ready' || sq.status === 'finished') continue;
+      const tel = computeSquadTelemetry(sq, nowMs);
+      const checkKey = `${sq.id}_${sq.lastCheckTimeMs}`;
+      if (tel.isCheckDue && !alertedCheckIdsRef.current.has(checkKey)) {
+        alertedCheckIdsRef.current.add(checkKey);
+        playCheckDueBeep();
+      }
+      if (
+        (tel.isMissionTimeExpired || tel.remainingMinutesToWarning <= 0) &&
+        !alertedTimeExpiredIdsRef.current.has(sq.id)
+      ) {
+        alertedTimeExpiredIdsRef.current.add(sq.id);
+        playDragerTimeExpiredAlarm();
+      }
+      if (tel.lowestEstimatedBar <= 10 && !alertedPressureExpiredIdsRef.current.has(sq.id)) {
+        alertedPressureExpiredIdsRef.current.add(sq.id);
+        playDragerPressureExpiredAlarm();
+      } else if (tel.isCriticalPressure && !alertedCritIdsRef.current.has(sq.id)) {
+        alertedCritIdsRef.current.add(sq.id);
+        playWarningWhistle();
+      }
+    }
+  }, [nowMs, squads, soundEnabled, isAuthenticated]);
+
+  const appendLog = async (
+    targetIncident: Incident,
+    category: LogCategory,
+    squadCallsign: string,
+    message: string
+  ) => {
+    const startEpoch = new Date(targetIncident.startedAtIso).getTime();
+    const elapsedLabel = formatDuration(Math.max(0, Date.now() - startEpoch));
+    const entry: IncidentLog = {
+      id: safeId('log'),
+      ownerId: user?.uid || 'local',
+      incidentId: targetIncident.id,
+      timestampIso: new Date().toISOString(),
+      elapsedLabel,
+      category,
+      squadCallsign,
+      message,
+    };
+    setLogs((prev) => [entry, ...prev]);
+    if (isCloudMode && user) {
+      await createCloudLog(user.uid, entry);
+    }
+  };
+
+  const handleRpLoginSuccess = async (token: string, nextRpUser: RpUser) => {
+    setRpToken(token);
+    setRpUser(nextRpUser);
+    setShowLoginModal(false);
+    setAuthError(null);
+    setActiveTab('home');
+    rpHydratedRef.current = false;
+    try {
+      const res = await fetch('/api/rp-state', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          state?: {
+            firefighters?: Firefighter[];
+            incident?: Incident | null;
+            squads?: Squad[];
+            logs?: IncidentLog[];
+            archive?: ArchivedIncidentRecord[];
+          } | null;
+        };
+        if (data.state) {
+          setIncident(data.state.incident ?? null);
+          setSquads(Array.isArray(data.state.squads) ? data.state.squads : []);
+          setLogs(Array.isArray(data.state.logs) ? data.state.logs : []);
+          setArchive(Array.isArray(data.state.archive) ? data.state.archive : []);
+        } else {
+          setIncident(null);
+          setSquads([]);
+          setLogs([]);
+          setArchive([]);
+        }
+      }
+    } catch {
+      setIncident(null);
+      setSquads([]);
+      setLogs([]);
+      setArchive([]);
+    } finally {
+      rpHydratedRef.current = true;
+    }
+    void refreshClockedInUsers(token);
+    void refreshRegisteredUsers(token);
+    void refreshVehicles(token, false);
+    void refreshFirefighters(token);
+  };
+
+  const handleClockIn = async () => {
+    setAuthError(null);
+    if (!rpToken) {
+      if (isCloudMode) {
+        setLastDutyDurationMs(null);
+        setCloudClockedInAt(new Date().toISOString());
+      }
+      return;
+    }
+    setDutyLoading(true);
+    try {
+      const res = await fetch('/api/duty/clock-in', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (res.status === 401) {
+        setRpToken(null);
+        setRpUser(null);
+        rpHydratedRef.current = false;
+        resetSessionWorkspace();
+        setAuthError('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+        return;
+      }
+      const data = (await res.json()) as {
+        clockedIn?: boolean;
+        clockedInAt?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAuthError(data.error || 'Einstempeln fehlgeschlagen.');
+        return;
+      }
+      setLastDutyDurationMs(null);
+      setRpUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              clockedIn: Boolean(data.clockedIn),
+              clockedInAt: data.clockedInAt || new Date().toISOString(),
+            }
+          : prev
+      );
+      await refreshClockedInUsers(rpToken);
+    } catch {
+      setAuthError('Netzwerkfehler beim Einstempeln. Bitte erneut versuchen.');
+    } finally {
+      setDutyLoading(false);
+    }
+  };
+
+  const handleClockOut = async () => {
+    setAuthError(null);
+    if (!rpToken) {
+      if (isCloudMode && cloudClockedInAt) {
+        const startedMs = new Date(cloudClockedInAt).getTime();
+        if (Number.isFinite(startedMs)) {
+          setLastDutyDurationMs(Math.max(0, Date.now() - startedMs));
+        }
+        setCloudClockedInAt('');
+      }
+      return;
+    }
+    setDutyLoading(true);
+    const startedMs = rpUser?.clockedInAt ? new Date(rpUser.clockedInAt).getTime() : NaN;
+    try {
+      const res = await fetch('/api/duty/clock-out', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (res.status === 401) {
+        setRpToken(null);
+        setRpUser(null);
+        rpHydratedRef.current = false;
+        resetSessionWorkspace();
+        setAuthError('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+        return;
+      }
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setAuthError(data.error || 'Ausstempeln fehlgeschlagen.');
+        return;
+      }
+      if (Number.isFinite(startedMs)) {
+        setLastDutyDurationMs(Math.max(0, Date.now() - startedMs));
+      }
+      setRpUser((prev) =>
+        prev ? { ...prev, clockedIn: false, clockedInAt: '' } : prev
+      );
+      await refreshClockedInUsers(rpToken);
+    } catch {
+      setAuthError('Netzwerkfehler beim Ausstempeln. Bitte erneut versuchen.');
+    } finally {
+      setDutyLoading(false);
+    }
+  };
+
+  const resetSessionWorkspace = () => {
+    setIncident(null);
+    setSquads([]);
+    setLogs([]);
+    setArchive([]);
+    setClockedInUsers([]);
+    setRegisteredUsers([]);
+    setVehicles(DEFAULT_FALLBACK_VEHICLES);
+    setLastDutyDurationMs(null);
+    setCloudClockedInAt('');
+    setFirefighters([]);
+    setActiveTab('home');
+    setMobileMenuOpen(false);
+    setShowNewIncidentModal(false);
+    setShowAddSquadModal(false);
+    setPressureModalSquad(null);
+    setShowCloseIncidentModal(false);
+  };
+
+  const handleAuthAction = async () => {
+    setAuthError(null);
+    try {
+      if (rpUser && rpToken) {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${rpToken}` },
+        }).catch(() => {});
+        setRpToken(null);
+        setRpUser(null);
+        rpHydratedRef.current = false;
+        resetSessionWorkspace();
+        return;
+      }
+      if (user) {
+        await signOutUser();
+        resetSessionWorkspace();
+      } else {
+        setShowLoginModal(true);
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen');
+    }
+  };
+
+  const handleGoogleSync = async () => {
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google-Anmeldung fehlgeschlagen');
+    }
+  };
+
+  const handleCreateIncident = async (data: {
+    incidentNumber: string;
+    keyword: string;
+    location: string;
+    supervisor: string;
+    radioChannel: string;
+  }) => {
+    const inc: Incident = {
+      id: safeId('inc'),
+      ownerId: user?.uid || 'local',
+      incidentNumber: data.incidentNumber,
+      keyword: data.keyword,
+      location: data.location,
+      supervisor: data.supervisor,
+      radioChannel: data.radioChannel,
+      status: 'active',
+      startedAtIso: new Date().toISOString(),
+      endedAtIso: '',
+      maydayOccurred: false,
+      notes: '',
+    };
+    setIncident(inc);
+    setSquads([]);
+    setLogs([]);
+    setShowNewIncidentModal(false);
+    setMonitorViewMode('board');
+    setActiveTab('monitor');
+
+    if (isCloudMode && user) {
+      await createCloudIncident(user.uid, inc);
+    }
+    await appendLog(
+      inc,
+      'system',
+      '',
+      `ASÜ eröffnet: ${inc.keyword} · ${inc.location} (Leitung: ${inc.supervisor})`
+    );
+  };
+
+  const handleLoadDemoIncident = async () => {
+    const now = Date.now();
+    const inc: Incident = {
+      id: safeId('inc'),
+      ownerId: user?.uid || 'local',
+      incidentNumber: `BFK-${new Date().getFullYear()}-0412`,
+      keyword: 'FEU 3 Y · Krankenhausbrand / Verrauchung 2. OG',
+      location: 'Uniklinik Köln · Bettenhaus & Notaufnahme',
+      supervisor: 'BM Lukas Brenner (ASÜ)',
+      radioChannel: 'TMO 312 / Leitstelle Köln',
+      status: 'active',
+      startedAtIso: new Date(now - 9 * 60000).toISOString(),
+      endedAtIso: '',
+      maydayOccurred: false,
+      notes: '',
+    };
+
+    const sq1: Squad = {
+      id: safeId('sq'),
+      ownerId: user?.uid || 'local',
+      incidentId: inc.id,
+      callsign: 'Florian Köln 2 HLF 1',
+      role: 'angriffstrupp',
+      task: 'Innenangriff 2. OG · Menschenrettung Station B',
+      radioChannel: 'TMO 312',
+      scbaType: '300_6L',
+      workload: 'heavy',
+      status: 'at_target',
+      memberCount: 2,
+      members: [
+        { id: 'm1', name: 'Sarah Kästner', roleLabel: 'TF', startBar: 300, lastBar: 235, deviceNumber: 'PA-101' },
+        { id: 'm2', name: 'Jonas Richter', roleLabel: 'TM1', startBar: 295, lastBar: 230, deviceNumber: 'PA-102' },
+      ],
+      startTimeMs: now - 8 * 60000,
+      targetTimeMs: now - 4 * 60000,
+      retreatTimeMs: 0,
+      endTimeMs: 0,
+      lastCheckTimeMs: now - 4 * 60000,
+      lastKnownLocation: '2. OG Flur West · Nullsicht',
+    };
+
+    const sq2: Squad = {
+      id: safeId('sq'),
+      ownerId: user?.uid || 'local',
+      incidentId: inc.id,
+      callsign: 'Florian Köln 2 HLF 2',
+      role: 'sicherungstrupp',
+      task: 'Sicherungstrupp mit Rettungstasche am Eingang West',
+      radioChannel: 'TMO 312',
+      scbaType: '300_2x6L',
+      workload: 'light',
+      status: 'ready',
+      memberCount: 2,
+      members: [
+        { id: 'm1', name: 'Timon Lindner', roleLabel: 'TF', startBar: 300, lastBar: 300, deviceNumber: 'PA-201' },
+        { id: 'm2', name: 'Mia Vogt', roleLabel: 'TM1', startBar: 300, lastBar: 300, deviceNumber: 'PA-202' },
+      ],
+      startTimeMs: 0,
+      targetTimeMs: 0,
+      retreatTimeMs: 0,
+      endTimeMs: 0,
+      lastCheckTimeMs: 0,
+      lastKnownLocation: 'Bereit am Verteiler EG',
+    };
+
+    const demoLogs: IncidentLog[] = [
+      {
+        id: safeId('log'),
+        ownerId: user?.uid || 'local',
+        incidentId: inc.id,
+        timestampIso: new Date(now - 4 * 60000).toISOString(),
+        elapsedLabel: '05:00',
+        category: 'pressure',
+        squadCallsign: sq1.callsign,
+        message: 'Ziel erreicht (2. OG Flur West) · Druckmeldung: 235 / 230 bar',
+      },
+      {
+        id: safeId('log'),
+        ownerId: user?.uid || 'local',
+        incidentId: inc.id,
+        timestampIso: new Date(now - 8 * 60000).toISOString(),
+        elapsedLabel: '01:00',
+        category: 'status',
+        squadCallsign: sq1.callsign,
+        message: 'Trupp angeschlossen und ins Gebäude vorgegangen (Startdruck 300 / 295 bar)',
+      },
+      {
+        id: safeId('log'),
+        ownerId: user?.uid || 'local',
+        incidentId: inc.id,
+        timestampIso: new Date(now - 9 * 60000).toISOString(),
+        elapsedLabel: '00:00',
+        category: 'system',
+        squadCallsign: '',
+        message: `ASÜ eröffnet: ${inc.keyword} · ${inc.location}`,
+      },
+    ];
+
+    setIncident(inc);
+    setSquads([sq1, sq2]);
+    setLogs(demoLogs);
+    setMonitorViewMode('board');
+    setActiveTab('monitor');
+
+    if (isCloudMode && user) {
+      await createCloudIncident(user.uid, inc);
+      await Promise.all([
+        createCloudSquad(user.uid, sq1),
+        createCloudSquad(user.uid, sq2),
+        ...demoLogs.map((l) => createCloudLog(user.uid, l)),
+      ]);
+    }
+  };
+
+  const handleAddSquad = async (payload: {
+    callsign: string;
+    role: SquadRole;
+    task: string;
+    radioChannel: string;
+    scbaType: ScbaType;
+    workload: WorkloadLevel;
+    members: SquadMember[];
+    lastKnownLocation?: string;
+    startImmediately: boolean;
+  }) => {
+    if (!incident) return;
+    const now = Date.now();
+    const sq: Squad = {
+      id: safeId('sq'),
+      ownerId: user?.uid || rpUser?.id || 'local',
+      incidentId: incident.id,
+      callsign: payload.callsign,
+      role: payload.role,
+      task: payload.task,
+      radioChannel: payload.radioChannel,
+      scbaType: payload.scbaType,
+      workload: payload.workload,
+      status: payload.startImmediately ? 'inside' : 'ready',
+      memberCount: payload.members.length,
+      members: payload.members,
+      startTimeMs: payload.startImmediately ? now : 0,
+      targetTimeMs: 0,
+      retreatTimeMs: 0,
+      endTimeMs: 0,
+      lastCheckTimeMs: payload.startImmediately ? now : 0,
+      lastKnownLocation:
+        payload.lastKnownLocation ??
+        (payload.startImmediately ? 'Vorgehen im Abschnitt' : 'Bereit am Zugang'),
+    };
+
+    setSquads((prev) => [...prev, sq]);
+    setShowAddSquadModal(false);
+
+    if (isCloudMode && user) {
+      await createCloudSquad(user.uid, sq);
+    }
+    const barList = payload.members.map((m) => `${m.startBar} bar`).join(' / ');
+    await appendLog(
+      incident,
+      'status',
+      sq.callsign,
+      payload.startImmediately
+        ? `Trupp angemeldet & Vorgehen gestartet (${barList}) · Auftrag: ${sq.task}`
+        : `Trupp in Bereitschaft angemeldet (${barList}) · Auftrag: ${sq.task}`
+    );
+  };
+
+  const handleStartSquad = async (squadId: string) => {
+    if (!incident) return;
+    const now = Date.now();
+    const target = squads.find((s) => s.id === squadId);
+    if (!target) return;
+
+    setSquads((prev) =>
+      prev.map((s) =>
+        s.id === squadId
+          ? { ...s, status: 'inside', startTimeMs: now, lastCheckTimeMs: now }
+          : s
+      )
+    );
+    if (isCloudMode) {
+      await updateCloudSquadAction(incident.id, squadId, {
+        status: 'inside',
+        startTimeMs: now,
+        lastCheckTimeMs: now,
+      });
+    }
+    await appendLog(incident, 'status', target.callsign, 'Angeschlossen · Vorgehen gestartet');
+  };
+
+  const handleReachTarget = async (squadId: string) => {
+    if (!incident) return;
+    const now = Date.now();
+    const target = squads.find((s) => s.id === squadId);
+    if (!target) return;
+    const loc = target.lastKnownLocation || 'Einsatzziel erreicht';
+
+    setSquads((prev) =>
+      prev.map((s) =>
+        s.id === squadId ? { ...s, status: 'at_target', targetTimeMs: now, lastKnownLocation: loc } : s
+      )
+    );
+    if (isCloudMode) {
+      await updateCloudSquadAction(incident.id, squadId, {
+        status: 'at_target',
+        targetTimeMs: now,
+        lastKnownLocation: loc,
+      });
+    }
+    await appendLog(incident, 'status', target.callsign, 'Einsatzziel erreicht (Rückweg-Reserve berechnet)');
+  };
+
+  const handleStartRetreat = async (squadId: string) => {
+    if (!incident) return;
+    const now = Date.now();
+    const target = squads.find((s) => s.id === squadId);
+    if (!target) return;
+    const loc = 'Auf Rückweg zum Ausgang';
+
+    setSquads((prev) =>
+      prev.map((s) =>
+        s.id === squadId ? { ...s, status: 'retreating', retreatTimeMs: now, lastKnownLocation: loc } : s
+      )
+    );
+    if (isCloudMode) {
+      await updateCloudSquadAction(incident.id, squadId, {
+        status: 'retreating',
+        retreatTimeMs: now,
+        lastKnownLocation: loc,
+      });
+    }
+    await appendLog(incident, 'status', target.callsign, 'Rückzug angetreten');
+  };
+
+  const handleTriggerMayday = async (squadId: string) => {
+    if (!incident) return;
+    const target = squads.find((s) => s.id === squadId);
+    if (!target) return;
+
+    if (soundEnabled) playMaydaySiren();
+
+    const tel = computeSquadTelemetry(target, Date.now());
+    const loc = target.lastKnownLocation || 'Standort unbekannt';
+
+    setSquads((prev) =>
+      prev.map((s) => (s.id === squadId ? { ...s, status: 'mayday', lastKnownLocation: loc } : s))
+    );
+    setIncident((prev) => (prev ? { ...prev, maydayOccurred: true } : prev));
+
+    if (isCloudMode) {
+      await Promise.all([
+        updateCloudSquadAction(incident.id, squadId, {
+          status: 'mayday',
+          lastKnownLocation: loc,
+        }),
+        updateCloudIncidentFields(incident.id, { maydayOccurred: true }),
+      ]);
+    }
+    await appendLog(
+      incident,
+      'mayday',
+      target.callsign,
+      `MAYDAY AUSGELÖST! Niedrigster Druck ~${tel.lowestEstimatedBar} bar · Letzter Standort: ${loc}`
+    );
+  };
+
+  const resolveRestoredStatus = (sq: Squad): Squad['status'] => {
+    if (sq.retreatTimeMs > 0) return 'retreating';
+    if (sq.targetTimeMs > 0) return 'at_target';
+    return 'inside';
+  };
+
+  const handleResetMayday = async (squadId: string) => {
+    if (!incident) return;
+    const target = squads.find((s) => s.id === squadId);
+    if (!target || target.status !== 'mayday') return;
+
+    const restoredStatus = resolveRestoredStatus(target);
+    const otherMaydaysRemain = squads.some((s) => s.id !== squadId && s.status === 'mayday');
+
+    setSquads((prev) =>
+      prev.map((s) => (s.id === squadId ? { ...s, status: restoredStatus } : s))
+    );
+    if (!otherMaydaysRemain) {
+      setIncident((prev) => (prev ? { ...prev, maydayOccurred: false } : prev));
+    }
+
+    if (isCloudMode) {
+      const updatePayload: Record<string, unknown> = { status: restoredStatus };
+      if (restoredStatus === 'at_target') {
+        updatePayload.targetTimeMs = target.targetTimeMs;
+        updatePayload.lastKnownLocation = target.lastKnownLocation || '';
+      } else if (restoredStatus === 'retreating') {
+        updatePayload.retreatTimeMs = target.retreatTimeMs;
+        updatePayload.lastKnownLocation = target.lastKnownLocation || '';
+      }
+      const ops: Promise<void>[] = [
+        updateCloudSquadAction(incident.id, squadId, updatePayload),
+      ];
+      if (!otherMaydaysRemain) {
+        ops.push(updateCloudIncidentFields(incident.id, { maydayOccurred: false }));
+      }
+      await Promise.all(ops);
+    }
+
+    await appendLog(
+      incident,
+      'status',
+      target.callsign,
+      `Atemschutznotfall (Mayday) zurückgesetzt · Weiterführung im Status: ${STATUS_LABELS[restoredStatus]}`
+    );
+  };
+
+  const handleResetAllMaydays = async () => {
+    if (!incident) return;
+    const activeMaydays = squads.filter((s) => s.status === 'mayday');
+    if (activeMaydays.length === 0) return;
+
+    const restoredById = new Map<string, Squad['status']>();
+    for (const sq of activeMaydays) {
+      restoredById.set(sq.id, resolveRestoredStatus(sq));
+    }
+
+    setSquads((prev) =>
+      prev.map((s) => {
+        const nextStatus = restoredById.get(s.id);
+        return nextStatus ? { ...s, status: nextStatus } : s;
+      })
+    );
+    setIncident((prev) => (prev ? { ...prev, maydayOccurred: false } : prev));
+
+    if (isCloudMode) {
+      const ops: Promise<void>[] = activeMaydays.map((sq) => {
+        const restoredStatus = restoredById.get(sq.id) || 'inside';
+        const payload: Record<string, unknown> = { status: restoredStatus };
+        if (restoredStatus === 'at_target') {
+          payload.targetTimeMs = sq.targetTimeMs;
+          payload.lastKnownLocation = sq.lastKnownLocation || '';
+        } else if (restoredStatus === 'retreating') {
+          payload.retreatTimeMs = sq.retreatTimeMs;
+          payload.lastKnownLocation = sq.lastKnownLocation || '';
+        }
+        return updateCloudSquadAction(incident.id, sq.id, payload);
+      });
+      ops.push(updateCloudIncidentFields(incident.id, { maydayOccurred: false }));
+      await Promise.all(ops);
+    }
+
+    await appendLog(
+      incident,
+      'status',
+      activeMaydays.map((s) => s.callsign).join(', '),
+      'Atemschutznotfall (Mayday) vollständig zurückgesetzt'
+    );
+  };
+
+  const handleResetBoard = async () => {
+    if (!incident) return;
+    const previousSquadIds = squads.map((s) => s.id);
+    setSquads([]);
+    setPressureModalSquad(null);
+    setIncident((prev) => (prev ? { ...prev, maydayOccurred: false } : prev));
+    alertedCheckIdsRef.current.clear();
+    alertedCritIdsRef.current.clear();
+    alertedTimeExpiredIdsRef.current.clear();
+    alertedPressureExpiredIdsRef.current.clear();
+
+    if (isCloudMode) {
+      await Promise.all([
+        deleteCloudSquadsBatch(incident.id, previousSquadIds),
+        updateCloudIncidentFields(incident.id, { maydayOccurred: false }),
+      ]);
+    }
+
+    await appendLog(
+      incident,
+      'system',
+      '',
+      'Atemschutztafel vollständig zurückgesetzt (alle Trupps geleert)'
+    );
+  };
+
+  const handleSavePressureCheck = async (
+    squadId: string,
+    updatedBars: Record<string, number>,
+    location: string,
+    workload: WorkloadLevel
+  ) => {
+    if (!incident) return;
+    const now = Date.now();
+    const target = squads.find((s) => s.id === squadId);
+    if (!target) return;
+
+    const updatedMembers = target.members.map((m) => ({
+      ...m,
+      lastBar: updatedBars[m.id] ?? m.lastBar,
+    }));
+
+    setSquads((prev) =>
+      prev.map((s) =>
+        s.id === squadId
+          ? {
+              ...s,
+              members: updatedMembers,
+              lastCheckTimeMs: now,
+              lastKnownLocation: location || s.lastKnownLocation,
+              workload,
+            }
+          : s
+      )
+    );
+    setPressureModalSquad(null);
+
+    if (isCloudMode) {
+      await updateCloudSquadAction(incident.id, squadId, {
+        members: updatedMembers,
+        lastCheckTimeMs: now,
+        lastKnownLocation: location || target.lastKnownLocation,
+        workload,
+      });
+    }
+
+    const barSummary = updatedMembers.map((m) => `${m.roleLabel} ${m.lastBar} bar`).join(' / ');
+    await appendLog(
+      incident,
+      'pressure',
+      target.callsign,
+      `Druckabfrage: ${barSummary}${location ? ` · Standort: ${location}` : ''}`
+    );
+  };
+
+  const handleChangeWorkload = async (squadId: string, workload: WorkloadLevel) => {
+    if (!incident) return;
+    setSquads((prev) => prev.map((s) => (s.id === squadId ? { ...s, workload } : s)));
+    if (isCloudMode) {
+      await updateCloudSquadAction(incident.id, squadId, { workload });
+    }
+  };
+
+  const handleUpdateSquadInfo = (
+    squadId: string,
+    patch: {
+      callsign?: string;
+      task?: string;
+      role?: SquadRole;
+      members?: SquadMember[];
+      lastKnownLocation?: string;
+    }
+  ) => {
+    setSquads((prev) =>
+      prev.map((s) =>
+        s.id === squadId
+          ? {
+              ...s,
+              ...patch,
+              memberCount: patch.members ? patch.members.length : s.memberCount,
+            }
+          : s
+      )
+    );
+    if (incident && isCloudMode) {
+      void updateCloudSquadAction(incident.id, squadId, patch);
+    }
+  };
+
+  const handleFinishSquad = async (squadId: string) => {
+    if (!incident) return;
+    const now = Date.now();
+    const target = squads.find((s) => s.id === squadId);
+    if (!target) return;
+
+    const tel = computeSquadTelemetry(target, now);
+    const finalMembers = target.members.map((m, idx) => ({
+      ...m,
+      lastBar: tel.memberTelemetry[idx]?.estimatedBar ?? m.lastBar,
+    }));
+
+    setSquads((prev) =>
+      prev.map((s) =>
+        s.id === squadId
+          ? { ...s, status: 'finished', endTimeMs: now, members: finalMembers, lastCheckTimeMs: now }
+          : s
+      )
+    );
+
+    if (isCloudMode) {
+      await updateCloudSquadAction(incident.id, squadId, {
+        status: 'finished',
+        endTimeMs: now,
+        members: finalMembers,
+        lastCheckTimeMs: now,
+      });
+    }
+
+    const endBars = finalMembers.map((m) => `${m.lastBar} bar`).join(' / ');
+    await appendLog(
+      incident,
+      'status',
+      target.callsign,
+      `Trupp abgemeldet & Gerät abgelegt (Dauer ${tel.elapsedFormatted}, Restdruck ${endBars})`
+    );
+  };
+
+  const handleArchiveIncident = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!incident) return;
+    const endedIso = new Date().toISOString();
+
+    await appendLog(
+      incident,
+      'system',
+      '',
+      `Einsatz abgeschlossen & archiviert.${closingNotes.trim() ? ` Bemerkung: ${closingNotes.trim()}` : ''}`
+    );
+
+    const archivedInc: Incident = {
+      ...incident,
+      status: 'archived',
+      endedAtIso: endedIso,
+      notes: closingNotes.trim(),
+    };
+
+    const closingLog: IncidentLog = {
+      id: safeId('log'),
+      ownerId: user?.uid || 'local',
+      incidentId: incident.id,
+      timestampIso: endedIso,
+      elapsedLabel: formatDuration(
+        Math.max(0, Date.now() - new Date(incident.startedAtIso).getTime())
+      ),
+      category: 'system',
+      squadCallsign: '',
+      message: `Einsatz abgeschlossen & archiviert.${closingNotes.trim() ? ` Bemerkung: ${closingNotes.trim()}` : ''}`,
+    };
+
+    if (isCloudMode) {
+      await archiveCloudIncident(
+        incident.id,
+        endedIso,
+        closingNotes.trim(),
+        incident.maydayOccurred
+      );
+    }
+
+    setArchive((prev) => [{ incident: archivedInc, squads, logs: [closingLog, ...logs] }, ...prev]);
+    setIncident(null);
+    setSquads([]);
+    setLogs([]);
+    setClosingNotes('');
+    setShowCloseIncidentModal(false);
+    setActiveTab('archive');
+  };
+
+  const handleSaveFirefighter = async (ff: Firefighter, isNew: boolean) => {
+    const owned: Firefighter = { ...ff, ownerId: user?.uid || (rpToken ? 'shared' : 'local') };
+    setFirefighters((prev) =>
+      isNew ? [owned, ...prev] : prev.map((item) => (item.id === owned.id ? owned : item))
+    );
+    if (rpToken && !isCloudMode) {
+      try {
+        const res = await fetch(
+          isNew ? '/api/firefighters' : `/api/firefighters/${encodeURIComponent(owned.id)}`,
+          {
+            method: isNew ? 'POST' : 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${rpToken}`,
+            },
+            body: JSON.stringify(owned),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { firefighters?: Firefighter[] };
+          if (Array.isArray(data.firefighters)) {
+            setFirefighters(data.firefighters);
+          }
+        }
+      } catch {
+        // optimistic state remains
+      }
+      return;
+    }
+    if (isCloudMode && user) {
+      await upsertCloudFirefighter(user.uid, owned, isNew);
+    }
+  };
+
+  const handleDeleteFirefighter = async (id: string) => {
+    setFirefighters((prev) => prev.filter((f) => f.id !== id));
+    if (rpToken && !isCloudMode) {
+      try {
+        const res = await fetch(`/api/firefighters/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${rpToken}` },
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { firefighters?: Firefighter[] };
+          if (Array.isArray(data.firefighters)) {
+            setFirefighters(data.firefighters);
+          }
+        }
+      } catch {
+        // optimistic state remains
+      }
+      return;
+    }
+    if (isCloudMode) {
+      await deleteCloudFirefighter(id);
+    }
+  };
+
+  const handleClearAllFirefighters = async () => {
+    const existingIds = firefighters.map((f) => f.id);
+    setFirefighters([]);
+    if (rpToken && !isCloudMode) {
+      try {
+        await fetch('/api/firefighters', {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${rpToken}` },
+        });
+      } catch {
+        // optimistic state remains
+      }
+      return;
+    }
+    if (isCloudMode && existingIds.length > 0) {
+      await deleteCloudFirefightersBatch(existingIds);
+    }
+  };
+
+  const handleResetDemoRoster = async () => {
+    const uid = user?.uid || (rpToken ? 'shared' : 'local');
+    const seeded = DEFAULT_FIREFIGHTERS.map((f) => ({ ...f, ownerId: uid }));
+    setFirefighters(seeded);
+    if (rpToken && !isCloudMode) {
+      try {
+        const res = await fetch('/api/firefighters', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${rpToken}`,
+          },
+          body: JSON.stringify({ items: seeded }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { firefighters?: Firefighter[] };
+          if (Array.isArray(data.firefighters)) {
+            setFirefighters(data.firefighters);
+          }
+        }
+      } catch {
+        // optimistic state remains
+      }
+      return;
+    }
+    if (isCloudMode && user) {
+      await seedCloudFirefightersBatch(user.uid, seeded);
+    }
+  };
+
+  const handleAddVehicle = async (payload: {
+    callsign: string;
+    vehicleType: string;
+    station: string;
+    crewSize: string;
+    status: VehicleStatus;
+  }): Promise<string | null> => {
+    if (!rpToken) {
+      const localRecord: VehicleRecord = {
+        id: safeId('veh'),
+        ...payload,
+        createdAt: new Date().toISOString(),
+      };
+      setVehicles((prev) => [...prev, localRecord]);
+      return null;
+    }
+    try {
+      const res = await fetch('/api/vehicles', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { vehicle?: VehicleRecord; error?: string };
+      if (!res.ok || !data.vehicle) {
+        return data.error || 'Fahrzeug konnte nicht angelegt werden.';
+      }
+      setVehicles((prev) => [...prev, data.vehicle!]);
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Anlegen des Fahrzeugs.';
+    }
+  };
+
+  const handleUpdateVehicle = async (
+    id: string,
+    payload: {
+      callsign: string;
+      vehicleType: string;
+      station: string;
+      crewSize: string;
+      status: VehicleStatus;
+    }
+  ): Promise<string | null> => {
+    if (!rpToken) {
+      setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, ...payload } : v)));
+      return null;
+    }
+    try {
+      const res = await fetch(`/api/vehicles/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { vehicle?: VehicleRecord; error?: string };
+      if (!res.ok || !data.vehicle) {
+        return data.error || 'Fahrzeug konnte nicht gespeichert werden.';
+      }
+      setVehicles((prev) => prev.map((v) => (v.id === id ? data.vehicle! : v)));
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Speichern des Fahrzeugs.';
+    }
+  };
+
+  const handleDeleteVehicle = async (id: string): Promise<string | null> => {
+    if (!rpToken) {
+      setVehicles((prev) => prev.filter((v) => v.id !== id));
+      return null;
+    }
+    try {
+      const res = await fetch(`/api/vehicles/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        return data.error || 'Fahrzeug konnte nicht entfernt werden.';
+      }
+      setVehicles((prev) => prev.filter((v) => v.id !== id));
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Entfernen des Fahrzeugs.';
+    }
+  };
+
+  const handleSetVehicleStatus = async (
+    vehicleId: string,
+    status: VehicleStatus
+  ): Promise<string | null> => {
+    if (!rpToken) {
+      setVehicles((prev) => prev.map((v) => (v.id === vehicleId ? { ...v, status } : v)));
+      return null;
+    }
+    try {
+      const res = await fetch(`/api/vehicles/${encodeURIComponent(vehicleId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+      const data = (await res.json()) as { vehicle?: VehicleRecord; error?: string };
+      if (!res.ok || !data.vehicle) {
+        return data.error || 'Status konnte nicht geändert werden.';
+      }
+      setVehicles((prev) => prev.map((v) => (v.id === vehicleId ? data.vehicle! : v)));
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Ändern des Fahrzeugstatus.';
+    }
+  };
+
+  const handleJoinVehicle = async (vehicleId: string): Promise<string | null> => {
+    const selfName = rpUser?.rpName || user?.email || '';
+    if (!selfName) return 'Bitte zuerst anmelden.';
+    if (!rpToken) {
+      const target = vehicles.find((v) => v.id === vehicleId);
+      if (!target) return 'Fahrzeug nicht gefunden.';
+      const maxCrew = target.maxCrew ?? parseMaxCrew(target.crewSize);
+      const currentCrew = target.crew ?? [];
+      if (currentCrew.some((m) => m.name.toLowerCase() === selfName.toLowerCase())) {
+        return null;
+      }
+      if (currentCrew.length >= maxCrew) {
+        return `Maximale Besatzung für ${target.callsign} (${currentCrew.length}/${maxCrew}) erreicht.`;
+      }
+      const member: VehicleCrewMember = {
+        id: safeId('cm'),
+        name: selfName,
+        rank: rpUser?.rank || '',
+        source: 'self',
+        joinedAt: new Date().toISOString(),
+      };
+      setVehicles((prev) =>
+        prev.map((v) => {
+          const cleaned = (v.crew ?? []).filter(
+            (m) => m.name.toLowerCase() !== selfName.toLowerCase()
+          );
+          if (v.id === vehicleId) {
+            return { ...v, crew: [...cleaned, member] };
+          }
+          return { ...v, crew: cleaned };
+        })
+      );
+      return null;
+    }
+    try {
+      const res = await fetch(`/api/vehicles/${encodeURIComponent(vehicleId)}/crew/join`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as {
+        vehicle?: VehicleRecord;
+        vehicles?: VehicleRecord[];
+        error?: string;
+      };
+      if (!res.ok) {
+        return data.error || 'Zusteigen fehlgeschlagen.';
+      }
+      if (Array.isArray(data.vehicles)) {
+        setVehicles(data.vehicles);
+      } else if (data.vehicle) {
+        setVehicles((prev) => prev.map((v) => (v.id === vehicleId ? data.vehicle! : v)));
+      }
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Zusteigen.';
+    }
+  };
+
+  const handleLeaveVehicle = async (vehicleId: string): Promise<string | null> => {
+    const selfName = rpUser?.rpName || user?.email || '';
+    if (!rpToken) {
+      setVehicles((prev) =>
+        prev.map((v) =>
+          v.id === vehicleId
+            ? {
+                ...v,
+                crew: (v.crew ?? []).filter(
+                  (m) => m.name.toLowerCase() !== selfName.toLowerCase()
+                ),
+              }
+            : v
+        )
+      );
+      return null;
+    }
+    try {
+      const res = await fetch(`/api/vehicles/${encodeURIComponent(vehicleId)}/crew/leave`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as {
+        vehicle?: VehicleRecord;
+        vehicles?: VehicleRecord[];
+        error?: string;
+      };
+      if (!res.ok) {
+        return data.error || 'Aussteigen fehlgeschlagen.';
+      }
+      if (Array.isArray(data.vehicles)) {
+        setVehicles(data.vehicles);
+      } else if (data.vehicle) {
+        setVehicles((prev) => prev.map((v) => (v.id === vehicleId ? data.vehicle! : v)));
+      }
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Aussteigen.';
+    }
+  };
+
+  const handleAssignVehicleCrew = async (
+    vehicleId: string,
+    payload: { name: string; rank?: string; userId?: string }
+  ): Promise<string | null> => {
+    if (!rpToken) {
+      const target = vehicles.find((v) => v.id === vehicleId);
+      if (!target) return 'Fahrzeug nicht gefunden.';
+      const maxCrew = target.maxCrew ?? parseMaxCrew(target.crewSize);
+      const currentCrew = target.crew ?? [];
+      if (currentCrew.some((m) => m.name.toLowerCase() === payload.name.toLowerCase())) {
+        return `${payload.name} ist bereits zugeordnet.`;
+      }
+      if (currentCrew.length >= maxCrew) {
+        return `Maximale Besatzung für ${target.callsign} (${currentCrew.length}/${maxCrew}) erreicht.`;
+      }
+      const member: VehicleCrewMember = {
+        id: safeId('cm'),
+        userId: payload.userId,
+        name: payload.name,
+        rank: payload.rank || '',
+        source: 'assigned',
+        joinedAt: new Date().toISOString(),
+      };
+      setVehicles((prev) =>
+        prev.map((v) => {
+          const cleaned = (v.crew ?? []).filter(
+            (m) => m.name.toLowerCase() !== payload.name.toLowerCase()
+          );
+          if (v.id === vehicleId) {
+            return { ...v, crew: [...cleaned, member] };
+          }
+          return { ...v, crew: cleaned };
+        })
+      );
+      return null;
+    }
+    try {
+      const res = await fetch(`/api/vehicles/${encodeURIComponent(vehicleId)}/crew/assign`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as {
+        vehicle?: VehicleRecord;
+        vehicles?: VehicleRecord[];
+        error?: string;
+      };
+      if (!res.ok) {
+        return data.error || 'Personal konnte nicht zugeordnet werden.';
+      }
+      if (Array.isArray(data.vehicles)) {
+        setVehicles(data.vehicles);
+      } else if (data.vehicle) {
+        setVehicles((prev) => prev.map((v) => (v.id === vehicleId ? data.vehicle! : v)));
+      }
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Zuordnen.';
+    }
+  };
+
+  const handleRemoveVehicleCrew = async (
+    vehicleId: string,
+    memberId: string
+  ): Promise<string | null> => {
+    if (!rpToken) {
+      setVehicles((prev) =>
+        prev.map((v) =>
+          v.id === vehicleId
+            ? { ...v, crew: (v.crew ?? []).filter((m) => m.id !== memberId) }
+            : v
+        )
+      );
+      return null;
+    }
+    try {
+      const res = await fetch(
+        `/api/vehicles/${encodeURIComponent(vehicleId)}/crew/${encodeURIComponent(memberId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${rpToken}` },
+        }
+      );
+      const data = (await res.json()) as {
+        vehicle?: VehicleRecord;
+        vehicles?: VehicleRecord[];
+        error?: string;
+      };
+      if (!res.ok) {
+        return data.error || 'Personal konnte nicht entfernt werden.';
+      }
+      if (Array.isArray(data.vehicles)) {
+        setVehicles(data.vehicles);
+      } else if (data.vehicle) {
+        setVehicles((prev) => prev.map((v) => (v.id === vehicleId ? data.vehicle! : v)));
+      }
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Entfernen aus dem Fahrzeug.';
+    }
+  };
+
+  const vehicleCallsigns = useMemo(
+    () => vehicles.map((v) => v.callsign),
+    [vehicles]
+  );
+
+  const activeSquads = useMemo(
+    () => squads.filter((s) => s.status !== 'finished'),
+    [squads]
+  );
+  const maydaySquads = useMemo(
+    () => squads.filter((s) => s.status === 'mayday'),
+    [squads]
+  );
+  const hasSafetySquad = useMemo(
+    () => squads.some((s) => s.role === 'sicherungstrupp' && s.status !== 'finished'),
+    [squads]
+  );
+  const hasInteriorSquad = useMemo(
+    () =>
+      squads.some(
+        (s) =>
+          s.role !== 'sicherungstrupp' &&
+          (s.status === 'inside' || s.status === 'at_target' || s.status === 'retreating')
+      ),
+    [squads]
+  );
+
+  const visibleSquads = useMemo(() => {
+    if (statusFilter === 'active') return squads.filter((s) => s.status !== 'finished');
+    if (statusFilter === 'finished') return squads.filter((s) => s.status === 'finished');
+    return squads;
+  }, [squads, statusFilter]);
+
+  const incidentElapsed = incident
+    ? formatDuration(Math.max(0, nowMs - new Date(incident.startedAtIso).getTime()))
+    : '00:00';
+
+  const effectiveClockedInAt = rpUser
+    ? rpUser.clockedIn
+      ? rpUser.clockedInAt
+      : ''
+    : cloudClockedInAt;
+  const isDutyClockedIn = Boolean(effectiveClockedInAt);
+  const clockedInStartMs = effectiveClockedInAt ? new Date(effectiveClockedInAt).getTime() : NaN;
+  const activeDutyElapsedLabel = Number.isFinite(clockedInStartMs)
+    ? formatDuration(Math.max(0, nowMs - clockedInStartMs))
+    : null;
+  const lastDutyElapsedLabel =
+    !activeDutyElapsedLabel && lastDutyDurationMs !== null
+      ? formatDuration(lastDutyDurationMs)
+      : null;
+
+  const selectTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
+
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.adminOnly || rpUser?.role === 'admin'
+  );
+
+  const currentNavLabel = visibleNavItems.find((n) => n.key === activeTab)?.label || 'Startseite';
+
+  if (!authReady && !rpUser) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center p-6">
+        <div className="text-xs font-mono text-slate-400">
+          BF Köln · ASÜ wird initialisiert...
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <RpLoginModal
+        fullScreenGate
+        authError={authError}
+        onSuccess={(token, nextRpUser) => void handleRpLoginSuccess(token, nextRpUser)}
+        onGoogleSync={() => void handleGoogleSync()}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex">
+      {/* Left Vertical Sidebar (Taskleiste links untereinander) */}
+      <aside className="no-print hidden md:flex md:flex-col md:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-0 h-screen">
+        <div className="px-5 h-16 flex items-center border-b border-slate-800">
+          <button
+            type="button"
+            onClick={() => selectTab('home')}
+            className="font-display text-lg font-bold tracking-tight text-white hover:text-amber-400 transition-colors whitespace-nowrap"
+          >
+            BF Köln · ASÜ
+          </button>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 flex flex-col gap-1 overflow-y-auto" aria-label="Hauptnavigation">
+          {visibleNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => selectTab(item.key)}
+                className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                  isActive
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.key === 'monitor' && activeSquads.length > 0 && (
+                  <span className="font-mono text-xs text-amber-400 tabular-nums shrink-0">
+                    {activeSquads.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-800 space-y-2">
+          <div className="text-[11px] text-slate-400 truncate">
+            {rpUser
+              ? `RP: ${rpUser.rpName}${rpUser.role === 'admin' ? ' · Admin' : ''}`
+              : isCloudMode
+              ? `Sync: ${user?.email}`
+              : 'Modus: Lokalspeicher'}
+          </div>
+          {(rpUser || isCloudMode) && (
+            <button
+              type="button"
+              disabled={dutyLoading}
+              onClick={() => void (isDutyClockedIn ? handleClockOut() : handleClockIn())}
+              className={`w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                isDutyClockedIn
+                  ? 'border-emerald-700/70 bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-200'
+                  : 'border-amber-600/70 bg-amber-950/30 hover:bg-amber-900/40 text-amber-200'
+              }`}
+            >
+              <span>{isDutyClockedIn ? 'Ausstempeln (Im Dienst)' : 'Einstempeln'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleAuthAction()}
+            disabled={!authReady}
+            className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-100 transition-colors"
+          >
+            {user || rpUser ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+            <span>{user || rpUser ? 'Abmelden' : 'RP-Login'}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/70"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-64 bg-slate-950 border-r border-slate-800 flex flex-col h-full">
+            <div className="px-5 h-14 flex items-center justify-between border-b border-slate-800">
+              <button
+                type="button"
+                onClick={() => selectTab('home')}
+                className="font-display text-base font-bold text-white"
+              >
+                BF Köln · ASÜ
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white"
+                aria-label="Menü schließen"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="flex-1 p-3 flex flex-col gap-1">
+              {visibleNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => selectTab(item.key)}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                      isActive
+                        ? 'bg-slate-800 text-white'
+                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="p-4 border-t border-slate-800 space-y-2">
+              {(rpUser || isCloudMode) && (
+                <button
+                  type="button"
+                  disabled={dutyLoading}
+                  onClick={() => void (isDutyClockedIn ? handleClockOut() : handleClockIn())}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                    isDutyClockedIn
+                      ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-200'
+                      : 'border-amber-600/70 bg-amber-950/30 text-amber-200'
+                  }`}
+                >
+                  <span>{isDutyClockedIn ? 'Ausstempeln (Im Dienst)' : 'Einstempeln'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleAuthAction()}
+                disabled={!authReady}
+                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-900 text-xs font-medium text-slate-100"
+              >
+                {user || rpUser ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+                <span>{user || rpUser ? 'Abmelden' : 'RP-Login'}</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Right Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {/* Minimal Contextual Top Bar */}
+        <header className="no-print border-b border-slate-800 bg-slate-950/95 sticky top-0 z-30">
+          <div className="max-w-[1200px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="md:hidden p-2 -ml-2 rounded-lg text-slate-300 hover:bg-slate-900"
+                aria-label="Menü öffnen"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-2 text-xs text-slate-400 truncate">
+                <button
+                  type="button"
+                  onClick={() => selectTab('home')}
+                  className="hover:text-white transition-colors"
+                >
+                  Startseite
+                </button>
+                {activeTab !== 'home' && (
+                  <>
+                    <span aria-hidden="true">/</span>
+                    <span className="text-slate-100 font-medium">{currentNavLabel}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3.5 text-xs text-slate-400 font-mono tabular-nums shrink-0">
+              {activeDutyElapsedLabel && (
+                <div className="inline-flex items-center gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400"
+                    title="Aktuelle eingestempelte Dienstzeit"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span>Eingestempelt {activeDutyElapsedLabel}</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={dutyLoading}
+                    onClick={() => void handleClockOut()}
+                    className="px-2 py-0.5 rounded border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/70 disabled:opacity-60 text-[10px] font-sans font-medium text-emerald-200 transition-colors"
+                  >
+                    Ausstempeln
+                  </button>
+                </div>
+              )}
+              {lastDutyElapsedLabel && (
+                <span
+                  className="text-[11px] text-slate-400"
+                  title="Dauer der letzten eingestempelten Schicht"
+                >
+                  Dienstzeit {lastDutyElapsedLabel}
+                </span>
+              )}
+              {incident && (
+                <span className="hidden sm:inline text-amber-400">
+                  {incident.incidentNumber} · {incidentElapsed}
+                </span>
+              )}
+              <span>{new Date(nowMs).toLocaleTimeString('de-DE')}</span>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content Viewport */}
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-6 py-6 pb-20 space-y-6">
+          {authError && (
+            <div className="rounded-lg border border-red-800 bg-red-950/40 px-4 py-2.5 text-xs text-red-200 flex items-center justify-between">
+              <span>{authError}</span>
+              <button
+                type="button"
+                onClick={() => setAuthError(null)}
+                className="text-red-300 underline"
+              >
+                Schließen
+              </button>
+            </div>
+          )}
+
+          {/* Active Mayday Emergency Banner */}
+          {maydaySquads.length > 0 && (
+            <div className="rounded-xl border border-red-500 bg-red-950/50 p-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-sm font-bold text-red-200 uppercase tracking-wide">
+                    Atemschutznotfall (Mayday) aktiv — {maydaySquads.map((s) => s.callsign).join(', ')}
+                  </div>
+                  <p className="text-xs text-red-200/80 mt-0.5">
+                    Funkdisziplin einhalten · Sicherungstrupp unverzüglich zur Rettung entsenden · Standort & Restdruck dokumentieren.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {squads.some((s) => s.role === 'sicherungstrupp' && s.status === 'ready') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sitru = squads.find(
+                        (s) => s.role === 'sicherungstrupp' && s.status === 'ready'
+                      );
+                      if (sitru) void handleStartSquad(sitru.id);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Sicherungstrupp jetzt einsetzen
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleResetAllMaydays()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-500/60 bg-emerald-950/70 hover:bg-emerald-900/80 text-xs font-semibold text-emerald-200 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Atemschutznotfall zurücksetzen</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'home' && (
+            <StartPageView
+              nowMs={nowMs}
+              incident={incident}
+              squads={squads}
+              firefighters={firefighters}
+              vehicles={vehicles}
+              registeredUsers={registeredUsers}
+              archive={archive}
+              isCloudMode={isCloudMode}
+              userEmail={user?.email}
+              rpUser={rpUser}
+              isDutyClockedIn={isDutyClockedIn}
+              dutyClockedInAt={effectiveClockedInAt}
+              clockedInUsers={clockedInUsers}
+              dutyLoading={dutyLoading}
+              onClockIn={() => void handleClockIn()}
+              onClockOut={() => void handleClockOut()}
+              onSetVehicleStatus={handleSetVehicleStatus}
+              onJoinVehicle={handleJoinVehicle}
+              onLeaveVehicle={handleLeaveVehicle}
+              onAssignVehicleCrew={handleAssignVehicleCrew}
+              onRemoveVehicleCrew={handleRemoveVehicleCrew}
+              onNavigate={(tab) => selectTab(tab)}
+              onOpenNewIncident={() => setShowNewIncidentModal(true)}
+              onLoadDemoIncident={() => void handleLoadDemoIncident()}
+              onOpenLogin={() => setShowLoginModal(true)}
+            />
+          )}
+
+          {activeTab === 'monitor' && (
+            <div className="space-y-6">
+              {!incident ? (
+                <section className="rounded-xl border border-slate-800 bg-slate-900 p-8 md:p-10 space-y-4">
+                  <div className="text-xs font-mono text-amber-400">
+                    Berufsfeuerwehr Köln · ASÜ-Tafel
+                  </div>
+                  <h1 className="font-display text-2xl font-semibold text-white">
+                    Aktuell läuft kein Atemschutzeinsatz
+                  </h1>
+                  <p className="text-sm text-slate-300 max-w-xl">
+                    Eröffne einen neuen Einsatz für die Berufsfeuerwehr Köln oder lade einen vorbereiteten Übungs-/Demo-Einsatz an der Uniklinik Köln.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewIncidentModal(true)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Neuen Einsatz eröffnen</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadDemoIncident()}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 transition-colors"
+                    >
+                      <Radio className="w-4 h-4 text-amber-400" />
+                      <span>BF Köln Demo-Einsatz laden</span>
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                <>
+                  <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400">
+                          <span className="font-mono font-semibold text-amber-400">
+                            {incident.incidentNumber}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{incident.radioChannel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>ASÜ: {incident.supervisor}</span>
+                          {syncLoading && <span>· Synchronisiert...</span>}
+                        </div>
+                        <h1 className="font-display text-xl md:text-2xl font-semibold text-white truncate">
+                          {incident.keyword}
+                        </h1>
+                        <p className="text-xs text-slate-300 truncate">{incident.location}</p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSoundEnabled((v) => !v)}
+                          title="Warntöne ein- oder ausschalten"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
+                        >
+                          {soundEnabled ? (
+                            <Volume2 className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <VolumeX className="w-4 h-4 text-slate-500" />
+                          )}
+                          <span>{soundEnabled ? 'Warnton an' : 'Stumm'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowAddSquadModal(true)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Trupp anmelden</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowCloseIncidentModal(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                          <span>Einsatz beenden</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-800 pt-4">
+                      <div>
+                        <div className="text-[11px] text-slate-400">Einsatzdauer</div>
+                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-white">
+                          {incidentElapsed}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-slate-400">Aktive Trupps</div>
+                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-white">
+                          {activeSquads.length}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-slate-400">Sicherungstrupp (FwDV 7)</div>
+                        <div
+                          className={`mt-0.5 text-sm font-semibold flex items-center gap-1.5 ${
+                            hasSafetySquad
+                              ? 'text-emerald-400'
+                              : hasInteriorSquad
+                              ? 'text-amber-400'
+                              : 'text-slate-300'
+                          }`}
+                        >
+                          {hasSafetySquad ? (
+                            <>
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              <span>Gestellt / Bereit</span>
+                            </>
+                          ) : hasInteriorSquad ? (
+                            <>
+                              <AlertTriangle className="w-4 h-4 shrink-0" />
+                              <span>Fehlt! Anmelden</span>
+                            </>
+                          ) : (
+                            <span>Noch kein Innenangriff</span>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-slate-400">Aktuelle Ortszeit</div>
+                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-slate-200">
+                          {new Date(nowMs).toLocaleTimeString('de-DE')}
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => setMonitorViewMode('board')}
+                          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            monitorViewMode === 'board'
+                              ? 'bg-amber-500 text-slate-950 font-semibold'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          DRAGER REGIS 300 Tafel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMonitorViewMode('cards')}
+                          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            monitorViewMode === 'cards'
+                              ? 'bg-slate-800 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Detailkarten
+                        </button>
+                      </div>
+
+                      {monitorViewMode === 'cards' && (
+                        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800">
+                          {(
+                            [
+                              ['active', `Laufend (${activeSquads.length})`],
+                              ['finished', `Abgemeldet (${squads.length - activeSquads.length})`],
+                              ['all', `Alle (${squads.length})`],
+                            ] as const
+                          ).map(([k, label]) => (
+                            <button
+                              key={k}
+                              type="button"
+                              onClick={() => setStatusFilter(k)}
+                              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                statusFilter === k
+                                  ? 'bg-slate-800 text-white'
+                                  : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="text-xs text-slate-400 flex items-center gap-4">
+                      <button
+                        type="button"
+                        onClick={() => selectTab('logs')}
+                        className="inline-flex items-center gap-1.5 text-slate-300 hover:text-amber-400 transition-colors"
+                      >
+                        <ClipboardList className="w-3.5 h-3.5" />
+                        <span>Protokoll ({logs.length} Einträge)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectTab('personnel')}
+                        className="inline-flex items-center gap-1.5 text-slate-300 hover:text-amber-400 transition-colors"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>Personalstamm ({firefighters.filter((f) => f.status === 'ready').length} bereit)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {monitorViewMode === 'board' ? (
+                    <DragerRegisBoard
+                      squads={squads}
+                      firefighters={firefighters}
+                      clockedInUsers={clockedInUsers}
+                      registeredUsers={registeredUsers}
+                      vehicleCallsigns={vehicleCallsigns}
+                      defaultRadioChannel={incident.radioChannel}
+                      nowMs={nowMs}
+                      soundEnabled={soundEnabled}
+                      onToggleSound={() => setSoundEnabled((v) => !v)}
+                      onCreateSlotSquad={(payload) => void handleAddSquad(payload)}
+                      onStartSquad={(id) => void handleStartSquad(id)}
+                      onUpdateSquadInfo={handleUpdateSquadInfo}
+                      onReachTarget={(id) => void handleReachTarget(id)}
+                      onOpenPressureCheck={(s) => setPressureModalSquad(s)}
+                      onStartRetreat={(id) => void handleStartRetreat(id)}
+                      onTriggerMayday={(id) => void handleTriggerMayday(id)}
+                      onResetMayday={(id) => void handleResetMayday(id)}
+                      onResetAllMaydays={() => void handleResetAllMaydays()}
+                      onResetBoard={() => void handleResetBoard()}
+                      onFinishSquad={(id) => void handleFinishSquad(id)}
+                      onChangeWorkload={(id, w) => void handleChangeWorkload(id, w)}
+                    />
+                  ) : visibleSquads.length === 0 ? (
+                    <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center space-y-3">
+                      <div className="text-sm font-medium text-slate-200">
+                        Keine Trupps in dieser Ansicht
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        Melde einen Angriffs- oder Sicherungstrupp an, um die Überwachung nach FwDV 7 zu starten.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddSquadModal(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition-colors"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Ersten Trupp anmelden</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                      {visibleSquads.map((sq) => (
+                        <SquadCard
+                          key={sq.id}
+                          squad={sq}
+                          nowMs={nowMs}
+                          onStartSquad={(id) => void handleStartSquad(id)}
+                          onReachTarget={(id) => void handleReachTarget(id)}
+                          onOpenPressureCheck={(s) => setPressureModalSquad(s)}
+                          onStartRetreat={(id) => void handleStartRetreat(id)}
+                          onTriggerMayday={(id) => void handleTriggerMayday(id)}
+                          onResetMayday={(id) => void handleResetMayday(id)}
+                          onFinishSquad={(id) => void handleFinishSquad(id)}
+                          onChangeWorkload={(id, w) => void handleChangeWorkload(id, w)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'logs' && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-white">
+                  Chronologisches Einsatz-Logbuch
+                </h2>
+                <p className="text-xs text-slate-400">
+                  {incident
+                    ? `${incident.incidentNumber} · ${incident.keyword}`
+                    : 'Kein laufender Einsatz aktiv — öffne einen Einsatz unter Überwachung'}
+                </p>
+              </div>
+
+              {incident ? (
+                <IncidentLogPanel
+                  incident={incident}
+                  squads={squads}
+                  logs={logs}
+                  onAddManualLog={(cat, call, msg) => void appendLog(incident, cat, call, msg)}
+                />
+              ) : (
+                <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center space-y-3">
+                  <p className="text-sm text-slate-300">
+                    Aktuell läuft kein Einsatz. Starte einen Einsatz über die Startseite oder sieh dir vergangene Protokolle im Archiv an.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => selectTab('home')}
+                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950"
+                  >
+                    Zur Startseite
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'personnel' && (
+            <PersonnelRosterView
+              firefighters={firefighters}
+              registeredUsers={registeredUsers}
+              onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
+              onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
+              onClearAllFirefighters={() => void handleClearAllFirefighters()}
+              onResetDemoRoster={() => void handleResetDemoRoster()}
+            />
+          )}
+
+          {activeTab === 'vehicles' && (
+            <VehiclesView
+              vehicles={vehicles}
+              loading={vehiclesLoading}
+              onAddVehicle={handleAddVehicle}
+              onUpdateVehicle={handleUpdateVehicle}
+              onDeleteVehicle={handleDeleteVehicle}
+            />
+          )}
+
+          {activeTab === 'create' && (
+            <CreateEntitiesView
+              rpToken={rpToken}
+              rpUser={rpUser}
+              registeredUsers={registeredUsers}
+              vehicles={vehicles}
+              onUserCreated={() => {
+                if (rpToken) {
+                  void refreshRegisteredUsers(rpToken);
+                  void refreshClockedInUsers(rpToken);
+                }
+                setAdminRefreshSignal((n) => n + 1);
+              }}
+              onAddVehicle={handleAddVehicle}
+              onNavigateToVehicles={() => selectTab('vehicles')}
+              onNavigateToAdmin={
+                rpUser?.role === 'admin' ? () => selectTab('admin') : undefined
+              }
+            />
+          )}
+
+          {activeTab === 'archive' && <ArchiveAndCalculatorView archive={archive} />}
+
+          {activeTab === 'admin' && rpUser?.role === 'admin' && rpToken && (
+            <AdminUsersView
+              token={rpToken}
+              currentUser={rpUser}
+              refreshSignal={adminRefreshSignal}
+              onUsersChanged={() => {
+                void refreshRegisteredUsers(rpToken);
+                void refreshClockedInUsers(rpToken);
+              }}
+            />
+          )}
+        </main>
+
+        {/* Quiet Bottom-Right GTA RP Notice */}
+        <footer className="no-print max-w-[1200px] w-full mx-auto px-6 pb-3 pt-1 flex justify-end">
+          <span className="text-[10px] text-slate-600 select-none">
+            GTA RP Einsatzsimulation
+          </span>
+        </footer>
+      </div>
+
+      {/* Modals */}
+      {showLoginModal && (
+        <RpLoginModal
+          onClose={() => setShowLoginModal(false)}
+          onSuccess={(token, nextRpUser) => void handleRpLoginSuccess(token, nextRpUser)}
+          onGoogleSync={() => void handleGoogleSync()}
+        />
+      )}
+
+      {showNewIncidentModal && (
+        <NewIncidentModal
+          rpUserLabel={rpUser ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}` : undefined}
+          registeredUsers={registeredUsers}
+          onClose={() => setShowNewIncidentModal(false)}
+          onCreate={(data) => void handleCreateIncident(data)}
+        />
+      )}
+
+      {showAddSquadModal && incident && (
+        <AddSquadModal
+          firefighters={firefighters}
+          clockedInUsers={clockedInUsers}
+          registeredUsers={registeredUsers}
+          vehicleCallsigns={vehicleCallsigns}
+          defaultRadioChannel={incident.radioChannel}
+          onClose={() => setShowAddSquadModal(false)}
+          onAdd={(payload) => void handleAddSquad(payload)}
+        />
+      )}
+
+      {pressureModalSquad && (
+        <PressureCheckModal
+          squad={pressureModalSquad}
+          nowMs={nowMs}
+          onClose={() => setPressureModalSquad(null)}
+          onSave={(id, bars, loc, w) => void handleSavePressureCheck(id, bars, loc, w)}
+        />
+      )}
+
+      {showCloseIncidentModal && incident && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
+            <h2 className="font-display text-lg font-semibold text-white">
+              Einsatz abschließen & archivieren
+            </h2>
+            <p className="text-xs text-slate-300">
+              {activeSquads.length > 0
+                ? `Hinweis: Es sind noch ${activeSquads.length} Trupps nicht abgemeldet (${activeSquads.map((s) => `${s.callsign}: ${STATUS_LABELS[s.status]}`).join(', ')}).`
+                : 'Alle Trupps sind abgemeldet. Das vollständige Protokoll wird ins Einsatz-Archiv übertragen.'}
+            </p>
+            <form onSubmit={(e) => void handleArchiveIncident(e)} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Abschlussbemerkung / Übergabe an Einsatzleiter (optional)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={600}
+                  value={closingNotes}
+                  onChange={(e) => setClosingNotes(e.target.value)}
+                  placeholder="z. B. Feuer aus, Gebäude belüftet, alle Trupps wohlauf zurückgekehrt."
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowCloseIncidentModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                >
+                  Zurück
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950"
+                >
+                  Archivieren & Beenden
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      <MiniChatWidget
+        rpToken={rpToken}
+        currentUserId={rpUser?.id}
+        nowMs={nowMs}
+        soundEnabled={soundEnabled}
+        onRealtimeEvent={handleRealtimeEvent}
+      />
+    </div>
+  );
+}

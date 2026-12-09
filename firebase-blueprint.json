@@ -1,0 +1,358 @@
+{
+  "entities": {
+    "Firefighter": {
+      "title": "Firefighter",
+      "description": "Registered SCBA-qualified firefighter (AGT) in the station roster.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rank": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "station": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "g263ValidUntil": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16
+        },
+        "lastDrillDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ready", "training", "locked"]
+        },
+        "defaultScbaType": {
+          "type": "string",
+          "enum": ["300_6L", "300_2x6L", "300_6_8L", "200_4L"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "rank",
+        "station",
+        "g263ValidUntil",
+        "lastDrillDate",
+        "status",
+        "defaultScbaType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "An ASÜ operational deployment (Einsatz) with metadata and status.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "incidentNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "keyword": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "supervisor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "radioChannel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"]
+        },
+        "startedAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "endedAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "maydayOccurred": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "incidentNumber",
+        "keyword",
+        "location",
+        "supervisor",
+        "radioChannel",
+        "status",
+        "startedAtIso",
+        "endedAtIso",
+        "maydayOccurred",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Squad": {
+      "title": "Squad",
+      "description": "A tactical SCBA squad (Atemschutztrupp) monitored within an incident.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "incidentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "callsign": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["angriffstrupp", "wassertrupp", "sicherungstrupp", "schlauchtrupp", "messtrupp"]
+        },
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "radioChannel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "scbaType": {
+          "type": "string",
+          "enum": ["300_6L", "300_2x6L", "300_6_8L", "200_4L"]
+        },
+        "workload": {
+          "type": "string",
+          "enum": ["light", "normal", "heavy", "extreme"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ready", "inside", "at_target", "retreating", "mayday", "finished"]
+        },
+        "memberCount": {
+          "type": "integer"
+        },
+        "members": {
+          "type": "array",
+          "description": "Bounded array of 2 to 3 squad member objects"
+        },
+        "startTimeMs": {
+          "type": "number"
+        },
+        "targetTimeMs": {
+          "type": "number"
+        },
+        "retreatTimeMs": {
+          "type": "number"
+        },
+        "endTimeMs": {
+          "type": "number"
+        },
+        "lastCheckTimeMs": {
+          "type": "number"
+        },
+        "lastKnownLocation": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "incidentId",
+        "callsign",
+        "role",
+        "task",
+        "radioChannel",
+        "scbaType",
+        "workload",
+        "status",
+        "memberCount",
+        "members",
+        "startTimeMs",
+        "targetTimeMs",
+        "retreatTimeMs",
+        "endTimeMs",
+        "lastCheckTimeMs",
+        "lastKnownLocation",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IncidentLog": {
+      "title": "IncidentLog",
+      "description": "Chronological operational log entry for an ASÜ incident.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "incidentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestampIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "elapsedLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "category": {
+          "type": "string",
+          "enum": ["system", "pressure", "status", "radio", "mayday"]
+        },
+        "squadCallsign": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "incidentId",
+        "timestampIso",
+        "elapsedLabel",
+        "category",
+        "squadCallsign",
+        "message",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/firefighters/{firefighterId}": {
+      "schema": { "$ref": "#/entities/Firefighter" },
+      "description": "Station roster of SCBA-certified firefighters owned by the signed-in supervisor."
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Active and archived ASÜ incidents owned by the signed-in supervisor."
+    },
+    "/incidents/{incidentId}/squads/{squadId}": {
+      "schema": { "$ref": "#/entities/Squad" },
+      "description": "Monitored SCBA squads belonging to an incident."
+    },
+    "/incidents/{incidentId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/IncidentLog" },
+      "description": "Immutable chronological operational logs belonging to an incident."
+    }
+  }
+}

@@ -1,0 +1,313 @@
+import React, { useState } from 'react';
+import { Lock, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+
+export interface RpUser {
+  id: string;
+  rpName: string;
+  rank: string;
+  station: string;
+  role: 'admin' | 'user';
+  clockedIn?: boolean;
+  clockedInAt?: string;
+}
+
+export interface DutyUser {
+  id: string;
+  rpName: string;
+  rank: string;
+  station: string;
+  clockedInAt: string;
+}
+
+interface RpLoginModalProps {
+  fullScreenGate?: boolean;
+  authError?: string | null;
+  onClose?: () => void;
+  onSuccess: (token: string, user: RpUser) => void;
+  onGoogleSync: () => void;
+}
+
+export const RpLoginModal: React.FC<RpLoginModalProps> = ({
+  fullScreenGate = false,
+  authError = null,
+  onClose,
+  onSuccess,
+  onGoogleSync,
+}) => {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [rpName, setRpName] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [rank, setRank] = useState('');
+  const [station, setStation] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (mode === 'register' && password !== confirmPassword) {
+      setError('Die beiden Passwörter stimmen nicht überein.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const payload =
+        mode === 'login'
+          ? { rpName: rpName.trim(), password }
+          : {
+              rpName: rpName.trim(),
+              password,
+              rank: rank.trim(),
+              station: station.trim(),
+            };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await res.json()) as {
+        token?: string;
+        user?: RpUser;
+        error?: string;
+      };
+
+      if (!res.ok || !data.token || !data.user) {
+        setError(data.error || 'Anmeldung fehlgeschlagen.');
+        return;
+      }
+
+      onSuccess(data.token, data.user);
+    } catch {
+      setError('Verbindung zum Anmelde-Server fehlgeschlagen.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const displayError = error || authError;
+
+  const cardContent = (
+    <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 md:p-7 space-y-5">
+      <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-400">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Berufsfeuerwehr Köln · ASÜ FwDV 7</span>
+          </div>
+          <h1 className="font-display text-xl font-semibold text-white">
+            {fullScreenGate ? 'Einsatz-Anmeldung erforderlich' : 'RP-Anmeldung · BF Köln ASÜ'}
+          </h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            {fullScreenGate
+              ? 'Zugriff auf Überwachungstafel, Einsatz-Log, Personalstamm und Archiv erst nach Anmeldung mit deinem RP-Namen und Passwort.'
+              : 'Melde dich mit deinem RP-Namen und Passwort an.'}
+          </p>
+        </div>
+        {!fullScreenGate && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+            aria-label="Schließen"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('login');
+            setError(null);
+          }}
+          className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
+            mode === 'login' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          Anmelden
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('register');
+            setError(null);
+          }}
+          className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
+            mode === 'register' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          Konto erstellen
+        </button>
+      </div>
+
+      {displayError && (
+        <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+          {displayError}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        <div>
+          <label className="block text-xs font-medium text-slate-300 mb-1">
+            RP-Name
+          </label>
+          <input
+            type="text"
+            required
+            minLength={2}
+            maxLength={64}
+            value={rpName}
+            onChange={(e) => setRpName(e.target.value)}
+            placeholder="z. B. Lukas Brenner"
+            autoComplete="username"
+            autoFocus
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          />
+        </div>
+
+        {mode === 'register' && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Dienstgrad (optional)
+              </label>
+              <input
+                type="text"
+                maxLength={48}
+                value={rank}
+                onChange={(e) => setRank(e.target.value)}
+                placeholder="z. B. Brandmeister"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Wache (optional)
+              </label>
+              <input
+                type="text"
+                maxLength={64}
+                value={station}
+                onChange={(e) => setStation(e.target.value)}
+                placeholder="z. B. FRW 1"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label className="block text-xs font-medium text-slate-300 mb-1">
+            Passwort
+          </label>
+          <input
+            type="password"
+            required
+            minLength={6}
+            maxLength={128}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Mindestens 6 Zeichen"
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          />
+        </div>
+
+        {mode === 'register' && (
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              Passwort bestätigen
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              maxLength={128}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Passwort wiederholen"
+              autoComplete="new-password"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors"
+        >
+          {mode === 'login' ? (
+            <LogIn className="w-4 h-4" />
+          ) : (
+            <UserPlus className="w-4 h-4" />
+          )}
+          <span>
+            {loading
+              ? 'Bitte warten...'
+              : mode === 'login'
+              ? 'Mit RP-Namen anmelden'
+              : 'RP-Konto erstellen'}
+          </span>
+        </button>
+      </form>
+
+      <div className="border-t border-slate-800 pt-3 flex items-center justify-between gap-2 text-xs">
+        <span className="inline-flex items-center gap-1.5 text-slate-500">
+          <Lock className="w-3.5 h-3.5" />
+          <span>Alternativ:</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            if (!fullScreenGate && onClose) onClose();
+            onGoogleSync();
+          }}
+          className="text-slate-300 hover:text-amber-400 underline transition-colors"
+        >
+          Mit Google Cloud-Sync anmelden
+        </button>
+      </div>
+    </div>
+  );
+
+  if (fullScreenGate) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-6">
+        <div className="flex items-center justify-between max-w-5xl w-full mx-auto">
+          <span className="font-display text-base font-bold tracking-tight text-white">
+            BF Köln · ASÜ
+          </span>
+          <span className="text-xs font-mono text-slate-500">
+            Zugangsgeschützt
+          </span>
+        </div>
+
+        <main className="flex-1 flex items-center justify-center py-8">
+          {cardContent}
+        </main>
+
+        <footer className="max-w-5xl w-full mx-auto flex justify-end">
+          <span className="text-[10px] text-slate-600 select-none">
+            GTA RP Einsatzsimulation
+          </span>
+        </footer>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+      {cardContent}
+    </div>
+  );
+};
+
