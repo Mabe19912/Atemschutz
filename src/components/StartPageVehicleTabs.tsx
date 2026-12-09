@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   CheckCircle2,
   LogIn,
@@ -37,24 +37,27 @@ interface StartPageVehicleTabsProps {
 
 const STATUS_META: Record<
   VehicleStatus,
-  { label: string; short: string; dot: string; activeBtn: string }
+  { label: string; short: string; dot: string; cardBorder: string; activeBtn: string }
 > = {
   einsatzbereit: {
-    label: 'Einsatzbereit (Status 2)',
-    short: 'S2 · Frei',
+    label: 'Einsatzbereit (S2)',
+    short: 'S2 Frei',
     dot: 'bg-emerald-400',
+    cardBorder: 'border-emerald-500/30',
     activeBtn: 'bg-emerald-600 border-emerald-500 text-white',
   },
   im_einsatz: {
-    label: 'Im Einsatz (Status 4)',
-    short: 'S4 · Einsatz',
+    label: 'Im Einsatz (S4)',
+    short: 'S4 Einsatz',
     dot: 'bg-amber-400',
+    cardBorder: 'border-amber-500/40',
     activeBtn: 'bg-amber-500 border-amber-400 text-slate-950',
   },
   ausser_dienst: {
-    label: 'Außer Dienst (Status 6)',
-    short: 'S6 · a. D.',
+    label: 'Außer Dienst (S6)',
+    short: 'S6 a. D.',
     dot: 'bg-slate-500',
+    cardBorder: 'border-slate-800',
     activeBtn: 'bg-slate-700 border-slate-500 text-white',
   },
 };
@@ -73,70 +76,35 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
   onRemoveCrew,
   onOpenCreateVehicle,
 }) => {
-  const [selectedId, setSelectedId] = useState<string>(vehicles[0]?.id || '');
-  const [busyAction, setBusyAction] = useState(false);
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [busyVehicleId, setBusyVehicleId] = useState<string | null>(null);
+  const [assignOpenId, setAssignOpenId] = useState<string | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState('');
   const [manualName, setManualName] = useState('');
-
-  useEffect(() => {
-    if (vehicles.length === 0) {
-      setSelectedId('');
-      return;
-    }
-    if (!vehicles.some((v) => v.id === selectedId)) {
-      setSelectedId(vehicles[0].id);
-    }
-  }, [vehicles, selectedId]);
-
-  const selectedVehicle =
-    vehicles.find((v) => v.id === selectedId) || vehicles[0] || null;
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   const readyCount = vehicles.filter((v) => v.status === 'einsatzbereit').length;
   const selfName = rpUser?.rpName || userEmail || '';
   const selfId = rpUser?.id;
-
-  const crew = selectedVehicle?.crew ?? [];
-  const maxCrew = selectedVehicle
-    ? selectedVehicle.maxCrew ?? parseMaxCrew(selectedVehicle.crewSize)
-    : 0;
-  const isFull = maxCrew > 0 && crew.length >= maxCrew;
-
-  const isSelfOnBoard = Boolean(
-    selectedVehicle &&
-      crew.some(
-        (m) =>
-          (selfId && m.userId && m.userId === selfId) ||
-          (selfName && m.name.toLowerCase() === selfName.toLowerCase())
-      )
-  );
-
-  const seatedNamesLower = new Set(crew.map((m) => m.name.toLowerCase()));
   const clockedInIds = new Set(clockedInUsers.map((u) => u.id));
-  const otherRegistered = registeredUsers.filter(
-    (u) => !clockedInIds.has(u.id) && !seatedNamesLower.has(u.rpName.toLowerCase())
-  );
-  const availableClockedIn = clockedInUsers.filter(
-    (u) => !seatedNamesLower.has(u.rpName.toLowerCase())
-  );
-  const availableRoster = firefighters.filter(
-    (f) => f.status !== 'locked' && !seatedNamesLower.has(f.name.toLowerCase())
-  );
 
-  const runAction = async (fn: () => Promise<string | null>) => {
+  const runAction = async (vehicleId: string, fn: () => Promise<string | null>) => {
     setFeedbackError(null);
-    setBusyAction(true);
+    setBusyVehicleId(vehicleId);
     try {
       const err = await fn();
       if (err) setFeedbackError(err);
     } finally {
-      setBusyAction(false);
+      setBusyVehicleId(null);
     }
   };
 
-  const handleAssignSubmit = async (e: React.FormEvent) => {
+  const handleAssignSubmit = async (
+    e: React.FormEvent,
+    vehicle: VehicleRecord,
+    isFull: boolean
+  ) => {
     e.preventDefault();
-    if (!selectedVehicle || isFull) return;
+    if (isFull) return;
 
     if (selectedCandidate === '__manual__') {
       const clean = manualName.trim();
@@ -144,8 +112,8 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
         setFeedbackError('Bitte einen Namen (mind. 2 Zeichen) eingeben.');
         return;
       }
-      await runAction(async () => {
-        const err = await onAssignCrew(selectedVehicle.id, { name: clean });
+      await runAction(vehicle.id, async () => {
+        const err = await onAssignCrew(vehicle.id, { name: clean });
         if (!err) {
           setManualName('');
           setSelectedCandidate('');
@@ -174,25 +142,25 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
     }
 
     if (!payload) return;
-    await runAction(async () => {
-      const err = await onAssignCrew(selectedVehicle.id, payload!);
+    await runAction(vehicle.id, async () => {
+      const err = await onAssignCrew(vehicle.id, payload!);
       if (!err) setSelectedCandidate('');
       return err;
     });
   };
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+    <section className="rounded-xl border border-slate-800 bg-slate-900/90 overflow-hidden">
       {/* Section Header */}
       <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <Truck className="w-4 h-4 text-amber-400 shrink-0" />
           <div>
             <h2 className="font-display text-base font-semibold text-white">
-              Fahrzeug-Status & Besatzung (Wache)
+              Fahrzeug-Übersicht & Besatzung (Alle Fahrzeuge auf einen Blick)
             </h2>
             <p className="text-[11px] text-slate-400">
-              Fahrzeug-Reiter wählen · Mit 1 Klick einsatzbereit melden · Selbst zusteigen oder Personal zuordnen
+              Mit 1 Klick einsatzbereit melden · Direkt auf jedem Fahrzeug selbst zusteigen oder Personal zuordnen
             </p>
           </div>
         </div>
@@ -207,10 +175,24 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors"
           >
             <Plus className="w-3.5 h-3.5 text-amber-400" />
-            <span>Fahrzeug anlegen</span>
+            <span>Kfz anlegen</span>
           </button>
         </div>
       </div>
+
+      {feedbackError && (
+        <div className="mx-4 mt-4 rounded-lg border border-red-800 bg-red-950/50 px-3.5 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
+          <span>{feedbackError}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackError(null)}
+            className="text-red-300 hover:text-white"
+            aria-label="Fehler schließen"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {vehicles.length === 0 ? (
         <div className="p-6 text-center text-xs text-slate-400 space-y-2">
@@ -225,311 +207,279 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
           </button>
         </div>
       ) : (
-        <>
-          {/* Vehicle Tabs (Reiter) — automatically includes every newly created vehicle */}
-          <div
-            role="tablist"
-            aria-label="Fahrzeuge der Wache"
-            className="flex items-stretch gap-1 px-3 pt-2.5 bg-slate-950/40 border-b border-slate-800 overflow-x-auto"
-          >
-            {vehicles.map((v) => {
-              const isSelected = selectedVehicle?.id === v.id;
-              const vCrew = v.crew ?? [];
-              const vMax = v.maxCrew ?? parseMaxCrew(v.crewSize);
-              const meta = STATUS_META[v.status] || STATUS_META.einsatzbereit;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    setSelectedId(v.id);
-                    setFeedbackError(null);
-                    setSelectedCandidate('');
-                    setManualName('');
-                  }}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-t-lg border-x border-t text-xs font-medium transition-colors whitespace-nowrap shrink-0 -mb-px ${
-                    isSelected
-                      ? 'bg-slate-900 border-slate-700 text-white font-semibold'
-                      : 'bg-slate-950/50 border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
-                  <span className="font-mono">{v.callsign}</span>
-                  <span
-                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
-                      vCrew.length >= vMax
-                        ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800/60'
-                        : 'bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {vCrew.length}/{vMax}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+          {vehicles.map((v) => {
+            const meta = STATUS_META[v.status] || STATUS_META.einsatzbereit;
+            const crew = v.crew ?? [];
+            const maxCrew = v.maxCrew ?? parseMaxCrew(v.crewSize);
+            const isFull = maxCrew > 0 && crew.length >= maxCrew;
+            const isBusy = busyVehicleId === v.id;
+            const isAssignOpen = assignOpenId === v.id;
 
-          {/* Active Vehicle Panel */}
-          {selectedVehicle && (
-            <div className="p-5 space-y-5">
-              {feedbackError && (
-                <div className="rounded-lg border border-red-800 bg-red-950/50 px-3.5 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
-                  <span>{feedbackError}</span>
-                  <button
-                    type="button"
-                    onClick={() => setFeedbackError(null)}
-                    className="text-red-300 hover:text-white"
-                    aria-label="Fehler schließen"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
+            const isSelfOnBoard = Boolean(
+              crew.some(
+                (m) =>
+                  (selfId && m.userId && m.userId === selfId) ||
+                  (selfName && m.name.toLowerCase() === selfName.toLowerCase())
+              )
+            );
 
-              {/* Row 1: Vehicle Details + 1-Click Status Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="font-display text-lg font-semibold text-white">
-                      {selectedVehicle.callsign}
-                    </h3>
-                    <span className="text-xs font-mono text-slate-400">
-                      {selectedVehicle.vehicleType} · {selectedVehicle.station} · Stärke {selectedVehicle.crewSize}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
+            const seatedNamesLower = new Set(crew.map((m) => m.name.toLowerCase()));
+            const availableClockedIn = clockedInUsers.filter(
+              (u) => !seatedNamesLower.has(u.rpName.toLowerCase())
+            );
+            const otherRegistered = registeredUsers.filter(
+              (u) => !clockedInIds.has(u.id) && !seatedNamesLower.has(u.rpName.toLowerCase())
+            );
+            const availableRoster = firefighters.filter(
+              (f) => f.status !== 'locked' && !seatedNamesLower.has(f.name.toLowerCase())
+            );
+
+            return (
+              <div
+                key={v.id}
+                className={`rounded-xl border bg-slate-950/80 p-3.5 flex flex-col justify-between gap-3 transition-colors ${meta.cardBorder}`}
+              >
+                {/* Top: Callsign + Occupancy Badge */}
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${meta.dot}`} />
+                        <h3 className="font-display text-sm font-semibold text-white truncate">
+                          {v.callsign}
+                        </h3>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 truncate mt-0.5 pl-4">
+                        {v.vehicleType || 'Kfz'} · {v.station} · {v.crewSize}
+                      </div>
+                    </div>
+
                     <span
-                      className={`w-2 h-2 rounded-full ${
-                        STATUS_META[selectedVehicle.status].dot
+                      className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${
+                        isFull
+                          ? 'bg-emerald-950/70 border-emerald-700/70 text-emerald-300'
+                          : 'bg-slate-900 border-slate-700 text-slate-200'
                       }`}
-                    />
-                    <span className="text-slate-300">
-                      Aktueller Status:{' '}
-                      <strong className="text-white">
-                        {STATUS_META[selectedVehicle.status].label}
-                      </strong>
+                    >
+                      <Users className="w-3 h-3 text-amber-400" />
+                      <span>
+                        {crew.length}/{maxCrew}
+                      </span>
                     </span>
                   </div>
-                </div>
 
-                {/* 1-Click Status Buttons */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {(
-                    [
-                      ['einsatzbereit', 'Einsatzbereit (S2)'],
-                      ['im_einsatz', 'Im Einsatz (S4)'],
-                      ['ausser_dienst', 'Außer Dienst (S6)'],
-                    ] as const
-                  ).map(([st, label]) => {
-                    const isCurrent = selectedVehicle.status === st;
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        disabled={busyAction}
-                        onClick={() =>
-                          void runAction(() => onSetVehicleStatus(selectedVehicle.id, st))
-                        }
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-60 ${
-                          isCurrent
-                            ? STATUS_META[st].activeBtn
-                            : st === 'einsatzbereit'
-                            ? 'border-emerald-700/70 bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-200'
-                            : 'border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-300'
-                        }`}
-                      >
-                        {st === 'einsatzbereit' && <CheckCircle2 className="w-3.5 h-3.5" />}
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Row 2: Crew Occupancy & Boarding / Assignment */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                      <Users className="w-4 h-4 text-amber-400" />
-                      <span>
-                        Fahrzeugbesatzung: {crew.length} / {maxCrew} Plätze belegt
-                      </span>
-                      {isFull && (
-                        <span className="text-[11px] font-mono text-emerald-400">
-                          · Voll besetzt
-                        </span>
-                      )}
-                    </div>
-                    <div className="w-56 max-w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-300 ${
-                          isFull ? 'bg-emerald-500' : 'bg-amber-500'
-                        }`}
-                        style={{
-                          width: `${Math.min(100, Math.round((crew.length / Math.max(1, maxCrew)) * 100))}%`,
-                        }}
-                      />
-                    </div>
+                  {/* 1-Click Status Buttons */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        ['einsatzbereit', 'S2 Frei'],
+                        ['im_einsatz', 'S4 Einsatz'],
+                        ['ausser_dienst', 'S6 a. D.'],
+                      ] as const
+                    ).map(([st, label]) => {
+                      const isCurrent = v.status === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void runAction(v.id, () => onSetVehicleStatus(v.id, st))}
+                          className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-55 ${
+                            isCurrent
+                              ? STATUS_META[st].activeBtn
+                              : st === 'einsatzbereit'
+                              ? 'border-emerald-800/70 bg-emerald-950/30 hover:bg-emerald-900/50 text-emerald-200'
+                              : 'border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {st === 'einsatzbereit' && isCurrent && (
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          )}
+                          <span className="truncate">{label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {/* Self-Boarding Button ("Selbst zusteigen" / "Aussteigen") */}
-                  {selfName && (
-                    isSelfOnBoard ? (
-                      <button
-                        type="button"
-                        disabled={busyAction}
-                        onClick={() =>
-                          void runAction(() => onLeaveVehicle(selectedVehicle.id))
-                        }
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition-colors disabled:opacity-50"
-                      >
-                        <LogOut className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Aussteigen ({selfName})</span>
-                      </button>
+                  {/* Occupancy Progress Bar */}
+                  <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        isFull ? 'bg-emerald-500' : 'bg-amber-500'
+                      }`}
+                      style={{
+                        width: `${Math.min(100, Math.round((crew.length / Math.max(1, maxCrew)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+
+                  {/* Seated Crew List */}
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-900/60 p-2 min-h-[58px]">
+                    {crew.length === 0 ? (
+                      <div className="text-[11px] text-slate-500 py-2 text-center">
+                        Noch keine Besatzung eingeteilt
+                      </div>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={busyAction || isFull}
-                        onClick={() =>
-                          void runAction(() => onJoinVehicle(selectedVehicle.id))
-                        }
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-xs font-semibold text-slate-950 transition-colors"
-                      >
-                        <LogIn className="w-3.5 h-3.5" />
-                        <span>
-                          {isFull ? `Besatzung voll (${crew.length}/${maxCrew})` : 'Selbst zusteigen'}
-                        </span>
-                      </button>
-                    )
-                  )}
-                </div>
-
-                {/* Seated Crew Grid */}
-                {crew.length === 0 ? (
-                  <div className="text-xs text-slate-500 py-2">
-                    Noch kein Personal auf diesem Fahrzeug eingeteilt. Steige selbst zu oder ordne Einsatzkräfte zu.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {crew.map((member, idx) => (
-                      <div
-                        key={member.id}
-                        className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] text-amber-400 font-bold shrink-0">
+                      <div className="flex flex-wrap gap-1.5">
+                        {crew.map((member, idx) => (
+                          <span
+                            key={member.id}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 max-w-full"
+                          >
+                            <span className="font-mono text-[10px] text-amber-400 font-bold">
                               #{idx + 1}
                             </span>
-                            <span className="text-xs font-medium text-white truncate">
+                            <span className="truncate max-w-[130px]" title={member.name}>
                               {member.name}
                             </span>
-                          </div>
-                          <div className="text-[10px] text-slate-400 truncate">
-                            {member.rank ? `${member.rank} · ` : ''}
-                            {member.source === 'self' ? 'Selbst zugestiegen' : 'Zugeordnet'}
-                          </div>
-                        </div>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void runAction(v.id, () => onRemoveCrew(v.id, member.id))
+                              }
+                              title={`${member.name} entfernen`}
+                              aria-label={`${member.name} entfernen`}
+                              className="text-slate-500 hover:text-red-400 transition-colors shrink-0"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bottom Actions: Self-Board + Assign Toggle */}
+                <div className="space-y-2 pt-1 border-t border-slate-800/70">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {selfName ? (
+                      isSelfOnBoard ? (
                         <button
                           type="button"
-                          disabled={busyAction}
-                          onClick={() =>
-                            void runAction(() =>
-                              onRemoveCrew(selectedVehicle.id, member.id)
-                            )
-                          }
-                          title={`${member.name} vom Fahrzeug absteigen lassen`}
-                          aria-label={`${member.name} entfernen`}
-                          className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-slate-800 transition-colors shrink-0"
+                          disabled={isBusy}
+                          onClick={() => void runAction(v.id, () => onLeaveVehicle(v.id))}
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-100 transition-colors disabled:opacity-50"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <LogOut className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span className="truncate">Aussteigen</span>
                         </button>
-                      </div>
-                    ))}
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy || isFull}
+                          onClick={() => void runAction(v.id, () => onJoinVehicle(v.id))}
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-[11px] font-semibold text-slate-950 transition-colors"
+                        >
+                          <LogIn className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{isFull ? 'Voll besetzt' : 'Zusteigen'}</span>
+                        </button>
+                      )
+                    ) : (
+                      <div />
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={isFull && !isAssignOpen}
+                      onClick={() => {
+                        if (isAssignOpen) {
+                          setAssignOpenId(null);
+                        } else {
+                          setAssignOpenId(v.id);
+                          setSelectedCandidate('');
+                          setManualName('');
+                        }
+                      }}
+                      className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-45 ${
+                        isAssignOpen
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                          : 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200'
+                      }`}
+                    >
+                      <UserPlus className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="truncate">{isAssignOpen ? 'Schließen' : 'Zuordnen'}</span>
+                    </button>
                   </div>
-                )}
 
-                {/* Assign Personnel Form */}
-                <form
-                  onSubmit={(e) => void handleAssignSubmit(e)}
-                  className="pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-                >
-                  <select
-                    disabled={isFull || busyAction}
-                    value={selectedCandidate}
-                    onChange={(e) => setSelectedCandidate(e.target.value)}
-                    aria-label="Personal für Fahrzeug auswählen"
-                    className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="">
-                      {isFull
-                        ? 'Maximale Besatzung erreicht'
-                        : 'Personal diesem Fahrzeug zuordnen...'}
-                    </option>
-                    {availableClockedIn.length > 0 && (
-                      <optgroup label="Eingestempelte RP-Benutzer (Im Dienst)">
-                        {availableClockedIn.map((u) => (
-                          <option key={`ci-${u.id}`} value={`user::${u.id}`}>
-                            {u.rpName} {u.rank ? `(${u.rank})` : ''}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {otherRegistered.length > 0 && (
-                      <optgroup label="Registrierte RP-Benutzer">
-                        {otherRegistered.map((u) => (
-                          <option key={`reg-${u.id}`} value={`user::${u.id}`}>
-                            {u.rpName} {u.rank ? `(${u.rank})` : ''}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {availableRoster.length > 0 && (
-                      <optgroup label="Personalstamm BF Köln">
-                        {availableRoster.map((f) => (
-                          <option key={`ff-${f.id}`} value={`ff::${f.id}`}>
-                            {f.name} · {f.rank}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <option value="__manual__">Anderen Namen manuell eintragen...</option>
-                  </select>
+                  {/* Inline Personnel Assign Form */}
+                  {isAssignOpen && !isFull && (
+                    <form
+                      onSubmit={(e) => void handleAssignSubmit(e, v, isFull)}
+                      className="space-y-1.5 pt-1"
+                    >
+                      <select
+                        disabled={isBusy}
+                        value={selectedCandidate}
+                        onChange={(e) => setSelectedCandidate(e.target.value)}
+                        aria-label={`Personal für ${v.callsign} auswählen`}
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      >
+                        <option value="">Personal auswählen...</option>
+                        {availableClockedIn.length > 0 && (
+                          <optgroup label="Im Dienst (Eingestempelt)">
+                            {availableClockedIn.map((u) => (
+                              <option key={`ci-${u.id}`} value={`user::${u.id}`}>
+                                {u.rpName} {u.rank ? `(${u.rank})` : ''}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {otherRegistered.length > 0 && (
+                          <optgroup label="Registrierte Kollegen">
+                            {otherRegistered.map((u) => (
+                              <option key={`reg-${u.id}`} value={`user::${u.id}`}>
+                                {u.rpName} {u.rank ? `(${u.rank})` : ''}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {availableRoster.length > 0 && (
+                          <optgroup label="AGT-Personalstamm">
+                            {availableRoster.map((f) => (
+                              <option key={`ff-${f.id}`} value={`ff::${f.id}`}>
+                                {f.name} · {f.rank}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        <option value="__manual__">Name manuell eingeben...</option>
+                      </select>
 
-                  {selectedCandidate === '__manual__' && !isFull && (
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={80}
-                      value={manualName}
-                      onChange={(e) => setManualName(e.target.value)}
-                      placeholder="Name der Einsatzkraft..."
-                      className="sm:w-56 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
+                      {selectedCandidate === '__manual__' && (
+                        <input
+                          type="text"
+                          required
+                          minLength={2}
+                          maxLength={80}
+                          value={manualName}
+                          onChange={(e) => setManualName(e.target.value)}
+                          placeholder="Name der Einsatzkraft..."
+                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={
+                          isBusy ||
+                          !selectedCandidate ||
+                          (selectedCandidate === '__manual__' && manualName.trim().length < 2)
+                        }
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-45 text-xs font-semibold text-white transition-colors"
+                      >
+                        <UserPlus className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Auf {v.callsign} einteilen</span>
+                      </button>
+                    </form>
                   )}
-
-                  <button
-                    type="submit"
-                    disabled={
-                      isFull ||
-                      busyAction ||
-                      !selectedCandidate ||
-                      (selectedCandidate === '__manual__' && manualName.trim().length < 2)
-                    }
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-xs font-semibold text-white transition-colors shrink-0"
-                  >
-                    <UserPlus className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Zuordnen</span>
-                  </button>
-                </form>
+                </div>
               </div>
-            </div>
-          )}
-        </>
+            );
+          })}
+        </div>
       )}
     </section>
   );
