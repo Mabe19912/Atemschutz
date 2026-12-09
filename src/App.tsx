@@ -36,6 +36,7 @@ import { FestiveTickerBanner } from './components/FestiveTickerBanner';
 import { FmePagerModal } from './components/FmePagerModal';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
+import { LiveEinsatzTickerBox } from './components/LiveEinsatzTickerBox';
 import { MiniChatWidget } from './components/MiniChatWidget';
 import { NewIncidentModal } from './components/NewIncidentModal';
 import { NotrufabfrageView, type TriageTransferPayload } from './components/NotrufabfrageView';
@@ -2067,8 +2068,8 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col">
         <FestiveTickerBanner />
-        <div className="max-w-5xl w-full mx-auto px-6 pt-4 flex justify-end">
-          <WeltNewsBox />
+        <div className="max-w-5xl w-full mx-auto px-6 pt-3 flex justify-end">
+          <WeltNewsBox className="sm:w-[420px]" />
         </div>
         <div className="flex-1 flex flex-col">
           <RpLoginModal
@@ -2333,8 +2334,17 @@ export default function App() {
           </div>
         </header>
 
-        {/* Top-Right WELT Deutschland News Box on Every Page */}
-        <div className="no-print max-w-[1200px] w-full mx-auto px-6 pt-4 flex justify-end">
+        {/* Compact Side-by-Side Live-Einsatzticker (Left) & WELT News Box (Right) on Every Page */}
+        <div className="no-print max-w-[1200px] w-full mx-auto px-6 pt-3 grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+          <LiveEinsatzTickerBox
+            dispatchAlarms={dispatchAlarms}
+            activeIncident={incident}
+            archive={archive}
+            activeSquadCount={activeSquads.length}
+            hasMayday={maydaySquads.length > 0}
+            onOpenLeitstelle={() => selectTab('dispatch')}
+            onOpenMonitor={() => selectTab('monitor')}
+          />
           <WeltNewsBox />
         </div>
 
