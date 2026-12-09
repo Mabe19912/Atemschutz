@@ -71,6 +71,30 @@ db.exec(`
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS weekly_duty_stats (
+    week_key TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    duty_seconds INTEGER NOT NULL DEFAULT 0,
+    duty_sessions INTEGER NOT NULL DEFAULT 0,
+    scba_seconds INTEGER NOT NULL DEFAULT 0,
+    scba_sessions INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (week_key, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS scba_recorded_sessions (
+    dedup_key TEXT PRIMARY KEY,
+    week_key TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    duration_seconds INTEGER NOT NULL,
+    recorded_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 `);
 
 const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
@@ -138,6 +162,189 @@ if (vehicleCountRow.total === 0) {
     insertVeh.run(v.id, v.callsign, v.vehicleType, v.station, v.crewSize, 'einsatzbereit', seedCreatedAt);
   }
 }
+
+// Weekly duty & SCBA time tracking with automatic reset every Sunday at 23:59 (Europe/Berlin)
+const BERLIN_TZ = 'Europe/Berlin';
+const berlinPartsFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: BERLIN_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  weekday: 'short',
+  hour12: false,
+});
+
+function getBerlinParts(date: Date) {
+  const parts = berlinPartsFormatter.formatToParts(date);
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+  const weekdayMap: Record<string, number> = {
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+    Sun: 7,
+  };
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    hour: Number(map.hour === '24' ? '0' : map.hour),
+    minute: Number(map.minute),
+    second: Number(map.second),
+    weekday: weekdayMap[map.weekday] || 1,
+  };
+}
+
+function berlinLocalToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second = 0
+): number {
+  let guess = Date.UTC(year, month - 1, day, hour, minute, second);
+  for (let i = 0; i < 3; i++) {
+    const actual = getBerlinParts(new Date(guess));
+    const actualAsUtc = Date.UTC(
+      actual.year,
+      actual.month - 1,
+      actual.day,
+      actual.hour,
+      actual.minute,
+      actual.second
+    );
+    const targetAsUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+    const diff = targetAsUtc - actualAsUtc;
+    if (diff === 0) break;
+    guess += diff;
+  }
+  return guess;
+}
+
+function formatDeDate(d: Date): string {
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  return `${dd}.${mm}.${yyyy}`;
+}
+
+function getGermanDutyWeekInfo(now: Date = new Date()): {
+  weekKey: string;
+  weekLabel: string;
+  nextResetLabel: string;
+  nextResetMs: number;
+} {
+  const b = getBerlinParts(now);
+  // Logical calendar day in UTC representation; Sunday >= 23:59 starts the next week immediately
+  const logicalDate = new Date(Date.UTC(b.year, b.month - 1, b.day));
+  let weekday = b.weekday;
+  if (weekday === 7 && b.hour === 23 && b.minute >= 59) {
+    logicalDate.setUTCDate(logicalDate.getUTCDate() + 1);
+    weekday = 1;
+  }
+
+  const monday = new Date(logicalDate.getTime());
+  monday.setUTCDate(monday.getUTCDate() - (weekday - 1));
+  const sunday = new Date(monday.getTime());
+  sunday.setUTCDate(sunday.getUTCDate() + 6);
+
+  const weekKey = `${monday.getUTCFullYear()}-${String(monday.getUTCMonth() + 1).padStart(2, '0')}-${String(monday.getUTCDate()).padStart(2, '0')}`;
+  const weekLabel = `${String(monday.getUTCDate()).padStart(2, '0')}.${String(monday.getUTCMonth() + 1).padStart(2, '0')}. – ${formatDeDate(sunday)}`;
+  const nextResetMs = berlinLocalToUtcMs(
+    sunday.getUTCFullYear(),
+    sunday.getUTCMonth() + 1,
+    sunday.getUTCDate(),
+    23,
+    59,
+    0
+  );
+  const nextResetLabel = `Sonntag, ${formatDeDate(sunday)} · 23:59 Uhr`;
+
+  return { weekKey, weekLabel, nextResetLabel, nextResetMs };
+}
+
+function addWeeklyDutySeconds(userId: string, weekKey: string, seconds: number, addSession: boolean): void {
+  const safeSec = Math.min(86400, Math.max(0, Math.round(seconds)));
+  const sessionDelta = addSession ? 1 : 0;
+  if (safeSec <= 0 && sessionDelta === 0) return;
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO weekly_duty_stats (week_key, user_id, duty_seconds, duty_sessions, scba_seconds, scba_sessions, updated_at)
+     VALUES (?, ?, ?, ?, 0, 0, ?)
+     ON CONFLICT(week_key, user_id) DO UPDATE SET
+       duty_seconds = weekly_duty_stats.duty_seconds + excluded.duty_seconds,
+       duty_sessions = weekly_duty_stats.duty_sessions + excluded.duty_sessions,
+       updated_at = excluded.updated_at`
+  ).run(weekKey, userId, safeSec, sessionDelta, nowIso);
+}
+
+function addWeeklyScbaSeconds(userId: string, weekKey: string, seconds: number): void {
+  const safeSec = Math.min(14400, Math.max(1, Math.round(seconds)));
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO weekly_duty_stats (week_key, user_id, duty_seconds, duty_sessions, scba_seconds, scba_sessions, updated_at)
+     VALUES (?, ?, 0, 0, ?, 1, ?)
+     ON CONFLICT(week_key, user_id) DO UPDATE SET
+       scba_seconds = weekly_duty_stats.scba_seconds + excluded.scba_seconds,
+       scba_sessions = weekly_duty_stats.scba_sessions + 1,
+       updated_at = excluded.updated_at`
+  ).run(weekKey, userId, safeSec, nowIso);
+}
+
+function ensureWeeklyRollover(onRolledOver?: () => void): ReturnType<typeof getGermanDutyWeekInfo> {
+  const now = new Date();
+  const info = getGermanDutyWeekInfo(now);
+  const metaRow = db
+    .prepare("SELECT value FROM app_meta WHERE key = 'current_duty_week_key'")
+    .get() as { value: string } | undefined;
+
+  if (!metaRow) {
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('current_duty_week_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    ).run(info.weekKey);
+    return info;
+  }
+
+  if (metaRow.value !== info.weekKey) {
+    const oldWeekKey = metaRow.value;
+    const nowIso = now.toISOString();
+    const clockedInRows = db
+      .prepare("SELECT id, clocked_in_at FROM users WHERE clocked_in = 1 AND deleted_at = ''")
+      .all() as Array<{ id: string; clocked_in_at: string }>;
+
+    // Flush active shifts into the ending week and reset their timer cleanly for the new week
+    for (const r of clockedInRows) {
+      const startMs = r.clocked_in_at ? new Date(r.clocked_in_at).getTime() : NaN;
+      if (Number.isFinite(startMs)) {
+        const elapsedSec = Math.max(0, Math.round((now.getTime() - startMs) / 1000));
+        addWeeklyDutySeconds(r.id, oldWeekKey, elapsedSec, true);
+      }
+      db.prepare('UPDATE users SET clocked_in_at = ? WHERE id = ?').run(nowIso, r.id);
+    }
+
+    // Remove previous week stats so weekly totals start cleanly at 00:00:00
+    db.prepare('DELETE FROM weekly_duty_stats WHERE week_key != ?').run(info.weekKey);
+    db.prepare('DELETE FROM scba_recorded_sessions WHERE week_key != ?').run(info.weekKey);
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('current_duty_week_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    ).run(info.weekKey);
+
+    onRolledOver?.();
+  }
+
+  return info;
+}
+
+ensureWeeklyRollover();
 
 function resolveSessionSecret(): string {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
@@ -498,7 +705,15 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // Check for automatic Sunday 23:59 (Europe/Berlin) weekly reset every 30 seconds
+  setInterval(() => {
+    ensureWeeklyRollover(() => {
+      broadcastEvent({ type: 'users:updated' });
+    });
+  }, 30_000);
+
   app.post('/api/duty/clock-in', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    ensureWeeklyRollover();
     const clockedInAt = new Date().toISOString();
     db.prepare('UPDATE users SET clocked_in = 1, clocked_in_at = ? WHERE id = ?').run(
       clockedInAt,
@@ -509,11 +724,143 @@ async function startServer() {
   });
 
   app.post('/api/duty/clock-out', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const weekInfo = ensureWeeklyRollover();
+    const current = db
+      .prepare('SELECT clocked_in, clocked_in_at FROM users WHERE id = ?')
+      .get(req.rpUser!.id) as { clocked_in: number; clocked_in_at: string } | undefined;
+
+    if (current && current.clocked_in && current.clocked_in_at) {
+      const startMs = new Date(current.clocked_in_at).getTime();
+      if (Number.isFinite(startMs)) {
+        const elapsedSec = Math.max(0, Math.round((Date.now() - startMs) / 1000));
+        addWeeklyDutySeconds(req.rpUser!.id, weekInfo.weekKey, elapsedSec, true);
+      }
+    }
+
     db.prepare("UPDATE users SET clocked_in = 0, clocked_in_at = '' WHERE id = ?").run(
       req.rpUser!.id
     );
     broadcastEvent({ type: 'users:updated' });
     res.json({ clockedIn: false, clockedInAt: '' });
+  });
+
+  app.post('/api/duty/scba-session', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const weekInfo = ensureWeeklyRollover();
+    const body = (req.body || {}) as Record<string, unknown>;
+    const squadId = typeof body.squadId === 'string' ? body.squadId.trim().slice(0, 80) : '';
+    const durationSeconds =
+      typeof body.durationSeconds === 'number' && Number.isFinite(body.durationSeconds)
+        ? Math.round(body.durationSeconds)
+        : 0;
+    const rawNames = Array.isArray(body.memberNames) ? body.memberNames.slice(0, 6) : [];
+
+    if (!squadId || durationSeconds < 1 || durationSeconds > 14400 || rawNames.length === 0) {
+      res.status(400).json({ error: 'Ungültige Atemschutz-Zeitdaten.' });
+      return;
+    }
+
+    const activeUsers = db
+      .prepare("SELECT id, rp_name, rp_name_lower FROM users WHERE deleted_at = ''")
+      .all() as Array<{ id: string; rp_name: string; rp_name_lower: string }>;
+
+    const recordedUserIds: string[] = [];
+    const nowIso = new Date().toISOString();
+
+    for (const rawName of rawNames) {
+      if (typeof rawName !== 'string') continue;
+      const cleanLower = rawName.trim().toLowerCase();
+      if (cleanLower.length < 2) continue;
+
+      let matched = activeUsers.find((u) => u.rp_name_lower === cleanLower);
+      if (!matched) {
+        const partial = activeUsers.filter(
+          (u) => cleanLower.includes(u.rp_name_lower) || u.rp_name_lower.includes(cleanLower)
+        );
+        if (partial.length === 1) {
+          matched = partial[0];
+        }
+      }
+      if (!matched) continue;
+
+      const dedupKey = `${weekInfo.weekKey}:${squadId}:${matched.id}`;
+      const existingDedup = db
+        .prepare('SELECT dedup_key FROM scba_recorded_sessions WHERE dedup_key = ?')
+        .get(dedupKey) as { dedup_key: string } | undefined;
+      if (existingDedup) continue;
+
+      db.prepare(
+        'INSERT INTO scba_recorded_sessions (dedup_key, week_key, user_id, duration_seconds, recorded_at) VALUES (?, ?, ?, ?, ?)'
+      ).run(dedupKey, weekInfo.weekKey, matched.id, durationSeconds, nowIso);
+      addWeeklyScbaSeconds(matched.id, weekInfo.weekKey, durationSeconds);
+      recordedUserIds.push(matched.id);
+    }
+
+    if (recordedUserIds.length > 0) {
+      broadcastEvent({ type: 'users:updated' });
+    }
+    res.json({ ok: true, recordedCount: recordedUserIds.length, weekKey: weekInfo.weekKey });
+  });
+
+  app.get('/api/duty/weekly', requireRpAuth, (_req: AuthedRequest, res: Response) => {
+    const weekInfo = ensureWeeklyRollover();
+    const rows = db
+      .prepare(
+        `SELECT
+           u.id,
+           u.rp_name,
+           u.rank,
+           u.station,
+           u.role,
+           u.clocked_in,
+           u.clocked_in_at,
+           u.created_at,
+           COALESCE(w.duty_seconds, 0) AS duty_seconds,
+           COALESCE(w.duty_sessions, 0) AS duty_sessions,
+           COALESCE(w.scba_seconds, 0) AS scba_seconds,
+           COALESCE(w.scba_sessions, 0) AS scba_sessions,
+           COALESCE(w.updated_at, '') AS stats_updated_at
+         FROM users u
+         LEFT JOIN weekly_duty_stats w
+           ON w.user_id = u.id AND w.week_key = ?
+         WHERE u.deleted_at = ''
+         ORDER BY u.clocked_in DESC, COALESCE(w.duty_seconds, 0) DESC, u.rp_name ASC`
+      )
+      .all(weekInfo.weekKey) as unknown as Array<{
+      id: string;
+      rp_name: string;
+      rank: string;
+      station: string;
+      role: string;
+      clocked_in: number;
+      clocked_in_at: string;
+      created_at: string;
+      duty_seconds: number;
+      duty_sessions: number;
+      scba_seconds: number;
+      scba_sessions: number;
+      stats_updated_at: string;
+    }>;
+
+    res.json({
+      weekKey: weekInfo.weekKey,
+      weekLabel: weekInfo.weekLabel,
+      nextResetLabel: weekInfo.nextResetLabel,
+      nextResetMs: weekInfo.nextResetMs,
+      entries: rows.map((r) => ({
+        id: r.id,
+        rpName: r.rp_name,
+        rank: r.rank,
+        station: r.station,
+        role: normalizeRole(r.role),
+        clockedIn: Boolean(r.clocked_in),
+        clockedInAt: r.clocked_in_at || '',
+        dutySeconds: Number(r.duty_seconds) || 0,
+        dutySessions: Number(r.duty_sessions) || 0,
+        scbaSeconds: Number(r.scba_seconds) || 0,
+        scbaSessions: Number(r.scba_sessions) || 0,
+        updatedAt: r.stats_updated_at || r.created_at,
+      })),
+    });
   });
 
   app.get('/api/duty/active-users', requireRpAuth, (_req: AuthedRequest, res: Response) => {

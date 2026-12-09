@@ -6,6 +6,7 @@ import {
   Archive,
   CheckCircle2,
   ClipboardList,
+  Clock,
   FolderPlus,
   Home,
   LogIn,
@@ -27,6 +28,7 @@ import { AdminUsersView } from './components/AdminUsersView';
 import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView';
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
+import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { MiniChatWidget } from './components/MiniChatWidget';
 import { NewIncidentModal } from './components/NewIncidentModal';
@@ -91,6 +93,7 @@ type ActiveTab =
   | 'logs'
   | 'personnel'
   | 'vehicles'
+  | 'duty_times'
   | 'create'
   | 'archive'
   | 'admin';
@@ -101,6 +104,7 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
+  { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
   { key: 'create', label: 'Benutzer & Kfz anlegen', icon: FolderPlus },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive },
   { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
@@ -168,6 +172,8 @@ export default function App() {
   >([]);
   const [vehicles, setVehicles] = useState<VehicleRecord[]>(DEFAULT_FALLBACK_VEHICLES);
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
+  const [weeklyDutyData, setWeeklyDutyData] = useState<WeeklyDutySummary | null>(null);
+  const [weeklyDutyLoading, setWeeklyDutyLoading] = useState(false);
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
   const [lastDutyDurationMs, setLastDutyDurationMs] = useState<number | null>(null);
@@ -259,6 +265,55 @@ export default function App() {
     }
   };
 
+  const refreshWeeklyDuty = async (tokenOverride?: string, silent = false) => {
+    const activeToken = tokenOverride || rpToken;
+    if (!activeToken) return;
+    if (!silent) setWeeklyDutyLoading(true);
+    try {
+      const res = await fetch('/api/duty/weekly', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as WeeklyDutySummary;
+        if (data && Array.isArray(data.entries)) {
+          setWeeklyDutyData(data);
+        }
+      }
+    } catch {
+      // ignore transient network hiccup
+    } finally {
+      if (!silent) setWeeklyDutyLoading(false);
+    }
+  };
+
+  const recordScbaWearTime = async (squad: Squad, endMs: number) => {
+    if (!rpToken || !squad.startTimeMs) return;
+    const durationSeconds = Math.round((endMs - squad.startTimeMs) / 1000);
+    if (durationSeconds < 1) return;
+    const memberNames = squad.members
+      .map((m) => m.name.trim())
+      .filter((name) => name.length >= 2);
+    if (memberNames.length === 0) return;
+
+    try {
+      await fetch('/api/duty/scba-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({
+          squadId: squad.id,
+          memberNames,
+          durationSeconds,
+        }),
+      });
+      void refreshWeeklyDuty(rpToken, true);
+    } catch {
+      // ignore transient network error
+    }
+  };
+
   const handleRealtimeEvent = (
     eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated'
   ) => {
@@ -266,6 +321,7 @@ export default function App() {
     if (eventType === 'users:updated') {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
+      void refreshWeeklyDuty(rpToken, true);
       setAdminRefreshSignal((n) => n + 1);
     } else if (eventType === 'vehicles:updated') {
       void refreshVehicles(rpToken, true);
@@ -280,11 +336,13 @@ export default function App() {
     void refreshRegisteredUsers(rpToken);
     void refreshVehicles(rpToken, false);
     void refreshFirefighters(rpToken);
+    void refreshWeeklyDuty(rpToken, false);
     const id = window.setInterval(() => {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
       void refreshVehicles(rpToken, true);
       void refreshFirefighters(rpToken);
+      void refreshWeeklyDuty(rpToken, true);
     }, 15000);
     return () => window.clearInterval(id);
   }, [rpToken]);
@@ -462,6 +520,7 @@ export default function App() {
     void refreshRegisteredUsers(token);
     void refreshVehicles(token, false);
     void refreshFirefighters(token);
+    void refreshWeeklyDuty(token, false);
   };
 
   const handleClockIn = async () => {
@@ -507,6 +566,7 @@ export default function App() {
           : prev
       );
       await refreshClockedInUsers(rpToken);
+      void refreshWeeklyDuty(rpToken, true);
     } catch {
       setAuthError('Netzwerkfehler beim Einstempeln. Bitte erneut versuchen.');
     } finally {
@@ -553,6 +613,7 @@ export default function App() {
         prev ? { ...prev, clockedIn: false, clockedInAt: '' } : prev
       );
       await refreshClockedInUsers(rpToken);
+      void refreshWeeklyDuty(rpToken, true);
     } catch {
       setAuthError('Netzwerkfehler beim Ausstempeln. Bitte erneut versuchen.');
     } finally {
@@ -567,6 +628,7 @@ export default function App() {
     setArchive([]);
     setClockedInUsers([]);
     setRegisteredUsers([]);
+    setWeeklyDutyData(null);
     setVehicles(DEFAULT_FALLBACK_VEHICLES);
     setLastDutyDurationMs(null);
     setCloudClockedInAt('');
@@ -1010,6 +1072,12 @@ export default function App() {
 
   const handleResetBoard = async () => {
     if (!incident) return;
+    const now = Date.now();
+    for (const sq of squads) {
+      if (sq.status !== 'ready' && sq.status !== 'finished' && sq.startTimeMs) {
+        void recordScbaWearTime(sq, now);
+      }
+    }
     const previousSquadIds = squads.map((s) => s.id);
     setSquads([]);
     setPressureModalSquad(null);
@@ -1147,6 +1215,7 @@ export default function App() {
     }
 
     const endBars = finalMembers.map((m) => `${m.lastBar} bar`).join(' / ');
+    void recordScbaWearTime(target, now);
     await appendLog(
       incident,
       'status',
@@ -1158,7 +1227,13 @@ export default function App() {
   const handleArchiveIncident = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!incident) return;
-    const endedIso = new Date().toISOString();
+    const now = Date.now();
+    for (const sq of squads) {
+      if (sq.status !== 'ready' && sq.status !== 'finished' && sq.startTimeMs) {
+        void recordScbaWearTime(sq, now);
+      }
+    }
+    const endedIso = new Date(now).toISOString();
 
     await appendLog(
       incident,
@@ -2356,6 +2431,19 @@ export default function App() {
               onAddVehicle={handleAddVehicle}
               onUpdateVehicle={handleUpdateVehicle}
               onDeleteVehicle={handleDeleteVehicle}
+            />
+          )}
+
+          {activeTab === 'duty_times' && (
+            <DutyTimesView
+              data={weeklyDutyData}
+              loading={weeklyDutyLoading}
+              squads={squads}
+              nowMs={nowMs}
+              currentUserId={rpUser?.id}
+              onRefresh={() => {
+                if (rpToken) void refreshWeeklyDuty(rpToken, false);
+              }}
             />
           )}
 

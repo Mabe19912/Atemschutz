@@ -73,7 +73,16 @@ interface StartPageViewProps {
   ) => Promise<string | null>;
   onRemoveVehicleCrew: (vehicleId: string, memberId: string) => Promise<string | null>;
   onNavigate: (
-    tab: 'home' | 'monitor' | 'logs' | 'personnel' | 'vehicles' | 'create' | 'archive' | 'admin'
+    tab:
+      | 'home'
+      | 'monitor'
+      | 'logs'
+      | 'personnel'
+      | 'vehicles'
+      | 'duty_times'
+      | 'create'
+      | 'archive'
+      | 'admin'
   ) => void;
   onOpenNewIncident: () => void;
   onLoadDemoIncident: () => void;
