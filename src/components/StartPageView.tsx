@@ -3,6 +3,7 @@ import {
   Activity,
   Archive,
   ArrowRight,
+  BellRing,
   CalendarDays,
   ClipboardList,
   Clock,
@@ -76,6 +77,7 @@ interface StartPageViewProps {
   onNavigate: (
     tab:
       | 'home'
+      | 'dispatch'
       | 'monitor'
       | 'logs'
       | 'personnel'
@@ -430,6 +432,23 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           Alle Funktionen — Direktzugriff mit einem Klick
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => onNavigate('dispatch')}
+            className="text-left rounded-xl border border-red-600/50 bg-slate-900 hover:border-red-500 p-5 transition-colors flex items-start justify-between gap-4"
+          >
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                <BellRing className="w-4 h-4 text-red-400" />
+                <span>Leitstelle & FME-Alarmierung</span>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Einsätze anlegen, Fahrzeuge disponieren und alle aufgesessenen Kräfte live per Funkmeldeempfänger alarmieren.
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-red-400 shrink-0 mt-1" />
+          </button>
+
           <button
             type="button"
             onClick={onOpenNewIncident}

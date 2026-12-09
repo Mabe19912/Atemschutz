@@ -7,6 +7,7 @@ import {
   Send,
 } from 'lucide-react';
 import { playChatNotificationTone } from '../utils/soundAlerts';
+import type { DispatchAlarm } from '../types/dispatch';
 
 export interface ChatMessage {
   id: string;
@@ -22,7 +23,10 @@ interface MiniChatWidgetProps {
   currentUserId?: string;
   nowMs: number;
   soundEnabled: boolean;
-  onRealtimeEvent?: (eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated') => void;
+  onRealtimeEvent?: (
+    eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated' | 'dispatch:updated'
+  ) => void;
+  onFmeAlarm?: (alarm: DispatchAlarm) => void;
 }
 
 export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
@@ -31,6 +35,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   nowMs,
   soundEnabled,
   onRealtimeEvent,
+  onFmeAlarm,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -49,6 +54,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   const isOpenRef = useRef(isOpen);
   const soundEnabledRef = useRef(soundEnabled);
   const onRealtimeEventRef = useRef(onRealtimeEvent);
+  const onFmeAlarmRef = useRef(onFmeAlarm);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
@@ -64,6 +70,10 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   useEffect(() => {
     onRealtimeEventRef.current = onRealtimeEvent;
   }, [onRealtimeEvent]);
+
+  useEffect(() => {
+    onFmeAlarmRef.current = onFmeAlarm;
+  }, [onFmeAlarm]);
 
   useEffect(() => {
     if (isOpen && listEndRef.current) {
@@ -97,6 +107,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             type?: string;
             messages?: ChatMessage[];
             message?: ChatMessage;
+            alarm?: DispatchAlarm;
           };
 
           if (payload.type === 'chat:init' && Array.isArray(payload.messages)) {
@@ -121,10 +132,13 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             seenIdsRef.current.clear();
             setMessages([]);
             setUnreadCount(0);
+          } else if (payload.type === 'dispatch:fme' && payload.alarm) {
+            onFmeAlarmRef.current?.(payload.alarm);
           } else if (
             payload.type === 'users:updated' ||
             payload.type === 'vehicles:updated' ||
-            payload.type === 'firefighters:updated'
+            payload.type === 'firefighters:updated' ||
+            payload.type === 'dispatch:updated'
           ) {
             onRealtimeEventRef.current?.(payload.type);
           }

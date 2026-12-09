@@ -95,6 +95,25 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS dispatch_alarms (
+    id TEXT PRIMARY KEY,
+    alarm_number TEXT NOT NULL,
+    keyword TEXT NOT NULL,
+    location TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    radio_channel TEXT NOT NULL DEFAULT 'TMO Köln 1 / DMO 310',
+    priority TEXT NOT NULL DEFAULT 'sosi',
+    status TEXT NOT NULL DEFAULT 'active',
+    dispatched_by_id TEXT NOT NULL,
+    dispatched_by_name TEXT NOT NULL,
+    dispatched_by_rank TEXT NOT NULL DEFAULT '',
+    vehicles_json TEXT NOT NULL DEFAULT '[]',
+    recipients_json TEXT NOT NULL DEFAULT '[]',
+    acks_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    closed_at TEXT NOT NULL DEFAULT ''
+  );
 `);
 
 const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
@@ -562,6 +581,25 @@ async function startServer() {
         client.send(serialized);
       }
     }
+  };
+
+  const sendEventToMatchingUsers = (
+    targetUserIds: Set<string>,
+    targetNamesLower: Set<string>,
+    payload: unknown
+  ): number => {
+    const serialized = JSON.stringify(payload);
+    const deliveredUserIds = new Set<string>();
+    for (const [client, info] of authedChatSockets.entries()) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      const matchesId = targetUserIds.has(info.id);
+      const matchesName = targetNamesLower.has(info.rpName.toLowerCase());
+      if (matchesId || matchesName) {
+        client.send(serialized);
+        deliveredUserIds.add(info.id);
+      }
+    }
+    return deliveredUserIds.size;
   };
 
   app.post('/api/auth/register', (req: Request, res: Response) => {
@@ -1799,6 +1837,309 @@ async function startServer() {
   app.delete('/api/chat', requireRpAuth, (req: AuthedRequest, res: Response) => {
     db.exec('DELETE FROM chat_messages');
     broadcastEvent({ type: 'chat:cleared', clearedBy: req.rpUser!.rpName });
+    res.json({ ok: true });
+  });
+
+  // Leitstelle & Funkmeldeempfänger (FME) Dispatch API
+  interface DispatchVehicleSnapshot {
+    vehicleId: string;
+    callsign: string;
+    vehicleType: string;
+    station: string;
+  }
+
+  interface DispatchRecipient {
+    userId?: string;
+    name: string;
+    rank: string;
+    vehicleId: string;
+    vehicleCallsign: string;
+  }
+
+  interface DispatchAck {
+    userId: string;
+    name: string;
+    rank: string;
+    ackedAt: string;
+  }
+
+  interface DispatchAlarmDbRow {
+    id: string;
+    alarm_number: string;
+    keyword: string;
+    location: string;
+    details: string;
+    radio_channel: string;
+    priority: string;
+    status: string;
+    dispatched_by_id: string;
+    dispatched_by_name: string;
+    dispatched_by_rank: string;
+    vehicles_json: string;
+    recipients_json: string;
+    acks_json: string;
+    created_at: string;
+    closed_at: string;
+  }
+
+  const safeParseJsonArray = <T,>(raw: string): T[] => {
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? (parsed as T[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const mapDispatchAlarmRow = (r: DispatchAlarmDbRow) => ({
+    id: r.id,
+    alarmNumber: r.alarm_number,
+    keyword: r.keyword,
+    location: r.location,
+    details: r.details,
+    radioChannel: r.radio_channel,
+    priority: r.priority === 'info' ? ('info' as const) : ('sosi' as const),
+    status: r.status === 'closed' ? ('closed' as const) : ('active' as const),
+    dispatchedById: r.dispatched_by_id,
+    dispatchedByName: r.dispatched_by_name,
+    dispatchedByRank: r.dispatched_by_rank,
+    vehicles: safeParseJsonArray<DispatchVehicleSnapshot>(r.vehicles_json),
+    recipients: safeParseJsonArray<DispatchRecipient>(r.recipients_json),
+    acks: safeParseJsonArray<DispatchAck>(r.acks_json),
+    createdAt: r.created_at,
+    closedAt: r.closed_at || '',
+  });
+
+  const getDispatchAlarmById = (id: string): DispatchAlarmDbRow | undefined =>
+    db
+      .prepare('SELECT * FROM dispatch_alarms WHERE id = ?')
+      .get(id) as unknown as DispatchAlarmDbRow | undefined;
+
+  const listRecentDispatchAlarms = () => {
+    const rows = db
+      .prepare('SELECT * FROM dispatch_alarms ORDER BY created_at DESC LIMIT 40')
+      .all() as unknown as DispatchAlarmDbRow[];
+    return rows.map(mapDispatchAlarmRow);
+  };
+
+  app.get('/api/dispatch/alarms', requireRpAuth, (_req: AuthedRequest, res: Response) => {
+    res.json({ alarms: listRecentDispatchAlarms() });
+  });
+
+  app.post('/api/dispatch/alarms', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const keyword = typeof body.keyword === 'string' ? body.keyword.trim().slice(0, 120) : '';
+    const location = typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '';
+    const details = typeof body.details === 'string' ? body.details.trim().slice(0, 500) : '';
+    const radioChannel =
+      typeof body.radioChannel === 'string' && body.radioChannel.trim()
+        ? body.radioChannel.trim().slice(0, 64)
+        : 'TMO Köln 1 / DMO 310';
+    const priority = body.priority === 'info' ? 'info' : 'sosi';
+    const setVehiclesToInUse = body.setVehiclesToInUse !== false;
+    const rawVehicleIds = Array.isArray(body.vehicleIds) ? body.vehicleIds : [];
+    const vehicleIds = Array.from(
+      new Set(
+        rawVehicleIds
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map((v) => v.trim())
+      )
+    ).slice(0, 25);
+
+    if (keyword.length < 2) {
+      res.status(400).json({ error: 'Bitte ein gültiges Einsatzstichwort angeben.' });
+      return;
+    }
+    if (location.length < 2) {
+      res.status(400).json({ error: 'Bitte einen Einsatzort bzw. ein Objekt angeben.' });
+      return;
+    }
+    if (vehicleIds.length === 0) {
+      res.status(400).json({ error: 'Bitte mindestens ein Fahrzeug für die Alarmierung auswählen.' });
+      return;
+    }
+
+    const activeUsersRows = db
+      .prepare("SELECT id, rp_name_lower FROM users WHERE deleted_at = ''")
+      .all() as Array<{ id: string; rp_name_lower: string }>;
+    const userIdByLowerName = new Map(activeUsersRows.map((u) => [u.rp_name_lower, u.id]));
+
+    const selectedVehicles: DispatchVehicleSnapshot[] = [];
+    const recipients: DispatchRecipient[] = [];
+    const recipientDedup = new Set<string>();
+    const targetUserIds = new Set<string>();
+    const targetNamesLower = new Set<string>();
+
+    for (const vehId of vehicleIds) {
+      const row = getVehicleRowById(vehId);
+      if (!row) continue;
+
+      selectedVehicles.push({
+        vehicleId: row.id,
+        callsign: row.callsign,
+        vehicleType: row.vehicle_type,
+        station: row.station,
+      });
+
+      const crew = parseCrewJson(row.crew_json);
+      for (const member of crew) {
+        const lowerName = member.name.trim().toLowerCase();
+        const resolvedUserId = member.userId || userIdByLowerName.get(lowerName);
+        const dedupKey = resolvedUserId ? `u:${resolvedUserId}` : `n:${lowerName}`;
+        if (!recipientDedup.has(dedupKey)) {
+          recipientDedup.add(dedupKey);
+          recipients.push({
+            userId: resolvedUserId,
+            name: member.name,
+            rank: member.rank || '',
+            vehicleId: row.id,
+            vehicleCallsign: row.callsign,
+          });
+        }
+        if (resolvedUserId) targetUserIds.add(resolvedUserId);
+        if (lowerName) targetNamesLower.add(lowerName);
+      }
+
+      if (setVehiclesToInUse && row.status !== 'im_einsatz') {
+        db.prepare('UPDATE vehicles SET status = ? WHERE id = ?').run('im_einsatz', row.id);
+      }
+    }
+
+    if (selectedVehicles.length === 0) {
+      res.status(404).json({ error: 'Keines der ausgewählten Fahrzeuge wurde gefunden.' });
+      return;
+    }
+
+    const now = new Date();
+    const createdAt = now.toISOString();
+    const id = `alm_${crypto.randomBytes(8).toString('hex')}`;
+    const bp = getBerlinParts(now);
+    const alarmNumber = `LST-${bp.year}${String(bp.month).padStart(2, '0')}${String(bp.day).padStart(
+      2,
+      '0'
+    )}-${String(bp.hour).padStart(2, '0')}${String(bp.minute).padStart(2, '0')}`;
+
+    const dispatcher = req.rpUser!;
+    db.prepare(
+      `INSERT INTO dispatch_alarms (
+        id, alarm_number, keyword, location, details, radio_channel, priority, status,
+        dispatched_by_id, dispatched_by_name, dispatched_by_rank,
+        vehicles_json, recipients_json, acks_json, created_at, closed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, '[]', ?, '')`
+    ).run(
+      id,
+      alarmNumber,
+      keyword,
+      location,
+      details,
+      radioChannel,
+      priority,
+      dispatcher.id,
+      dispatcher.rpName,
+      dispatcher.rank || '',
+      JSON.stringify(selectedVehicles),
+      JSON.stringify(recipients),
+      createdAt
+    );
+
+    // Keep table bounded to last 80 dispatch alarms
+    db.exec(
+      'DELETE FROM dispatch_alarms WHERE id NOT IN (SELECT id FROM dispatch_alarms ORDER BY created_at DESC LIMIT 80)'
+    );
+
+    const createdRow = getDispatchAlarmById(id)!;
+    const alarm = mapDispatchAlarmRow(createdRow);
+
+    if (setVehiclesToInUse) {
+      broadcastEvent({ type: 'vehicles:updated' });
+    }
+    broadcastEvent({ type: 'dispatch:updated' });
+
+    const deliveredOnlineCount = sendEventToMatchingUsers(targetUserIds, targetNamesLower, {
+      type: 'dispatch:fme',
+      alarm,
+    });
+
+    res.status(201).json({ alarm, deliveredOnlineCount });
+  });
+
+  app.post('/api/dispatch/alarms/:id/ack', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const alarmId = String(req.params.id || '');
+    const row = getDispatchAlarmById(alarmId);
+    if (!row) {
+      res.status(404).json({ error: 'Einsatzalarm nicht gefunden.' });
+      return;
+    }
+
+    const me = req.rpUser!;
+    const acks = safeParseJsonArray<DispatchAck>(row.acks_json);
+    const alreadyAcked = acks.some(
+      (a) => a.userId === me.id || a.name.toLowerCase() === me.rpName.toLowerCase()
+    );
+
+    if (!alreadyAcked) {
+      acks.push({
+        userId: me.id,
+        name: me.rpName,
+        rank: me.rank || '',
+        ackedAt: new Date().toISOString(),
+      });
+      db.prepare('UPDATE dispatch_alarms SET acks_json = ? WHERE id = ?').run(
+        JSON.stringify(acks),
+        alarmId
+      );
+      broadcastEvent({ type: 'dispatch:updated' });
+    }
+
+    const updated = getDispatchAlarmById(alarmId)!;
+    res.json({ alarm: mapDispatchAlarmRow(updated) });
+  });
+
+  app.post('/api/dispatch/alarms/:id/close', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const alarmId = String(req.params.id || '');
+    const row = getDispatchAlarmById(alarmId);
+    if (!row) {
+      res.status(404).json({ error: 'Einsatzalarm nicht gefunden.' });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const resetVehiclesToFree = body.resetVehiclesToFree !== false;
+    const closedAt = new Date().toISOString();
+
+    db.prepare("UPDATE dispatch_alarms SET status = 'closed', closed_at = ? WHERE id = ?").run(
+      closedAt,
+      alarmId
+    );
+
+    if (resetVehiclesToFree) {
+      const alarmVehicles = safeParseJsonArray<DispatchVehicleSnapshot>(row.vehicles_json);
+      const updateVeh = db.prepare(
+        "UPDATE vehicles SET status = 'einsatzbereit' WHERE id = ? AND status = 'im_einsatz'"
+      );
+      let anyUpdated = false;
+      for (const v of alarmVehicles) {
+        const result = updateVeh.run(v.vehicleId);
+        if (result.changes > 0) anyUpdated = true;
+      }
+      if (anyUpdated) {
+        broadcastEvent({ type: 'vehicles:updated' });
+      }
+    }
+
+    broadcastEvent({ type: 'dispatch:updated' });
+    const updated = getDispatchAlarmById(alarmId)!;
+    res.json({ alarm: mapDispatchAlarmRow(updated) });
+  });
+
+  app.delete('/api/dispatch/alarms/:id', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const alarmId = String(req.params.id || '');
+    const result = db.prepare('DELETE FROM dispatch_alarms WHERE id = ?').run(alarmId);
+    if (result.changes === 0) {
+      res.status(404).json({ error: 'Einsatzalarm nicht gefunden.' });
+      return;
+    }
+    broadcastEvent({ type: 'dispatch:updated' });
     res.json({ ok: true });
   });
 

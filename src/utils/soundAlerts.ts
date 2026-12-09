@@ -103,3 +103,40 @@ export function playChatNotificationTone(): void {
   playTone(740, 0, 0.08, 0.055, 'sine');
   playTone(987, 0.09, 0.11, 0.055, 'sine');
 }
+
+/**
+ * Authentischer Funkmeldeempfänger (DME / Swissphone BOSS) Alarmton.
+ * 'sosi': Klassische durchdringende DME-Einsatzmelodie (Piezo-Reihe)
+ * 'info': Dezenter Zweiklang-Infoton für Einsätze ohne Sonderrechte
+ */
+export function playFmePagerAlarm(priority: 'sosi' | 'info' = 'sosi'): void {
+  if (priority === 'info') {
+    playTone(2350, 0, 0.14, 0.06, 'square');
+    playTone(2960, 0.18, 0.18, 0.065, 'square');
+    playTone(2350, 0.44, 0.14, 0.06, 'square');
+    playTone(2960, 0.62, 0.22, 0.065, 'square');
+    return;
+  }
+
+  // Klassischer digitaler Feuerwehr-Melder (DME BOSS / Quattro Piezo-Folge)
+  const pattern: Array<[number, number, number]> = [
+    [2793, 0.0, 0.11],
+    [3520, 0.12, 0.11],
+    [2793, 0.24, 0.11],
+    [3520, 0.36, 0.11],
+    [2793, 0.56, 0.11],
+    [3520, 0.68, 0.11],
+    [2793, 0.8, 0.11],
+    [3520, 0.92, 0.22],
+  ];
+  for (const [freq, offset, dur] of pattern) {
+    playTone(freq, offset, dur, 0.085, 'square');
+  }
+}
+
+/** Kurzer FME-Quittungston beim Bestätigen des Alarms */
+export function playFmeAckBeep(): void {
+  playTone(2600, 0, 0.06, 0.05, 'square');
+  playTone(3200, 0.075, 0.09, 0.055, 'square');
+}
+

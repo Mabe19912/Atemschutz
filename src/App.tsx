@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   Archive,
+  BellRing,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -30,7 +31,9 @@ import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView'
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
+import { FmePagerModal } from './components/FmePagerModal';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
+import { LeitstelleView } from './components/LeitstelleView';
 import { MiniChatWidget } from './components/MiniChatWidget';
 import { NewIncidentModal } from './components/NewIncidentModal';
 import { PersonnelRosterView } from './components/PersonnelRosterView';
@@ -88,8 +91,11 @@ import {
   playWarningWhistle,
 } from './utils/soundAlerts';
 
+import type { DispatchAlarm, DispatchPriority } from './types/dispatch';
+
 type ActiveTab =
   | 'home'
+  | 'dispatch'
   | 'monitor'
   | 'logs'
   | 'personnel'
@@ -102,6 +108,7 @@ type ActiveTab =
 
 const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }[] = [
   { key: 'home', label: 'Startseite', icon: Home },
+  { key: 'dispatch', label: 'Leitstelle', icon: BellRing },
   { key: 'monitor', label: 'Überwachung', icon: Activity },
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
@@ -177,6 +184,12 @@ export default function App() {
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
   const [weeklyDutyData, setWeeklyDutyData] = useState<WeeklyDutySummary | null>(null);
   const [weeklyDutyLoading, setWeeklyDutyLoading] = useState(false);
+  const [dispatchAlarms, setDispatchAlarms] = useState<DispatchAlarm[]>([]);
+  const [dispatchLoading, setDispatchLoading] = useState(false);
+  const [activeFmeAlert, setActiveFmeAlert] = useState<{
+    alarm: DispatchAlarm;
+    isTestMode?: boolean;
+  } | null>(null);
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
   const [lastDutyDurationMs, setLastDutyDurationMs] = useState<number | null>(null);
@@ -186,6 +199,7 @@ export default function App() {
   const alertedCritIdsRef = useRef<Set<string>>(new Set());
   const alertedTimeExpiredIdsRef = useRef<Set<string>>(new Set());
   const alertedPressureExpiredIdsRef = useRef<Set<string>>(new Set());
+  const seenFmeAlarmIdsRef = useRef<Set<string>>(new Set());
   const rpHydratedRef = useRef(false);
 
   const isCloudMode = Boolean(user && user.emailVerified);
@@ -317,8 +331,231 @@ export default function App() {
     }
   };
 
+  const isAlarmTargetingUser = (alarm: DispatchAlarm, targetUser: RpUser | null): boolean => {
+    if (!targetUser) return false;
+    const lowerName = targetUser.rpName.toLowerCase();
+    return alarm.recipients.some(
+      (r) =>
+        (r.userId && r.userId === targetUser.id) ||
+        r.name.toLowerCase() === lowerName
+    );
+  };
+
+  const isAlarmAckedByUser = (alarm: DispatchAlarm, targetUser: RpUser | null): boolean => {
+    if (!targetUser) return false;
+    const lowerName = targetUser.rpName.toLowerCase();
+    return alarm.acks.some(
+      (a) => a.userId === targetUser.id || a.name.toLowerCase() === lowerName
+    );
+  };
+
+  const refreshDispatchAlarms = async (tokenOverride?: string, silent = false) => {
+    const activeToken = tokenOverride || rpToken;
+    if (!activeToken) return;
+    if (!silent) setDispatchLoading(true);
+    try {
+      const res = await fetch('/api/dispatch/alarms', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { alarms?: DispatchAlarm[] };
+        if (Array.isArray(data.alarms)) {
+          setDispatchAlarms(data.alarms);
+          if (rpUser) {
+            const tenMinAgo = Date.now() - 10 * 60 * 1000;
+            const pendingForMe = data.alarms.find(
+              (a) =>
+                a.status === 'active' &&
+                new Date(a.createdAt).getTime() >= tenMinAgo &&
+                isAlarmTargetingUser(a, rpUser) &&
+                !isAlarmAckedByUser(a, rpUser) &&
+                !seenFmeAlarmIdsRef.current.has(a.id)
+            );
+            if (pendingForMe) {
+              seenFmeAlarmIdsRef.current.add(pendingForMe.id);
+              setActiveFmeAlert({ alarm: pendingForMe, isTestMode: false });
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore transient network hiccup
+    } finally {
+      if (!silent) setDispatchLoading(false);
+    }
+  };
+
+  const handleIncomingFmeAlarm = (alarm: DispatchAlarm) => {
+    if (seenFmeAlarmIdsRef.current.has(alarm.id)) return;
+    seenFmeAlarmIdsRef.current.add(alarm.id);
+    setDispatchAlarms((prev) =>
+      prev.some((a) => a.id === alarm.id) ? prev : [alarm, ...prev]
+    );
+    setActiveFmeAlert({ alarm, isTestMode: false });
+  };
+
+  const handleDispatchAlarm = async (payload: {
+    keyword: string;
+    location: string;
+    details: string;
+    radioChannel: string;
+    priority: DispatchPriority;
+    vehicleIds: string[];
+    setVehiclesToInUse: boolean;
+  }): Promise<{
+    ok: boolean;
+    error?: string;
+    deliveredOnlineCount?: number;
+    recipientCount?: number;
+  }> => {
+    if (!rpToken) {
+      return { ok: false, error: 'Bitte zuerst im RP-System anmelden.' };
+    }
+    try {
+      const res = await fetch('/api/dispatch/alarms', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as {
+        alarm?: DispatchAlarm;
+        deliveredOnlineCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.alarm) {
+        return { ok: false, error: data.error || 'Alarmierung fehlgeschlagen.' };
+      }
+      const created = data.alarm;
+      setDispatchAlarms((prev) =>
+        prev.some((a) => a.id === created.id) ? prev : [created, ...prev]
+      );
+      if (payload.setVehiclesToInUse) {
+        void refreshVehicles(rpToken, true);
+      }
+      return {
+        ok: true,
+        deliveredOnlineCount: data.deliveredOnlineCount ?? 0,
+        recipientCount: created.recipients.length,
+      };
+    } catch {
+      return { ok: false, error: 'Verbindung zur Leitstelle fehlgeschlagen.' };
+    }
+  };
+
+  const handleAcknowledgeDispatchAlarm = async (alarmId: string) => {
+    if (!rpToken) return;
+    try {
+      const res = await fetch(`/api/dispatch/alarms/${encodeURIComponent(alarmId)}/ack`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { alarm?: DispatchAlarm };
+        if (data.alarm) {
+          setDispatchAlarms((prev) =>
+            prev.map((a) => (a.id === data.alarm!.id ? data.alarm! : a))
+          );
+        }
+      }
+    } catch {
+      // ignore transient network error
+    }
+  };
+
+  const handleCloseDispatchAlarm = async (alarmId: string, resetVehiclesToFree: boolean) => {
+    if (!rpToken) return;
+    try {
+      const res = await fetch(`/api/dispatch/alarms/${encodeURIComponent(alarmId)}/close`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({ resetVehiclesToFree }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { alarm?: DispatchAlarm };
+        if (data.alarm) {
+          setDispatchAlarms((prev) =>
+            prev.map((a) => (a.id === data.alarm!.id ? data.alarm! : a))
+          );
+        }
+        if (resetVehiclesToFree) {
+          void refreshVehicles(rpToken, true);
+        }
+      }
+    } catch {
+      // ignore transient network error
+    }
+  };
+
+  const handleDeleteDispatchAlarm = async (alarmId: string) => {
+    if (!rpToken) return;
+    try {
+      const res = await fetch(`/api/dispatch/alarms/${encodeURIComponent(alarmId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (res.ok) {
+        setDispatchAlarms((prev) => prev.filter((a) => a.id !== alarmId));
+      }
+    } catch {
+      // ignore transient network error
+    }
+  };
+
+  const handleAdoptDispatchIntoMonitor = (alarm: DispatchAlarm) => {
+    const supervisorLabel = rpUser
+      ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}`
+      : alarm.dispatchedByName;
+    void handleCreateIncident({
+      incidentNumber: alarm.alarmNumber,
+      keyword: alarm.keyword,
+      location: alarm.location,
+      supervisor: supervisorLabel,
+      radioChannel: alarm.radioChannel || 'TMO Köln 1 / DMO 310',
+    });
+  };
+
+  const handleTriggerTestPager = (preview: {
+    keyword: string;
+    location: string;
+    details: string;
+    radioChannel: string;
+    priority: DispatchPriority;
+    vehicleCallsigns: string[];
+  }) => {
+    const testAlarm: DispatchAlarm = {
+      id: `test_${Date.now()}`,
+      alarmNumber: 'TEST-FME',
+      keyword: preview.keyword,
+      location: preview.location,
+      details: preview.details,
+      radioChannel: preview.radioChannel,
+      priority: preview.priority,
+      status: 'active',
+      dispatchedById: rpUser?.id || 'local',
+      dispatchedByName: rpUser?.rpName || 'Leitstelle Köln',
+      dispatchedByRank: rpUser?.rank || '',
+      vehicles: preview.vehicleCallsigns.map((callsign, idx) => ({
+        vehicleId: `test_v_${idx}`,
+        callsign,
+        vehicleType: 'Einsatzfahrzeug',
+        station: 'Feuerwache 2',
+      })),
+      recipients: [],
+      acks: [],
+      createdAt: new Date().toISOString(),
+      closedAt: '',
+    };
+    setActiveFmeAlert({ alarm: testAlarm, isTestMode: true });
+  };
+
   const handleRealtimeEvent = (
-    eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated'
+    eventType: 'users:updated' | 'vehicles:updated' | 'firefighters:updated' | 'dispatch:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -330,6 +567,8 @@ export default function App() {
       void refreshVehicles(rpToken, true);
     } else if (eventType === 'firefighters:updated') {
       void refreshFirefighters(rpToken);
+    } else if (eventType === 'dispatch:updated') {
+      void refreshDispatchAlarms(rpToken, true);
     }
   };
 
@@ -340,12 +579,14 @@ export default function App() {
     void refreshVehicles(rpToken, false);
     void refreshFirefighters(rpToken);
     void refreshWeeklyDuty(rpToken, false);
+    void refreshDispatchAlarms(rpToken, false);
     const id = window.setInterval(() => {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
       void refreshVehicles(rpToken, true);
       void refreshFirefighters(rpToken);
       void refreshWeeklyDuty(rpToken, true);
+      void refreshDispatchAlarms(rpToken, true);
     }, 15000);
     return () => window.clearInterval(id);
   }, [rpToken]);
@@ -1981,6 +2222,34 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-3.5 text-xs text-slate-400 font-mono tabular-nums shrink-0">
+              {(() => {
+                const myActiveAlarm = rpUser
+                  ? dispatchAlarms.find(
+                      (a) => a.status === 'active' && isAlarmTargetingUser(a, rpUser)
+                    )
+                  : undefined;
+                if (!myActiveAlarm) return null;
+                const acked = isAlarmAckedByUser(myActiveAlarm, rpUser);
+                return (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveFmeAlert({ alarm: myActiveAlarm, isTestMode: false })
+                    }
+                    title="Aktive Funkmeldeempfänger-Meldung erneut öffnen"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-sans font-semibold transition-colors whitespace-nowrap ${
+                      acked
+                        ? 'border-amber-600/60 bg-amber-950/50 text-amber-200 hover:bg-amber-900/50'
+                        : 'border-red-500 bg-red-600 text-white hover:bg-red-500'
+                    }`}
+                  >
+                    <BellRing className="w-3.5 h-3.5 shrink-0" />
+                    <span className="max-w-[140px] truncate">
+                      FME: {myActiveAlarm.keyword.split(' · ')[0]}
+                    </span>
+                  </button>
+                );
+              })()}
               {activeDutyElapsedLabel && (
                 <div className="inline-flex items-center gap-2">
                   <span
@@ -2102,6 +2371,30 @@ export default function App() {
               onOpenNewIncident={() => setShowNewIncidentModal(true)}
               onLoadDemoIncident={() => void handleLoadDemoIncident()}
               onOpenLogin={() => setShowLoginModal(true)}
+            />
+          )}
+
+          {activeTab === 'dispatch' && (
+            <LeitstelleView
+              vehicles={vehicles}
+              alarms={dispatchAlarms}
+              loading={dispatchLoading}
+              currentUserName={
+                rpUser
+                  ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}`
+                  : user?.email || 'Disponent'
+              }
+              onDispatchAlarm={handleDispatchAlarm}
+              onCloseAlarm={handleCloseDispatchAlarm}
+              onDeleteAlarm={handleDeleteDispatchAlarm}
+              onAdoptIntoMonitor={handleAdoptDispatchIntoMonitor}
+              onTriggerTestPager={handleTriggerTestPager}
+              onRefresh={() => {
+                if (rpToken) {
+                  void refreshDispatchAlarms(rpToken, false);
+                  void refreshVehicles(rpToken, true);
+                }
+              }}
             />
           )}
 
@@ -2600,12 +2893,38 @@ export default function App() {
           </div>
         </div>
       )}
+      {activeFmeAlert && (
+        <FmePagerModal
+          alarm={activeFmeAlert.alarm}
+          myVehicleCallsigns={
+            rpUser && !activeFmeAlert.isTestMode
+              ? activeFmeAlert.alarm.recipients
+                  .filter(
+                    (r) =>
+                      (r.userId && r.userId === rpUser.id) ||
+                      r.name.toLowerCase() === rpUser.rpName.toLowerCase()
+                  )
+                  .map((r) => r.vehicleCallsign)
+              : activeFmeAlert.alarm.vehicles.map((v) => v.callsign)
+          }
+          isTestMode={activeFmeAlert.isTestMode}
+          soundEnabled={soundEnabled}
+          alreadyAcked={
+            !activeFmeAlert.isTestMode && isAlarmAckedByUser(activeFmeAlert.alarm, rpUser)
+          }
+          onAcknowledge={handleAcknowledgeDispatchAlarm}
+          onDismiss={() => setActiveFmeAlert(null)}
+          onOpenInMonitor={handleAdoptDispatchIntoMonitor}
+        />
+      )}
+
       <MiniChatWidget
         rpToken={rpToken}
         currentUserId={rpUser?.id}
         nowMs={nowMs}
         soundEnabled={soundEnabled}
         onRealtimeEvent={handleRealtimeEvent}
+        onFmeAlarm={handleIncomingFmeAlarm}
       />
     </div>
   );
