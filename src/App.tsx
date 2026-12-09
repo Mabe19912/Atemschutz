@@ -32,6 +32,7 @@ import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView'
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
+import { FestiveTickerBanner } from './components/FestiveTickerBanner';
 import { FmePagerModal } from './components/FmePagerModal';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
@@ -2050,9 +2051,12 @@ export default function App() {
 
   if (!authReady && !rpUser) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center p-6">
-        <div className="text-xs font-mono text-slate-400">
-          BF Köln · ASÜ wird initialisiert...
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex flex-col">
+        <FestiveTickerBanner />
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="text-xs font-mono text-slate-400">
+            BF Köln · ASÜ wird initialisiert...
+          </div>
         </div>
       </div>
     );
@@ -2060,19 +2064,26 @@ export default function App() {
 
   if (!isAuthenticated) {
     return (
-      <RpLoginModal
-        fullScreenGate
-        authError={authError}
-        onSuccess={(token, nextRpUser) => void handleRpLoginSuccess(token, nextRpUser)}
-        onGoogleSync={() => void handleGoogleSync()}
-      />
+      <div className="min-h-screen bg-slate-950 flex flex-col">
+        <FestiveTickerBanner />
+        <div className="flex-1 flex flex-col">
+          <RpLoginModal
+            fullScreenGate
+            authError={authError}
+            onSuccess={(token, nextRpUser) => void handleRpLoginSuccess(token, nextRpUser)}
+            onGoogleSync={() => void handleGoogleSync()}
+          />
+        </div>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <FestiveTickerBanner />
+      <div className="flex-1 flex min-w-0">
       {/* Left Vertical Sidebar (Taskleiste links untereinander) */}
-      <aside className="no-print hidden md:flex md:flex-col md:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-0 h-screen">
+      <aside className="no-print hidden md:flex md:flex-col md:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-9 h-[calc(100vh-2.25rem)]">
         <div className="px-5 h-16 flex items-center border-b border-slate-800">
           <button
             type="button"
@@ -2222,9 +2233,9 @@ export default function App() {
       )}
 
       {/* Right Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 flex flex-col min-h-[calc(100vh-2.25rem)]">
         {/* Minimal Contextual Top Bar */}
-        <header className="no-print border-b border-slate-800 bg-slate-950/95 sticky top-0 z-30">
+        <header className="no-print border-b border-slate-800 bg-slate-950/95 sticky top-9 z-30">
           <div className="max-w-[1200px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -2970,6 +2981,7 @@ export default function App() {
         onRealtimeEvent={handleRealtimeEvent}
         onFmeAlarm={handleIncomingFmeAlarm}
       />
+      </div>
     </div>
   );
 }

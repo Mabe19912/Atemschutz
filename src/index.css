@@ -18,6 +18,24 @@
   }
 }
 
+@keyframes festive-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.festive-marquee-track {
+  animation: festive-marquee 26s linear infinite;
+  will-change: transform;
+}
+
+.festive-marquee-track:hover {
+  animation-play-state: paused;
+}
+
 @media print {
   body {
     background: #ffffff !important;

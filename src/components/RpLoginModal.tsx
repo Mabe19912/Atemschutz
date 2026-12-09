@@ -281,7 +281,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
 
   if (fullScreenGate) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-6">
+      <div className="flex-1 bg-slate-950 text-slate-100 flex flex-col justify-between p-6">
         <div className="flex items-center justify-between max-w-5xl w-full mx-auto">
           <span className="font-display text-base font-bold tracking-tight text-white">
             BF Köln · ASÜ
