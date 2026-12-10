@@ -19,6 +19,7 @@ export interface WeeklyDutyEntry {
   clockedIn: boolean;
   clockedInAt: string;
   dutySeconds: number;
+  recordedDutySeconds?: number;
   dutySessions: number;
   scbaSeconds: number;
   scbaSessions: number;
@@ -29,7 +30,8 @@ export interface WeeklyDutySummary {
   weekKey: string;
   weekLabel: string;
   nextResetLabel: string;
-  nextResetMs: number;
+  nextResetMs?: number;
+  nextResetIso?: string;
   entries: WeeklyDutyEntry[];
 }
 
@@ -42,8 +44,13 @@ interface DutyTimesViewProps {
   onRefresh: () => void;
 }
 
+function toSafeSeconds(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 function formatHms(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
+  const safe = toSafeSeconds(totalSeconds);
   const h = Math.floor(safe / 3600);
   const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
@@ -51,6 +58,7 @@ function formatHms(totalSeconds: number): string {
 }
 
 function formatResetCountdown(targetMs: number, nowMs: number): string {
+  if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return '';
   const diffSec = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
   const days = Math.floor(diffSec / 86400);
   const hours = Math.floor((diffSec % 86400) / 3600);
@@ -106,14 +114,22 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
           }
         }
       }
-      const liveScbaSec = activeScba?.seconds ?? 0;
+      const liveScbaSec = toSafeSeconds(activeScba?.seconds);
+      const baseDutySec = toSafeSeconds(entry.dutySeconds ?? entry.recordedDutySeconds);
+      const baseScbaSec = toSafeSeconds(entry.scbaSeconds);
+      const safeDutySessions = toSafeSeconds(entry.dutySessions);
+      const safeScbaSessions = toSafeSeconds(entry.scbaSessions);
 
       return {
         ...entry,
+        dutySeconds: baseDutySec,
+        dutySessions: safeDutySessions,
+        scbaSeconds: baseScbaSec,
+        scbaSessions: safeScbaSessions,
         liveDutySec,
-        totalDutySec: entry.dutySeconds + liveDutySec,
+        totalDutySec: baseDutySec + liveDutySec,
         liveScbaSec,
-        totalScbaSec: entry.scbaSeconds + liveScbaSec,
+        totalScbaSec: baseScbaSec + liveScbaSec,
         activeScbaCallsign: activeScba?.callsign || '',
       };
     });
@@ -248,11 +264,20 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
           <div className="mt-2 text-sm font-semibold text-white">
             {data?.nextResetLabel || 'Sonntag · 23:59 Uhr'}
           </div>
-          {data?.nextResetMs ? (
-            <div className="text-[11px] font-mono tabular-nums text-amber-300 mt-1">
-              Reset {formatResetCountdown(data.nextResetMs, nowMs)}
-            </div>
-          ) : null}
+          {(() => {
+            const resolvedResetMs =
+              typeof data?.nextResetMs === 'number' && Number.isFinite(data.nextResetMs)
+                ? data.nextResetMs
+                : data?.nextResetIso
+                ? new Date(data.nextResetIso).getTime()
+                : NaN;
+            if (!Number.isFinite(resolvedResetMs)) return null;
+            return (
+              <div className="text-[11px] font-mono tabular-nums text-amber-300 mt-1">
+                Reset {formatResetCountdown(resolvedResetMs, nowMs)}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

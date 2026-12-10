@@ -236,6 +236,7 @@ function getGermanDutyWeekInfo(now: Date = new Date()): {
   weekKey: string;
   weekLabel: string;
   nextResetIso: string;
+  nextResetMs: number;
   nextResetLabel: string;
 } {
   const bp = getBerlinParts(now);
@@ -259,7 +260,7 @@ function getGermanDutyWeekInfo(now: Date = new Date()): {
   );
   const nextResetIso = new Date(nextResetUtcMs).toISOString();
   const nextResetLabel = `Sonntag, ${formatDeDate(sundayEnd)} um 23:59 Uhr`;
-  return { weekKey, weekLabel, nextResetIso, nextResetLabel };
+  return { weekKey, weekLabel, nextResetIso, nextResetMs: nextResetUtcMs, nextResetLabel };
 }
 
 let cachedSessionSecret: string | null = null;
@@ -968,7 +969,8 @@ async function startServer() {
             activeDutySeconds = Math.max(0, Math.round((nowMs - startMs) / 1000));
           }
         }
-        const recordedDutySeconds = st?.dutySeconds ?? 0;
+        const recordedDutySeconds = Number(st?.dutySeconds ?? 0) || 0;
+        const scbaSeconds = Number(st?.scbaSeconds ?? 0) || 0;
         return {
           id: r.id,
           rpName: r.rpName,
@@ -977,12 +979,14 @@ async function startServer() {
           role: normalizeRole(r.role),
           clockedIn: Boolean(r.clockedIn),
           clockedInAt: r.clockedInAt || '',
+          dutySeconds: recordedDutySeconds,
           recordedDutySeconds,
           activeDutySeconds,
           totalDutySeconds: recordedDutySeconds + activeDutySeconds,
-          dutySessions: st?.dutySessions ?? 0,
-          scbaSeconds: st?.scbaSeconds ?? 0,
-          scbaSessions: st?.scbaSessions ?? 0,
+          dutySessions: Number(st?.dutySessions ?? 0) || 0,
+          scbaSeconds,
+          scbaSessions: Number(st?.scbaSessions ?? 0) || 0,
+          updatedAt: st?.updatedAt || r.createdAt || '',
           createdAt: r.createdAt,
         };
       });
@@ -991,6 +995,7 @@ async function startServer() {
         weekKey: weekInfo.weekKey,
         weekLabel: weekInfo.weekLabel,
         nextResetIso: weekInfo.nextResetIso,
+        nextResetMs: weekInfo.nextResetMs,
         nextResetLabel: weekInfo.nextResetLabel,
         entries,
       });
