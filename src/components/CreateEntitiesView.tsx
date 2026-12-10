@@ -43,6 +43,15 @@ const VEHICLE_TYPES = [
   'GW-A',
   'LF',
   'KdoW',
+  'RTW',
+  'NEF',
+  'KTW',
+  'NAW',
+  'RTH',
+  'GW-San',
+  'ELW-RD',
+  'LNA / OrgL',
+  'AB-MANV',
   'Sonstiges',
 ];
 

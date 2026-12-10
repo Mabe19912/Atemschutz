@@ -2460,6 +2460,125 @@ async function startServer() {
     }
   });
 
+  // --- LAGEKARTE FW & RD (Taktische Zeichen, Fahrzeuge & Triage) ---
+
+  const resolveTacticalBoard = (raw: string): 'fw' | 'rd' | null => {
+    const v = String(raw || '').trim().toLowerCase();
+    return v === 'fw' || v === 'rd' ? v : null;
+  };
+
+  const defaultTacticalMap = (board: 'fw' | 'rd') => ({
+    board,
+    title:
+      board === 'fw'
+        ? 'Einsatzlage Feuerwehr · Führungsdienst'
+        : 'Einsatzlage Rettungsdienst · MANV / Triage',
+    incidentRef: '',
+    windDirection: '',
+    gridMode: 'grid',
+    items: [],
+    strokes: [],
+    updatedAt: '',
+    updatedBy: '',
+  });
+
+  app.get('/api/tactical-map/:board', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const board = resolveTacticalBoard(req.params.board);
+      if (!board) {
+        res.status(400).json({ error: 'Ungültige Lagekarte (erlaubt: fw oder rd).' });
+        return;
+      }
+      const store = await ensureStore();
+      const raw = await store.getMeta(`tactical_map_${board}`);
+      if (!raw) {
+        res.json({ map: defaultTacticalMap(board) });
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        res.json({
+          map: {
+            ...defaultTacticalMap(board),
+            ...parsed,
+            board,
+            items: Array.isArray(parsed.items) ? parsed.items : [],
+            strokes: Array.isArray(parsed.strokes) ? parsed.strokes : [],
+          },
+        });
+      } catch {
+        res.json({ map: defaultTacticalMap(board) });
+      }
+    } catch (error) {
+      console.error('Tactical map load error:', error);
+      res.status(500).json({ error: 'Lagekarte konnte nicht geladen werden.' });
+    }
+  });
+
+  app.put('/api/tactical-map/:board', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const board = resolveTacticalBoard(req.params.board);
+      if (!board) {
+        res.status(400).json({ error: 'Ungültige Lagekarte (erlaubt: fw oder rd).' });
+        return;
+      }
+      const body = (req.body || {}) as { map?: Record<string, unknown> };
+      const incoming = body.map && typeof body.map === 'object' ? body.map : {};
+      const items = Array.isArray(incoming.items) ? incoming.items.slice(0, 300) : [];
+      const strokes = Array.isArray(incoming.strokes) ? incoming.strokes.slice(0, 400) : [];
+      const gridMode =
+        incoming.gridMode === 'plain' || incoming.gridMode === 'grid' || incoming.gridMode === 'sectors'
+          ? incoming.gridMode
+          : 'grid';
+      const sanitized = {
+        board,
+        title: typeof incoming.title === 'string' ? incoming.title.slice(0, 120) : defaultTacticalMap(board).title,
+        incidentRef: typeof incoming.incidentRef === 'string' ? incoming.incidentRef.slice(0, 80) : '',
+        windDirection: typeof incoming.windDirection === 'string' ? incoming.windDirection.slice(0, 80) : '',
+        gridMode,
+        items,
+        strokes,
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.rpUser?.rpName || '',
+      };
+
+      const serialized = JSON.stringify(sanitized);
+      if (serialized.length > 500_000) {
+        res.status(413).json({ error: 'Lagekarte ist zu groß zum Speichern.' });
+        return;
+      }
+      const store = await ensureStore();
+      await store.setMeta(`tactical_map_${board}`, serialized);
+      broadcastEvent({ type: `tactical_map:${board}:updated` });
+      res.json({ map: sanitized });
+    } catch (error) {
+      console.error('Tactical map save error:', error);
+      res.status(500).json({ error: 'Lagekarte konnte nicht gespeichert werden.' });
+    }
+  });
+
+  app.delete('/api/tactical-map/:board', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const board = resolveTacticalBoard(req.params.board);
+      if (!board) {
+        res.status(400).json({ error: 'Ungültige Lagekarte (erlaubt: fw oder rd).' });
+        return;
+      }
+      const cleared = {
+        ...defaultTacticalMap(board),
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.rpUser?.rpName || '',
+      };
+      const store = await ensureStore();
+      await store.setMeta(`tactical_map_${board}`, JSON.stringify(cleared));
+      broadcastEvent({ type: `tactical_map:${board}:updated` });
+      res.json({ map: cleared });
+    } catch (error) {
+      console.error('Tactical map clear error:', error);
+      res.status(500).json({ error: 'Lagekarte konnte nicht geleert werden.' });
+    }
+  });
+
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden' });
   });

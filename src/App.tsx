@@ -9,9 +9,11 @@ import {
   ClipboardList,
   Clock,
   FolderPlus,
+  HeartPulse,
   Home,
   LogIn,
   LogOut,
+  Map as MapIcon,
   Menu,
   Network,
   PhoneCall,
@@ -45,7 +47,9 @@ import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
 import { SquadCard } from './components/SquadCard';
 import { StartPageView } from './components/StartPageView';
+import { TacticalMapView, createEmptyTacticalMap } from './components/TacticalMapView';
 import { RpLoginModal, type DutyUser, type RpUser } from './components/RpLoginModal';
+import type { TacticalBoardId, TacticalMapState } from './types/tacticalMap';
 import {
   parseMaxCrew,
   VehiclesView,
@@ -109,6 +113,8 @@ type ActiveTab =
   | 'home'
   | 'dispatch'
   | 'notrufabfrage'
+  | 'lagekarte_fw'
+  | 'lagekarte_rd'
   | 'monitor'
   | 'logs'
   | 'personnel'
@@ -125,6 +131,8 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'home', label: 'Startseite', icon: Home },
   { key: 'dispatch', label: 'Leitstelle', icon: BellRing },
   { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall },
+  { key: 'lagekarte_fw', label: 'Lagekarte FW', icon: MapIcon },
+  { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
   { key: 'monitor', label: 'Überwachung', icon: Activity },
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
@@ -202,6 +210,16 @@ export default function App() {
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
   const [watchRoster, setWatchRoster] = useState<WatchRosterState>(DEFAULT_WATCH_ROSTER_STATE);
   const [watchRosterLoading, setWatchRosterLoading] = useState(false);
+  const [tacticalMapFw, setTacticalMapFw] = useState<TacticalMapState>(() =>
+    createEmptyTacticalMap('fw')
+  );
+  const [tacticalMapRd, setTacticalMapRd] = useState<TacticalMapState>(() =>
+    createEmptyTacticalMap('rd')
+  );
+  const [tacticalMapLoading, setTacticalMapLoading] = useState<Record<TacticalBoardId, boolean>>({
+    fw: false,
+    rd: false,
+  });
   const [weeklyDutyData, setWeeklyDutyData] = useState<WeeklyDutySummary | null>(null);
   const [weeklyDutyLoading, setWeeklyDutyLoading] = useState(false);
   const [dispatchAlarms, setDispatchAlarms] = useState<DispatchAlarm[]>([]);
@@ -224,6 +242,14 @@ export default function App() {
   const seenFmeAlarmIdsRef = useRef<Set<string>>(new Set());
   const rpUserRef = useRef<RpUser | null>(rpUser);
   const rpHydratedRef = useRef(false);
+  const tacticalSaveTimersRef = useRef<Record<TacticalBoardId, number | null>>({
+    fw: null,
+    rd: null,
+  });
+  const tacticalLastLocalSaveRef = useRef<Record<TacticalBoardId, number>>({
+    fw: 0,
+    rd: 0,
+  });
 
   useEffect(() => {
     rpUserRef.current = rpUser;
@@ -717,6 +743,113 @@ export default function App() {
     }
   };
 
+  const refreshTacticalMap = async (
+    token: string,
+    board: TacticalBoardId,
+    silent = false
+  ) => {
+    // Prevent overwriting active local drag/edit within 900ms of our own save
+    if (silent && Date.now() - tacticalLastLocalSaveRef.current[board] < 900) {
+      return;
+    }
+    if (!silent) {
+      setTacticalMapLoading((prev) => ({ ...prev, [board]: true }));
+    }
+    try {
+      const res = await fetch(`/api/tactical-map/${board}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { map?: TacticalMapState };
+      if (data.map) {
+        if (board === 'fw') {
+          setTacticalMapFw(data.map);
+        } else {
+          setTacticalMapRd(data.map);
+        }
+      }
+    } catch {
+      // ignore transient network error
+    } finally {
+      if (!silent) {
+        setTacticalMapLoading((prev) => ({ ...prev, [board]: false }));
+      }
+    }
+  };
+
+  const persistTacticalMap = async (
+    token: string,
+    board: TacticalBoardId,
+    nextMap: TacticalMapState
+  ) => {
+    tacticalLastLocalSaveRef.current[board] = Date.now();
+    try {
+      await fetch(`/api/tactical-map/${board}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ map: nextMap }),
+      });
+    } catch {
+      // ignore transient network error
+    }
+  };
+
+  const handleChangeTacticalMap = (
+    board: TacticalBoardId,
+    nextMap: TacticalMapState,
+    immediate = false
+  ) => {
+    if (board === 'fw') {
+      setTacticalMapFw(nextMap);
+    } else {
+      setTacticalMapRd(nextMap);
+    }
+    if (!rpToken) return;
+    tacticalLastLocalSaveRef.current[board] = Date.now();
+    const existingTimer = tacticalSaveTimersRef.current[board];
+    if (existingTimer) {
+      window.clearTimeout(existingTimer);
+      tacticalSaveTimersRef.current[board] = null;
+    }
+    if (immediate) {
+      void persistTacticalMap(rpToken, board, nextMap);
+    } else {
+      tacticalSaveTimersRef.current[board] = window.setTimeout(() => {
+        tacticalSaveTimersRef.current[board] = null;
+        void persistTacticalMap(rpToken, board, nextMap);
+      }, 350);
+    }
+  };
+
+  const handleClearTacticalMap = async (board: TacticalBoardId) => {
+    const cleared = createEmptyTacticalMap(board);
+    if (board === 'fw') {
+      setTacticalMapFw(cleared);
+    } else {
+      setTacticalMapRd(cleared);
+    }
+    if (!rpToken) return;
+    tacticalLastLocalSaveRef.current[board] = Date.now();
+    try {
+      const res = await fetch(`/api/tactical-map/${board}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { map?: TacticalMapState };
+        if (data.map) {
+          if (board === 'fw') setTacticalMapFw(data.map);
+          else setTacticalMapRd(data.map);
+        }
+      }
+    } catch {
+      // ignore transient network error
+    }
+  };
+
   const handleRealtimeEvent = (
     eventType:
       | 'users:updated'
@@ -724,6 +857,8 @@ export default function App() {
       | 'firefighters:updated'
       | 'dispatch:updated'
       | 'watch_roster:updated'
+      | 'tactical_map:fw:updated'
+      | 'tactical_map:rd:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -739,6 +874,10 @@ export default function App() {
       void refreshDispatchAlarms(rpToken, true);
     } else if (eventType === 'watch_roster:updated') {
       void refreshWatchRoster(rpToken, true);
+    } else if (eventType === 'tactical_map:fw:updated') {
+      void refreshTacticalMap(rpToken, 'fw', true);
+    } else if (eventType === 'tactical_map:rd:updated') {
+      void refreshTacticalMap(rpToken, 'rd', true);
     }
   };
 
@@ -751,6 +890,8 @@ export default function App() {
     void refreshWeeklyDuty(rpToken, false);
     void refreshDispatchAlarms(rpToken, false);
     void refreshWatchRoster(rpToken, false);
+    void refreshTacticalMap(rpToken, 'fw', false);
+    void refreshTacticalMap(rpToken, 'rd', false);
     const id = window.setInterval(() => {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
@@ -2613,6 +2754,40 @@ export default function App() {
                 setPendingDispatchDraft(payload);
                 selectTab('dispatch');
               }}
+            />
+          )}
+
+          {activeTab === 'lagekarte_fw' && (
+            <TacticalMapView
+              board="fw"
+              state={tacticalMapFw}
+              loading={tacticalMapLoading.fw}
+              vehicles={vehicles}
+              currentUserName={
+                rpUser
+                  ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}`
+                  : user?.email || 'Führungsdienst'
+              }
+              onChangeState={(next, immediate) => handleChangeTacticalMap('fw', next, immediate)}
+              onClearBoard={() => void handleClearTacticalMap('fw')}
+              onNavigateToCreateVehicle={() => selectTab('create_vehicle')}
+            />
+          )}
+
+          {activeTab === 'lagekarte_rd' && (
+            <TacticalMapView
+              board="rd"
+              state={tacticalMapRd}
+              loading={tacticalMapLoading.rd}
+              vehicles={vehicles}
+              currentUserName={
+                rpUser
+                  ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}`
+                  : user?.email || 'Rettungsdienst'
+              }
+              onChangeState={(next, immediate) => handleChangeTacticalMap('rd', next, immediate)}
+              onClearBoard={() => void handleClearTacticalMap('rd')}
+              onNavigateToCreateVehicle={() => selectTab('create_vehicle')}
             />
           )}
 
