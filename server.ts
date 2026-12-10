@@ -2579,6 +2579,286 @@ async function startServer() {
     }
   });
 
+  // --- KOLLEGEN-FEEDBACK (4 Fragen, persistent in app_meta, Auswertung exklusiv für Inhaber mit Zugangsdaten) ---
+
+  interface StoredFeedbackEntry {
+    id: string;
+    userId: string;
+    userName: string;
+    userRank: string;
+    pageLabel: string;
+    rating: number;
+    usability: string;
+    favoriteAreas: string[];
+    suggestions: string;
+    createdAt: string;
+  }
+
+  interface FeedbackOwnerTokenPayload {
+    uid: string;
+    scope: 'feedback_owner';
+    exp: number;
+  }
+
+  const FEEDBACK_OWNER_TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
+  const revokedFeedbackTokens = new Set<string>();
+
+  function isFeedbackOwnerRow(row: UserRow): boolean {
+    return !row.deletedAt && row.rpNameLower.trim() === 'werner prinz';
+  }
+
+  function signFeedbackOwnerToken(payload: FeedbackOwnerTokenPayload, secret: string): string {
+    const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', `${secret}:feedback-owner`)
+      .update(body)
+      .digest('base64url');
+    return `${body}.${sig}`;
+  }
+
+  function verifyFeedbackOwnerToken(
+    token: string,
+    secret: string
+  ): FeedbackOwnerTokenPayload | null {
+    if (!token || revokedFeedbackTokens.has(token)) return null;
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [body, sig] = parts;
+    const expectedSig = crypto
+      .createHmac('sha256', `${secret}:feedback-owner`)
+      .update(body)
+      .digest('base64url');
+    const sigBuf = Buffer.from(sig);
+    const expectedBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(body, 'base64url').toString('utf8')
+      ) as FeedbackOwnerTokenPayload;
+      if (
+        !parsed.uid ||
+        parsed.scope !== 'feedback_owner' ||
+        !parsed.exp ||
+        parsed.exp < Date.now()
+      ) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  async function requireFeedbackOwner(
+    req: AuthedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const rawHeader = req.headers['x-feedback-access-token'];
+      const accessToken = typeof rawHeader === 'string' ? rawHeader.trim() : '';
+      if (!accessToken) {
+        res.status(403).json({
+          error: 'Zugriff gesperrt. Bitte mit den persönlichen Zugangsdaten entsperren.',
+        });
+        return;
+      }
+      const secret = await getSessionSecret();
+      const payload = verifyFeedbackOwnerToken(accessToken, secret);
+      if (!payload) {
+        res.status(403).json({
+          error: 'Sitzung für die Feedback-Auswertung abgelaufen oder ungültig. Bitte erneut entsperren.',
+        });
+        return;
+      }
+      const store = await ensureStore();
+      const ownerRow = await store.getUserById(payload.uid);
+      if (!ownerRow || !isFeedbackOwnerRow(ownerRow)) {
+        res.status(403).json({
+          error: 'Nur der berechtigte Inhaber darf die Feedback-Auswertung einsehen.',
+        });
+        return;
+      }
+      next();
+    } catch (error) {
+      console.error('Feedback owner check error:', error);
+      res.status(500).json({ error: 'Zugriffsprüfung fehlgeschlagen.' });
+    }
+  }
+
+  const loadFeedbackEntries = async (): Promise<StoredFeedbackEntry[]> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta('feedback_entries');
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as StoredFeedbackEntry[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  app.post('/api/feedback', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        rating?: unknown;
+        usability?: unknown;
+        favoriteAreas?: unknown;
+        suggestions?: unknown;
+        pageLabel?: unknown;
+      };
+      const rating = Math.round(Number(body.rating));
+      const usability = typeof body.usability === 'string' ? body.usability.trim().slice(0, 80) : '';
+      const favoriteAreas = Array.isArray(body.favoriteAreas)
+        ? body.favoriteAreas
+            .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+            .map((v) => v.trim().slice(0, 60))
+            .slice(0, 10)
+        : [];
+      const suggestions =
+        typeof body.suggestions === 'string' ? body.suggestions.trim().slice(0, 1000) : '';
+      const pageLabel =
+        typeof body.pageLabel === 'string' && body.pageLabel.trim()
+          ? body.pageLabel.trim().slice(0, 60)
+          : 'Startseite';
+
+      if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+        res.status(400).json({ error: 'Bitte eine Bewertung zwischen 1 und 5 Sternen angeben.' });
+        return;
+      }
+      if (!usability) {
+        res.status(400).json({ error: 'Bitte Frage 2 zur Übersichtlichkeit beantworten.' });
+        return;
+      }
+      if (favoriteAreas.length === 0) {
+        res.status(400).json({ error: 'Bitte mindestens einen Bereich bei Frage 3 auswählen.' });
+        return;
+      }
+
+      const entry: StoredFeedbackEntry = {
+        id: `fbk_${crypto.randomBytes(8).toString('hex')}`,
+        userId: req.rpUser!.id,
+        userName: req.rpUser!.rpName,
+        userRank: req.rpUser!.rank || '',
+        pageLabel,
+        rating,
+        usability,
+        favoriteAreas,
+        suggestions,
+        createdAt: new Date().toISOString(),
+      };
+
+      const existing = await loadFeedbackEntries();
+      const next = [entry, ...existing].slice(0, 500);
+      const store = await ensureStore();
+      await store.setMeta('feedback_entries', JSON.stringify(next));
+      res.status(201).json({ ok: true, id: entry.id });
+    } catch (error) {
+      console.error('Feedback submit error:', error);
+      res.status(500).json({ error: 'Feedback konnte nicht gespeichert werden.' });
+    }
+  });
+
+  app.post('/api/feedback/unlock', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const ip = req.ip || 'local';
+      if (!checkRateLimit(`feedback-unlock:${ip}`, 15)) {
+        res.status(429).json({
+          error: 'Zu viele Entsperrversuche. Bitte in einigen Minuten erneut versuchen.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const rpName =
+        typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+
+      if (!rpName || !password) {
+        res.status(400).json({ error: 'Bitte Benutzername und Passwort eingeben.' });
+        return;
+      }
+
+      const store = await ensureStore();
+      const row = await store.getUserByRpNameLower(rpName.toLowerCase());
+
+      if (!row || !isFeedbackOwnerRow(row) || !verifyPassword(password, row.passwordHash)) {
+        res.status(403).json({
+          error: 'Zugangsdaten ungültig oder nicht für die Feedback-Auswertung berechtigt.',
+        });
+        return;
+      }
+
+      const secret = await getSessionSecret();
+      const unlockToken = signFeedbackOwnerToken(
+        {
+          uid: row.id,
+          scope: 'feedback_owner',
+          exp: Date.now() + FEEDBACK_OWNER_TOKEN_TTL_MS,
+        },
+        secret
+      );
+      const entries = await loadFeedbackEntries();
+      res.json({
+        unlockToken,
+        ownerName: row.rpName,
+        entries,
+      });
+    } catch (error) {
+      console.error('Feedback unlock error:', error);
+      res.status(500).json({ error: 'Entsperren fehlgeschlagen.' });
+    }
+  });
+
+  app.post('/api/feedback/lock', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    const rawHeader = req.headers['x-feedback-access-token'];
+    const accessToken = typeof rawHeader === 'string' ? rawHeader.trim() : '';
+    if (accessToken) {
+      revokedFeedbackTokens.add(accessToken);
+    }
+    res.json({ ok: true });
+  });
+
+  app.get(
+    '/api/feedback',
+    requireRpAuth,
+    requireFeedbackOwner,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const entries = await loadFeedbackEntries();
+        res.json({ entries });
+      } catch (error) {
+        console.error('Feedback list error:', error);
+        res.status(500).json({ error: 'Feedbacks konnten nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/feedback/:id',
+    requireRpAuth,
+    requireFeedbackOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const targetId = String(req.params.id || '').trim();
+        const existing = await loadFeedbackEntries();
+        const next = existing.filter((e) => e.id !== targetId);
+        if (next.length === existing.length) {
+          res.status(404).json({ error: 'Feedback-Eintrag nicht gefunden.' });
+          return;
+        }
+        const store = await ensureStore();
+        await store.setMeta('feedback_entries', JSON.stringify(next));
+        res.json({ ok: true });
+      } catch (error) {
+        console.error('Feedback delete error:', error);
+        res.status(500).json({ error: 'Feedback konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden' });
   });

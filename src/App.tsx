@@ -11,6 +11,7 @@ import {
   FolderPlus,
   HeartPulse,
   Home,
+  Lock,
   LogIn,
   LogOut,
   Map as MapIcon,
@@ -35,7 +36,9 @@ import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView'
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
+import { FeedbackInboxView } from './components/FeedbackInboxView';
 import { FestiveTickerBanner } from './components/FestiveTickerBanner';
+import { FloatingFeedbackWidget } from './components/FloatingFeedbackWidget';
 import { FmePagerModal } from './components/FmePagerModal';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
@@ -125,6 +128,7 @@ type ActiveTab =
   | 'create_vehicle'
   | 'create_user'
   | 'archive'
+  | 'feedback_inbox'
   | 'admin';
 
 const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }[] = [
@@ -143,6 +147,7 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus },
   { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, adminOnly: true },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive },
+  { key: 'feedback_inbox', label: 'Feedback-Auswertung', icon: Lock },
   { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
 ];
 
@@ -3224,6 +3229,8 @@ export default function App() {
 
           {activeTab === 'archive' && <ArchiveAndCalculatorView archive={archive} />}
 
+          {activeTab === 'feedback_inbox' && <FeedbackInboxView rpToken={rpToken} />}
+
           {activeTab === 'admin' && rpUser?.role === 'admin' && rpToken && (
             <AdminUsersView
               token={rpToken}
@@ -3353,6 +3360,11 @@ export default function App() {
           onOpenInMonitor={handleAdoptDispatchIntoMonitor}
         />
       )}
+
+      <FloatingFeedbackWidget
+        rpToken={rpToken}
+        currentPageLabel={currentNavLabel}
+      />
 
       <MiniChatWidget
         rpToken={rpToken}
