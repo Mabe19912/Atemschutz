@@ -2553,8 +2553,50 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col">
         <FestiveTickerBanner />
-        <div className="max-w-5xl w-full mx-auto px-6 pt-3 flex justify-end">
-          <WeltNewsBox className="sm:w-[420px]" />
+        <div className="max-w-2xl w-full mx-auto px-6 pt-4">
+          <section className="rounded-xl border border-amber-500/40 bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-400">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Aktuelles Update · Neu in der App</span>
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                BF Köln & Unfallklinikum Köln
+              </span>
+            </div>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-slate-200">
+              <li className="flex items-start gap-2">
+                <span className="text-rose-400 font-bold shrink-0">•</span>
+                <span>
+                  <strong className="text-white">Unfallklinikum Köln Portal:</strong> Eigene RD-Ansicht mit eigener Taskleiste & Startseite
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-rose-400 font-bold shrink-0">•</span>
+                <span>
+                  <strong className="text-white">Fahrzeugeinteilung RD:</strong> Rangsystem LNA, OrgL RD, NA, NEF, ITW, RTW & KTW
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-sky-400 font-bold shrink-0">•</span>
+                <span>
+                  <strong className="text-white">Todesfeststellung & Dokumente:</strong> Verbindliche UKK-Regeln & zentrale SOP-Ablage
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-amber-400 font-bold shrink-0">•</span>
+                <span>
+                  <strong className="text-white">Notrufabfrage RD & Lagekarten:</strong> Disponenten-Alarmvorschläge (RD & FW) sowie Lagekarte FW/RD
+                </span>
+              </li>
+              <li className="flex items-start gap-2 sm:col-span-2">
+                <span className="text-emerald-400 font-bold shrink-0">•</span>
+                <span>
+                  <strong className="text-white">Kollegen-Feedback:</strong> Schwebender Feedback-Button auf allen Seiten (4 kurze Fragen)
+                </span>
+              </li>
+            </ul>
+          </section>
         </div>
         <div className="flex-1 flex flex-col">
           <RpLoginModal
