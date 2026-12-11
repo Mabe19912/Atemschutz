@@ -32,6 +32,8 @@ interface MiniChatWidgetProps {
       | 'watch_roster:updated'
       | 'tactical_map:fw:updated'
       | 'tactical_map:rd:updated'
+      | 'ukk_roster:updated'
+      | 'ukk_documents:updated'
   ) => void;
   onFmeAlarm?: (alarm: DispatchAlarm) => void;
 }
@@ -148,7 +150,9 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             payload.type === 'dispatch:updated' ||
             payload.type === 'watch_roster:updated' ||
             payload.type === 'tactical_map:fw:updated' ||
-            payload.type === 'tactical_map:rd:updated'
+            payload.type === 'tactical_map:rd:updated' ||
+            payload.type === 'ukk_roster:updated' ||
+            payload.type === 'ukk_documents:updated'
           ) {
             onRealtimeEventRef.current?.(payload.type);
           }

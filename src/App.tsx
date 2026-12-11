@@ -5,9 +5,12 @@ import {
   AlertTriangle,
   Archive,
   BellRing,
+  Building2,
   CheckCircle2,
   ClipboardList,
   Clock,
+  FileCheck2,
+  FolderOpen,
   FolderPlus,
   HeartPulse,
   Home,
@@ -62,7 +65,16 @@ import {
 } from './components/VehiclesView';
 import { WacheinteilungView } from './components/WacheinteilungView';
 import { WeltNewsBox } from './components/WeltNewsBox';
+import { UkkDocumentsView, type UkkDocumentRecord } from './components/UkkDocumentsView';
+import { UkkNotrufabfrageView } from './components/UkkNotrufabfrageView';
+import { UkkRosterView } from './components/UkkRosterView';
+import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
+import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
+import {
+  DEFAULT_RD_ROSTER_STATE,
+  type RdRosterState,
+} from './data/rdRosterStructure';
 import {
   DEFAULT_WATCH_ROSTER_STATE,
   type WatchRosterState,
@@ -151,6 +163,17 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
 ];
 
+const UKK_NAV_ITEMS: { key: UkkTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: 'ukk_home', label: 'Startseite UKK', icon: Home },
+  { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
+  { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network },
+  { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
+  { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
+  { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen },
+  { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock },
+  { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock },
+];
+
 const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsign, idx) => {
   const crewSize = callsign.includes('HLF')
     ? '1/5'
@@ -179,7 +202,9 @@ const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsig
 });
 
 export default function App() {
+  const [activePortal, setActivePortal] = useState<'bf' | 'ukk'>('bf');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [ukkTab, setUkkTab] = useState<UkkTab>('ukk_home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [rpToken, setRpToken] = useState<string | null>(null);
@@ -215,6 +240,10 @@ export default function App() {
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
   const [watchRoster, setWatchRoster] = useState<WatchRosterState>(DEFAULT_WATCH_ROSTER_STATE);
   const [watchRosterLoading, setWatchRosterLoading] = useState(false);
+  const [rdRoster, setRdRoster] = useState<RdRosterState>(DEFAULT_RD_ROSTER_STATE);
+  const [rdRosterLoading, setRdRosterLoading] = useState(false);
+  const [ukkDocuments, setUkkDocuments] = useState<UkkDocumentRecord[]>([]);
+  const [ukkDocumentsLoading, setUkkDocumentsLoading] = useState(false);
   const [tacticalMapFw, setTacticalMapFw] = useState<TacticalMapState>(() =>
     createEmptyTacticalMap('fw')
   );
@@ -855,6 +884,141 @@ export default function App() {
     }
   };
 
+  const refreshRdRoster = async (token: string, silent = false) => {
+    if (!silent) setRdRosterLoading(true);
+    try {
+      const res = await fetch('/api/ukk-roster', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { roster?: RdRosterState };
+      if (data.roster) setRdRoster(data.roster);
+    } catch {
+      // ignore transient error
+    } finally {
+      if (!silent) setRdRosterLoading(false);
+    }
+  };
+
+  const handleAssignRdSlot = async (payload: {
+    slotId: string;
+    userId: string;
+    name: string;
+    rank: string;
+    note: string;
+  }): Promise<string | null> => {
+    if (!rpToken) return 'Bitte zuerst anmelden.';
+    try {
+      const res = await fetch('/api/ukk-roster/slot', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { roster?: RdRosterState; error?: string };
+      if (!res.ok) return data.error || 'Position konnte nicht gespeichert werden.';
+      if (data.roster) setRdRoster(data.roster);
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Speichern der RD-Position.';
+    }
+  };
+
+  const handleUpdateRdRosterMeta = async (meta: { shiftName?: string; shiftLabel?: string }) => {
+    if (!rpToken) return;
+    try {
+      const res = await fetch('/api/ukk-roster/meta', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(meta),
+      });
+      const data = (await res.json()) as { roster?: RdRosterState };
+      if (res.ok && data.roster) setRdRoster(data.roster);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleClearRdRoster = async () => {
+    if (!rpToken) return;
+    try {
+      const res = await fetch('/api/ukk-roster', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as { roster?: RdRosterState };
+      if (res.ok && data.roster) setRdRoster(data.roster);
+    } catch {
+      // ignore
+    }
+  };
+
+  const refreshUkkDocuments = async (token: string, silent = false) => {
+    if (!silent) setUkkDocumentsLoading(true);
+    try {
+      const res = await fetch('/api/ukk-documents', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { documents?: UkkDocumentRecord[] };
+      if (Array.isArray(data.documents)) setUkkDocuments(data.documents);
+    } catch {
+      // ignore transient error
+    } finally {
+      if (!silent) setUkkDocumentsLoading(false);
+    }
+  };
+
+  const handleCreateUkkDocument = async (payload: {
+    title: string;
+    category: string;
+    summary: string;
+    content: string;
+    externalUrl: string;
+    fileName: string;
+    fileMime: string;
+    fileDataBase64: string;
+  }): Promise<string | null> => {
+    if (!rpToken) return 'Bitte zuerst anmelden.';
+    try {
+      const res = await fetch('/api/ukk-documents', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { documents?: UkkDocumentRecord[]; error?: string };
+      if (!res.ok) return data.error || 'Dokument konnte nicht gespeichert werden.';
+      if (Array.isArray(data.documents)) setUkkDocuments(data.documents);
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Speichern des Dokuments.';
+    }
+  };
+
+  const handleDeleteUkkDocument = async (id: string): Promise<string | null> => {
+    if (!rpToken) return 'Bitte zuerst anmelden.';
+    try {
+      const res = await fetch(`/api/ukk-documents/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as { documents?: UkkDocumentRecord[]; error?: string };
+      if (!res.ok) return data.error || 'Dokument konnte nicht gelöscht werden.';
+      if (Array.isArray(data.documents)) setUkkDocuments(data.documents);
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Löschen des Dokuments.';
+    }
+  };
+
   const handleRealtimeEvent = (
     eventType:
       | 'users:updated'
@@ -864,6 +1028,8 @@ export default function App() {
       | 'watch_roster:updated'
       | 'tactical_map:fw:updated'
       | 'tactical_map:rd:updated'
+      | 'ukk_roster:updated'
+      | 'ukk_documents:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -883,6 +1049,10 @@ export default function App() {
       void refreshTacticalMap(rpToken, 'fw', true);
     } else if (eventType === 'tactical_map:rd:updated') {
       void refreshTacticalMap(rpToken, 'rd', true);
+    } else if (eventType === 'ukk_roster:updated') {
+      void refreshRdRoster(rpToken, true);
+    } else if (eventType === 'ukk_documents:updated') {
+      void refreshUkkDocuments(rpToken, true);
     }
   };
 
@@ -897,6 +1067,8 @@ export default function App() {
     void refreshWatchRoster(rpToken, false);
     void refreshTacticalMap(rpToken, 'fw', false);
     void refreshTacticalMap(rpToken, 'rd', false);
+    void refreshRdRoster(rpToken, false);
+    void refreshUkkDocuments(rpToken, false);
     const id = window.setInterval(() => {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
@@ -904,6 +1076,7 @@ export default function App() {
       void refreshFirefighters(rpToken);
       void refreshWeeklyDuty(rpToken, true);
       void refreshWatchRoster(rpToken, true);
+      void refreshRdRoster(rpToken, true);
     }, 15000);
     // Schneller 3-Sekunden-Backup-Abruf für FME-Alarme, falls WebSocket kurz unterbrochen ist
     const dispatchPollId = window.setInterval(() => {
@@ -2332,7 +2505,25 @@ export default function App() {
       : null;
 
   const selectTab = (tab: ActiveTab) => {
+    setActivePortal('bf');
     setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
+
+  const selectUkkTab = (tab: UkkTab) => {
+    setActivePortal('ukk');
+    setUkkTab(tab);
+    setMobileMenuOpen(false);
+  };
+
+  const togglePortal = () => {
+    if (activePortal === 'bf') {
+      setActivePortal('ukk');
+      setUkkTab('ukk_home');
+    } else {
+      setActivePortal('bf');
+      setActiveTab('home');
+    }
     setMobileMenuOpen(false);
   };
 
@@ -2340,7 +2531,10 @@ export default function App() {
     (item) => !item.adminOnly || rpUser?.role === 'admin'
   );
 
-  const currentNavLabel = visibleNavItems.find((n) => n.key === activeTab)?.label || 'Startseite';
+  const currentNavLabel =
+    activePortal === 'ukk'
+      ? UKK_NAV_ITEMS.find((n) => n.key === ukkTab)?.label || 'Startseite UKK'
+      : visibleNavItems.find((n) => n.key === activeTab)?.label || 'Startseite';
 
   if (!authReady && !rpUser) {
     return (
@@ -2348,7 +2542,7 @@ export default function App() {
         <FestiveTickerBanner />
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="text-xs font-mono text-slate-400">
-            BF Köln · ASÜ wird initialisiert...
+            Berufsfeuerwehr Köln und Unfallklinikum Köln wird initialisiert...
           </div>
         </div>
       </div>
@@ -2378,45 +2572,82 @@ export default function App() {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <FestiveTickerBanner />
       <div className="flex-1 flex min-w-0">
-      {/* Left Vertical Sidebar (Taskleiste links untereinander) */}
+      {/* Left Vertical Sidebar (Taskleiste links untereinander — getrennt für BF Köln & Unfallklinikum Köln) */}
       <aside className="no-print hidden md:flex md:flex-col md:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-9 h-[calc(100vh-2.25rem)]">
-        <div className="px-5 h-16 flex items-center border-b border-slate-800">
-          <button
-            type="button"
-            onClick={() => selectTab('home')}
-            className="font-display text-lg font-bold tracking-tight text-white hover:text-amber-400 transition-colors whitespace-nowrap"
-          >
-            BF Köln · ASÜ
-          </button>
+        <div className="px-5 h-16 flex items-center justify-between border-b border-slate-800">
+          {activePortal === 'bf' ? (
+            <button
+              type="button"
+              onClick={() => selectTab('home')}
+              className="font-display text-lg font-bold tracking-tight text-white hover:text-amber-400 transition-colors whitespace-nowrap"
+            >
+              BF Köln · ASÜ
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => selectUkkTab('ukk_home')}
+              className="text-left group"
+            >
+              <div className="font-display text-base font-bold tracking-tight text-white group-hover:text-rose-400 transition-colors leading-tight">
+                Unfallklinikum Köln
+              </div>
+              <div className="text-[10px] font-mono text-rose-400 uppercase tracking-wider">
+                Rettungsdienst
+              </div>
+            </button>
+          )}
         </div>
 
         <nav className="flex-1 px-3 py-4 flex flex-col gap-1 overflow-y-auto" aria-label="Hauptnavigation">
-          {visibleNavItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => selectTab(item.key)}
-                className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                  isActive
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.key === 'monitor' && activeSquads.length > 0 && (
-                  <span className="font-mono text-xs text-amber-400 tabular-nums shrink-0">
-                    {activeSquads.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {activePortal === 'bf'
+            ? visibleNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => selectTab(item.key)}
+                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                      isActive
+                        ? 'bg-slate-800 text-white'
+                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.key === 'monitor' && activeSquads.length > 0 && (
+                      <span className="font-mono text-xs text-amber-400 tabular-nums shrink-0">
+                        {activeSquads.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            : UKK_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = ukkTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => selectUkkTab(item.key)}
+                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                      isActive
+                        ? 'bg-rose-950/60 border border-rose-800/60 text-white'
+                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-rose-400' : 'text-slate-500'}`} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
         </nav>
 
         <div className="p-4 border-t border-slate-800 space-y-2">
@@ -2464,10 +2695,10 @@ export default function App() {
             <div className="px-5 h-14 flex items-center justify-between border-b border-slate-800">
               <button
                 type="button"
-                onClick={() => selectTab('home')}
+                onClick={() => (activePortal === 'bf' ? selectTab('home') : selectUkkTab('ukk_home'))}
                 className="font-display text-base font-bold text-white"
               >
-                BF Köln · ASÜ
+                {activePortal === 'bf' ? 'BF Köln · ASÜ' : 'Unfallklinikum Köln'}
               </button>
               <button
                 type="button"
@@ -2479,25 +2710,45 @@ export default function App() {
               </button>
             </div>
             <nav className="flex-1 p-3 flex flex-col gap-1 overflow-y-auto">
-              {visibleNavItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => selectTab(item.key)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                      isActive
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+              {activePortal === 'bf'
+                ? visibleNavItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => selectTab(item.key)}
+                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                          isActive
+                            ? 'bg-slate-800 text-white'
+                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })
+                : UKK_NAV_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = ukkTab === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => selectUkkTab(item.key)}
+                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                          isActive
+                            ? 'bg-rose-950/60 text-white'
+                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-rose-400' : 'text-slate-500'}`} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
             </nav>
             <div className="p-4 border-t border-slate-800 space-y-2">
               {(rpUser || isCloudMode) && (
@@ -2545,12 +2796,13 @@ export default function App() {
               <div className="flex items-center gap-2 text-xs text-slate-400 truncate">
                 <button
                   type="button"
-                  onClick={() => selectTab('home')}
+                  onClick={() => (activePortal === 'bf' ? selectTab('home') : selectUkkTab('ukk_home'))}
                   className="hover:text-white transition-colors"
                 >
-                  Startseite
+                  {activePortal === 'bf' ? 'Startseite' : 'Unfallklinikum Köln'}
                 </button>
-                {activeTab !== 'home' && (
+                {((activePortal === 'bf' && activeTab !== 'home') ||
+                  (activePortal === 'ukk' && ukkTab !== 'ukk_home')) && (
                   <>
                     <span aria-hidden="true">/</span>
                     <span className="text-slate-100 font-medium">{currentNavLabel}</span>
@@ -2625,18 +2877,50 @@ export default function App() {
           </div>
         </header>
 
-        {/* Compact Side-by-Side Live-Einsatzticker (Left) & WELT News Box (Right) on Every Page */}
-        <div className="no-print max-w-[1200px] w-full mx-auto px-6 pt-3 grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
-          <LiveEinsatzTickerBox
-            dispatchAlarms={dispatchAlarms}
-            activeIncident={incident}
-            archive={archive}
-            activeSquadCount={activeSquads.length}
-            hasMayday={maydaySquads.length > 0}
-            onOpenLeitstelle={() => selectTab('dispatch')}
-            onOpenMonitor={() => selectTab('monitor')}
-          />
-          <WeltNewsBox />
+        {/* Portal-Wechselbutton (eingezeichnete Stelle links neben dem Ticker) + Ticker / WELT News */}
+        <div className="no-print relative w-full pt-3">
+          <div className="max-w-[1200px] mx-auto px-6 pb-2.5 min-[1860px]:pb-0 min-[1860px]:max-w-none min-[1860px]:px-0 min-[1860px]:absolute min-[1860px]:left-5 min-[1860px]:top-3 min-[1860px]:z-20">
+            <button
+              type="button"
+              onClick={togglePortal}
+              className={
+                activePortal === 'bf'
+                  ? 'inline-flex items-center gap-2.5 px-4 py-3 rounded-xl border border-rose-500/70 bg-rose-950/85 hover:bg-rose-600 text-rose-100 hover:text-white shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
+                  : 'inline-flex items-center gap-2.5 px-4 py-3 rounded-xl border border-amber-500/70 bg-amber-950/85 hover:bg-amber-500 text-amber-100 hover:text-slate-950 shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
+              }
+            >
+              {activePortal === 'bf' ? (
+                <>
+                  <HeartPulse className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>Unfallklinikum Köln</span>
+                </>
+              ) : (
+                <>
+                  <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Berufsfeuerwehr Köln</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {activePortal === 'bf' ? (
+            <div className="max-w-[1200px] w-full mx-auto px-6 grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+              <LiveEinsatzTickerBox
+                dispatchAlarms={dispatchAlarms}
+                activeIncident={incident}
+                archive={archive}
+                activeSquadCount={activeSquads.length}
+                hasMayday={maydaySquads.length > 0}
+                onOpenLeitstelle={() => selectTab('dispatch')}
+                onOpenMonitor={() => selectTab('monitor')}
+              />
+              <WeltNewsBox />
+            </div>
+          ) : (
+            <div className="max-w-[1200px] w-full mx-auto px-6">
+              <WeltNewsBox />
+            </div>
+          )}
         </div>
 
         {/* Main Content Viewport */}
@@ -2696,6 +2980,99 @@ export default function App() {
             </div>
           )}
 
+          {activePortal === 'ukk' ? (
+            <>
+              {ukkTab === 'ukk_home' && (
+                <UkkStartPageView
+                  nowMs={nowMs}
+                  rpUser={rpUser}
+                  isCloudMode={isCloudMode}
+                  userEmail={user?.email}
+                  isDutyClockedIn={isDutyClockedIn}
+                  dutyClockedInAt={effectiveClockedInAt}
+                  clockedInUsers={clockedInUsers}
+                  dutyLoading={dutyLoading}
+                  rdRoster={rdRoster}
+                  documentsCount={ukkDocuments.length}
+                  onClockIn={() => void handleClockIn()}
+                  onClockOut={() => void handleClockOut()}
+                  onNavigate={(tab) => selectUkkTab(tab)}
+                  onSwitchToBf={() => {
+                    setActivePortal('bf');
+                    setActiveTab('home');
+                  }}
+                />
+              )}
+
+              {ukkTab === 'ukk_lagekarte_rd' && (
+                <TacticalMapView
+                  board="rd"
+                  state={tacticalMapRd}
+                  loading={tacticalMapLoading.rd}
+                  vehicles={vehicles}
+                  currentUserName={
+                    rpUser
+                      ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}`
+                      : user?.email || 'Rettungsdienst'
+                  }
+                  onChangeState={(next, immediate) =>
+                    handleChangeTacticalMap('rd', next, immediate)
+                  }
+                  onClearBoard={() => void handleClearTacticalMap('rd')}
+                  onNavigateToCreateVehicle={() => selectTab('create_vehicle')}
+                />
+              )}
+
+              {ukkTab === 'ukk_roster' && (
+                <UkkRosterView
+                  roster={rdRoster}
+                  loading={rdRosterLoading}
+                  rpUser={rpUser}
+                  clockedInUsers={clockedInUsers}
+                  registeredUsers={registeredUsers}
+                  onAssignSlot={handleAssignRdSlot}
+                  onUpdateMeta={handleUpdateRdRosterMeta}
+                  onClearAll={handleClearRdRoster}
+                  onRefresh={() => {
+                    if (rpToken) void refreshRdRoster(rpToken, false);
+                  }}
+                />
+              )}
+
+              {ukkTab === 'ukk_notruf' && <UkkNotrufabfrageView />}
+
+              {ukkTab === 'ukk_todesfeststellung' && <UkkTodesfeststellungView />}
+
+              {ukkTab === 'ukk_dokumente' && (
+                <UkkDocumentsView
+                  documents={ukkDocuments}
+                  loading={ukkDocumentsLoading}
+                  rpUser={rpUser}
+                  onCreateDocument={handleCreateUkkDocument}
+                  onDeleteDocument={handleDeleteUkkDocument}
+                  onRefresh={() => {
+                    if (rpToken) void refreshUkkDocuments(rpToken, false);
+                  }}
+                />
+              )}
+
+              {ukkTab === 'ukk_duty_times' && (
+                <DutyTimesView
+                  data={weeklyDutyData}
+                  loading={weeklyDutyLoading}
+                  squads={squads}
+                  nowMs={nowMs}
+                  currentUserId={rpUser?.id}
+                  onRefresh={() => {
+                    if (rpToken) void refreshWeeklyDuty(rpToken, false);
+                  }}
+                />
+              )}
+
+              {ukkTab === 'ukk_feedback_inbox' && <FeedbackInboxView rpToken={rpToken} />}
+            </>
+          ) : (
+            <>
           {activeTab === 'home' && (
             <StartPageView
               nowMs={nowMs}
@@ -3241,6 +3618,8 @@ export default function App() {
                 void refreshClockedInUsers(rpToken);
               }}
             />
+          )}
+            </>
           )}
         </main>
 

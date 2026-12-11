@@ -643,7 +643,7 @@ async function removeUserFromAllVehicles(userId: string, rpName: string): Promis
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
   const authedChatSockets = new Map<
     WebSocket,
@@ -2858,6 +2858,383 @@ async function startServer() {
       }
     }
   );
+
+  // --- UNFALLKLINIKUM KÖLN: RD-FAHRZEUGEINTEILUNG (persistent in app_meta) ---
+
+  interface StoredRdRosterState {
+    shiftName: string;
+    shiftLabel: string;
+    assignments: Record<
+      string,
+      {
+        slotId: string;
+        userId: string;
+        name: string;
+        rank: string;
+        note: string;
+        updatedAt: string;
+        updatedBy: string;
+      }
+    >;
+    updatedAt: string;
+  }
+
+  const ALLOWED_UKK_ROSTER_SLOTS = new Set<string>([
+    'rd_lna',
+    'rd_orgl',
+    'rd_na_dienst',
+    'rd_wachleiter',
+    'rd_disponent',
+    'nef1_na',
+    'nef1_notsan',
+    'nef2_na',
+    'nef2_notsan',
+    'itw1_na',
+    'itw1_tf',
+    'itw1_ma',
+    'rtw1_tf',
+    'rtw1_rs',
+    'rtw2_tf',
+    'rtw2_rs',
+    'rtw3_tf',
+    'rtw3_rs',
+    'rtw4_tf',
+    'rtw4_rs',
+    'ktw1_tf',
+    'ktw1_fahrer',
+  ]);
+
+  const DEFAULT_UKK_ROSTER: StoredRdRosterState = {
+    shiftName: 'Tagdienst · Unfallklinikum Köln',
+    shiftLabel: 'Rettungsdienst & Notarztstandort UKK Köln',
+    assignments: {},
+    updatedAt: '',
+  };
+
+  const loadUkkRoster = async (): Promise<StoredRdRosterState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta('ukk_roster_state');
+    if (!raw) return { ...DEFAULT_UKK_ROSTER, assignments: {} };
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredRdRosterState>;
+      return {
+        shiftName:
+          typeof parsed.shiftName === 'string' && parsed.shiftName.trim()
+            ? parsed.shiftName.trim().slice(0, 80)
+            : DEFAULT_UKK_ROSTER.shiftName,
+        shiftLabel:
+          typeof parsed.shiftLabel === 'string' && parsed.shiftLabel.trim()
+            ? parsed.shiftLabel.trim().slice(0, 120)
+            : DEFAULT_UKK_ROSTER.shiftLabel,
+        assignments:
+          parsed.assignments && typeof parsed.assignments === 'object' ? parsed.assignments : {},
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+      };
+    } catch {
+      return { ...DEFAULT_UKK_ROSTER, assignments: {} };
+    }
+  };
+
+  app.get('/api/ukk-roster', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const roster = await loadUkkRoster();
+      res.json({ roster });
+    } catch (error) {
+      console.error('UKK roster load error:', error);
+      res.status(500).json({ error: 'RD-Fahrzeugeinteilung konnte nicht geladen werden.' });
+    }
+  });
+
+  app.put('/api/ukk-roster/slot', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const slotId = typeof body.slotId === 'string' ? body.slotId.trim() : '';
+      if (!ALLOWED_UKK_ROSTER_SLOTS.has(slotId)) {
+        res.status(400).json({ error: 'Unbekannte RD-Funktionsposition.' });
+        return;
+      }
+
+      const name = typeof body.name === 'string' ? body.name.replace(/\s+/g, ' ').trim().slice(0, 64) : '';
+      const userId = typeof body.userId === 'string' ? body.userId.trim().slice(0, 64) : '';
+      const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 120) : '';
+
+      const roster = await loadUkkRoster();
+      const nowIso = new Date().toISOString();
+
+      if (!name) {
+        delete roster.assignments[slotId];
+      } else {
+        roster.assignments[slotId] = {
+          slotId,
+          userId,
+          name,
+          rank,
+          note,
+          updatedAt: nowIso,
+          updatedBy: req.rpUser!.rpName,
+        };
+      }
+      roster.updatedAt = nowIso;
+
+      const store = await ensureStore();
+      await store.setMeta('ukk_roster_state', JSON.stringify(roster));
+      broadcastEvent({ type: 'ukk_roster:updated' });
+      res.json({ roster });
+    } catch (error) {
+      console.error('UKK roster slot update error:', error);
+      res.status(500).json({ error: 'Position konnte nicht gespeichert werden.' });
+    }
+  });
+
+  app.put('/api/ukk-roster/meta', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const roster = await loadUkkRoster();
+      if (typeof body.shiftName === 'string' && body.shiftName.trim()) {
+        roster.shiftName = body.shiftName.trim().slice(0, 80);
+      }
+      if (typeof body.shiftLabel === 'string' && body.shiftLabel.trim()) {
+        roster.shiftLabel = body.shiftLabel.trim().slice(0, 120);
+      }
+      roster.updatedAt = new Date().toISOString();
+      const store = await ensureStore();
+      await store.setMeta('ukk_roster_state', JSON.stringify(roster));
+      broadcastEvent({ type: 'ukk_roster:updated' });
+      res.json({ roster });
+    } catch (error) {
+      console.error('UKK roster meta update error:', error);
+      res.status(500).json({ error: 'Schichtdaten konnten nicht aktualisiert werden.' });
+    }
+  });
+
+  app.delete(
+    '/api/ukk-roster',
+    requireRpAuth,
+    requireRpAdmin,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const roster = await loadUkkRoster();
+        roster.assignments = {};
+        roster.updatedAt = new Date().toISOString();
+        const store = await ensureStore();
+        await store.setMeta('ukk_roster_state', JSON.stringify(roster));
+        broadcastEvent({ type: 'ukk_roster:updated' });
+        res.json({ roster });
+      } catch (error) {
+        console.error('UKK roster clear error:', error);
+        res.status(500).json({ error: 'RD-Fahrzeugeinteilung konnte nicht geleert werden.' });
+      }
+    }
+  );
+
+  // --- UNFALLKLINIKUM KÖLN: WICHTIGE DOKUMENTE (persistent in app_meta) ---
+
+  interface StoredUkkDocument {
+    id: string;
+    title: string;
+    category: string;
+    summary: string;
+    content: string;
+    externalUrl: string;
+    fileName: string;
+    fileMime: string;
+    fileDataBase64: string;
+    createdById: string;
+    createdByName: string;
+    createdAt: string;
+  }
+
+  const ALLOWED_UKK_DOC_MIMES = new Set([
+    'application/pdf',
+    'text/plain',
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+  ]);
+
+  const DEFAULT_UKK_DOCUMENTS: StoredUkkDocument[] = [
+    {
+      id: 'ukk_doc_atmist',
+      title: 'Schockraum-Voranmeldung UKK (ATMIST-Schema)',
+      category: 'SOP & Leitlinien',
+      summary: 'Standardisierte Übergabe und Voranmeldung schwerverletzter Patienten an den UKK-Schockraum.',
+      content:
+        'A – Age / Alter & Geschlecht\nT – Time / Unfallzeitpunkt & voraussichtliche Eintreffzeit (ETA)\nM – Mechanism / Unfallmechanismus (Sturz > 3m, VU eingeklemmt, Penetrierend)\nI – Injuries / Bekannte & vermutete Verletzungen\nS – Signs / Vitalparameter (GCS, SpO2, RR, HF, Pupillen, Temperatur)\nT – Treatment / Bereits erfolgte Maßnahmen (Zugänge, Intubation, Medikamente, Tourniquet)',
+      externalUrl: '',
+      fileName: '',
+      fileMime: '',
+      fileDataBase64: '',
+      createdById: 'system',
+      createdByName: 'Unfallklinikum Köln',
+      createdAt: '2026-01-01T08:00:00.000Z',
+    },
+    {
+      id: 'ukk_doc_mstart',
+      title: 'MANV-Sichtung nach mSTaRT (Kurzleitfaden UKK)',
+      category: 'MANV & Taktik',
+      summary: 'Verbindliche Sichtungskategorien SK I bis SK IV für LNA, OrgL RD und ersttreffende RTW-Besatzungen.',
+      content:
+        'SK I (ROT – Sofortige Behandlung): Akute vitale Bedrohung (Atemweg, Atmung <10 oder >30/min, fehlender Radialispuls / Rekap >2s, keine Befolgung einfacher Befehle).\nSK II (GELB – Dringende Behandlung): Schwer verletzt, aber aktuell kreislaufstabil, nicht gehfähig.\nSK III (GRÜN – Spätere Behandlung): Gehfähige Leichtverletzte (Sammelstelle).\nSK IV (BLAU – Abwartend / Keine Überlebenschance): Nur durch LNA festzulegen.\nSCHWARZ (EX): Sichere Todeszeichen / keine Spontanatmung nach Atemwegsfreimachung.',
+      externalUrl: '',
+      fileName: '',
+      fileMime: '',
+      fileDataBase64: '',
+      createdById: 'system',
+      createdByName: 'Unfallklinikum Köln',
+      createdAt: '2026-01-01T08:05:00.000Z',
+    },
+    {
+      id: 'ukk_doc_uebergabe',
+      title: 'Übergabeprotokoll Rettungsdienst → Zentrale Notaufnahme',
+      category: 'Formulare & Checklisten',
+      summary: 'Strukturierte Patientenübergabe nach cABCDE + SAMPLER an der Notaufnahme UKK.',
+      content:
+        '1. Identifikation: Name, Geburtsdatum, Einsatznummer\n2. Leitsymptom & Ereignisverlauf (seit wann?)\n3. cABCDE-Status & Verlauf der Vitalwerte\n4. SAMPLER: Symptome, Allergien, Medikamente, Patientengeschichte, Letzte Mahlzeit, Ereignis, Risikofaktoren\n5. Durchgeführte Maßnahmen, Medikamentengaben (Uhrzeit + Dosis) & Wertsachen-Übergabe',
+      externalUrl: '',
+      fileName: '',
+      fileMime: '',
+      fileDataBase64: '',
+      createdById: 'system',
+      createdByName: 'Unfallklinikum Köln',
+      createdAt: '2026-01-01T08:10:00.000Z',
+    },
+  ];
+
+  const loadUkkDocuments = async (): Promise<StoredUkkDocument[]> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta('ukk_documents');
+    if (raw === null) {
+      await store.setMeta('ukk_documents', JSON.stringify(DEFAULT_UKK_DOCUMENTS));
+      return DEFAULT_UKK_DOCUMENTS;
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as StoredUkkDocument[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  function validateSafeExternalUrl(raw: string): string | null {
+    const trimmed = raw.trim().slice(0, 400);
+    if (!trimmed) return '';
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+      return u.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  app.get('/api/ukk-documents', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const documents = await loadUkkDocuments();
+      res.json({ documents });
+    } catch (error) {
+      console.error('UKK documents load error:', error);
+      res.status(500).json({ error: 'Dokumente konnten nicht geladen werden.' });
+    }
+  });
+
+  app.post('/api/ukk-documents', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const title =
+        typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+      const category =
+        typeof body.category === 'string' && body.category.trim()
+          ? body.category.trim().slice(0, 48)
+          : 'Sonstiges';
+      const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 240) : '';
+      const content = typeof body.content === 'string' ? body.content.trim().slice(0, 8000) : '';
+      const externalUrlRaw = typeof body.externalUrl === 'string' ? body.externalUrl : '';
+      const safeExternalUrl = validateSafeExternalUrl(externalUrlRaw);
+      if (safeExternalUrl === null) {
+        res.status(400).json({ error: 'Nur gültige http:// oder https:// Links sind erlaubt.' });
+        return;
+      }
+
+      const fileName =
+        typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 120) : '';
+      const fileMime =
+        typeof body.fileMime === 'string' ? body.fileMime.trim().slice(0, 80) : '';
+      const fileDataBase64 =
+        typeof body.fileDataBase64 === 'string' ? body.fileDataBase64.trim() : '';
+
+      if (fileDataBase64) {
+        if (!ALLOWED_UKK_DOC_MIMES.has(fileMime)) {
+          res.status(400).json({ error: 'Dateiformat nicht erlaubt (nur PDF, TXT, PNG, JPG, WEBP).' });
+          return;
+        }
+        if (fileDataBase64.length > 2_900_000 || !/^[A-Za-z0-9+/=]+$/.test(fileDataBase64)) {
+          res.status(400).json({ error: 'Dateianhang ungültig oder größer als 2 MB.' });
+          return;
+        }
+      }
+
+      if (title.length < 3) {
+        res.status(400).json({ error: 'Titel muss mindestens 3 Zeichen lang sein.' });
+        return;
+      }
+      if (!content && !safeExternalUrl && !fileDataBase64) {
+        res.status(400).json({ error: 'Bitte Inhalt, externen Link oder Dateianhang angeben.' });
+        return;
+      }
+
+      const doc: StoredUkkDocument = {
+        id: `ukk_doc_${crypto.randomBytes(8).toString('hex')}`,
+        title,
+        category,
+        summary,
+        content,
+        externalUrl: safeExternalUrl,
+        fileName: fileDataBase64 ? fileName || 'anhang' : '',
+        fileMime: fileDataBase64 ? fileMime : '',
+        fileDataBase64,
+        createdById: req.rpUser!.id,
+        createdByName: req.rpUser!.rpName,
+        createdAt: new Date().toISOString(),
+      };
+
+      const existing = await loadUkkDocuments();
+      const next = [doc, ...existing].slice(0, 100);
+      const store = await ensureStore();
+      await store.setMeta('ukk_documents', JSON.stringify(next));
+      broadcastEvent({ type: 'ukk_documents:updated' });
+      res.status(201).json({ document: doc, documents: next });
+    } catch (error) {
+      console.error('UKK document create error:', error);
+      res.status(500).json({ error: 'Dokument konnte nicht gespeichert werden.' });
+    }
+  });
+
+  app.delete('/api/ukk-documents/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const targetId = String(req.params.id || '').trim();
+      const existing = await loadUkkDocuments();
+      const target = existing.find((d) => d.id === targetId);
+      if (!target) {
+        res.status(404).json({ error: 'Dokument nicht gefunden.' });
+        return;
+      }
+      if (req.rpUser!.role !== 'admin' && target.createdById !== req.rpUser!.id) {
+        res.status(403).json({
+          error: 'Nur Administratoren oder der Ersteller dürfen dieses Dokument löschen.',
+        });
+        return;
+      }
+      const next = existing.filter((d) => d.id !== targetId);
+      const store = await ensureStore();
+      await store.setMeta('ukk_documents', JSON.stringify(next));
+      broadcastEvent({ type: 'ukk_documents:updated' });
+      res.json({ ok: true, documents: next });
+    } catch (error) {
+      console.error('UKK document delete error:', error);
+      res.status(500).json({ error: 'Dokument konnte nicht gelöscht werden.' });
+    }
+  });
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden' });

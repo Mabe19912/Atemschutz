@@ -106,17 +106,17 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
   const cardContent = (
     <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 md:p-7 space-y-5">
       <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-400">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Berufsfeuerwehr Köln · ASÜ FwDV 7</span>
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>WIR. GEMEINSAM. FÜR KÖLN.</span>
           </div>
-          <h1 className="font-display text-xl font-semibold text-white">
-            {fullScreenGate ? 'Einsatz-Anmeldung erforderlich' : 'RP-Anmeldung · BF Köln ASÜ'}
+          <h1 className="font-display text-lg font-semibold text-white leading-snug">
+            Berufsfeuerwehr Köln und Unfallklinikum Köln
           </h1>
           <p className="text-xs text-slate-400 leading-relaxed">
             {fullScreenGate
-              ? 'Zugriff auf Überwachungstafel, Einsatz-Log, Personalstamm und Archiv erst nach Anmeldung mit deinem RP-Namen und Passwort.'
+              ? 'Berufsfeuerwehr Köln und Unfallklinikum Köln – WIR. GEMEINSAM. FÜR KÖLN. Bitte melde dich mit deinem RP-Namen und Passwort an oder erstelle ein Konto.'
               : 'Melde dich mit deinem RP-Namen und Passwort an.'}
           </p>
         </div>
@@ -293,11 +293,11 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
   if (fullScreenGate) {
     return (
       <div className="flex-1 bg-slate-950 text-slate-100 flex flex-col justify-between p-6">
-        <div className="flex items-center justify-between max-w-5xl w-full mx-auto">
-          <span className="font-display text-base font-bold tracking-tight text-white">
-            BF Köln · ASÜ
+        <div className="flex items-center justify-between gap-4 max-w-5xl w-full mx-auto">
+          <span className="font-display text-sm sm:text-base font-bold tracking-tight text-white">
+            Berufsfeuerwehr Köln & Unfallklinikum Köln · WIR. GEMEINSAM. FÜR KÖLN.
           </span>
-          <span className="text-xs font-mono text-slate-500">
+          <span className="text-xs font-mono text-slate-500 shrink-0">
             Zugangsgeschützt
           </span>
         </div>
