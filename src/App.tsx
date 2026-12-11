@@ -42,6 +42,11 @@ import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesVie
 import { FeedbackInboxView } from './components/FeedbackInboxView';
 import { FestiveTickerBanner } from './components/FestiveTickerBanner';
 import { FloatingFeedbackWidget } from './components/FloatingFeedbackWidget';
+import {
+  CLOCK_IN_EASTER_EGG_AUDIO_URL,
+  ClockInEasterEggOverlay,
+  type ClockInEasterEggTrigger,
+} from './components/ClockInEasterEggOverlay';
 import { FmePagerModal } from './components/FmePagerModal';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
@@ -241,6 +246,7 @@ export default function App() {
   const [closingNotes, setClosingNotes] = useState('');
   const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'finished'>('active');
   const [monitorViewMode, setMonitorViewMode] = useState<'board' | 'cards'>('board');
+  const [clockInEasterEgg, setClockInEasterEgg] = useState<ClockInEasterEggTrigger | null>(null);
   const [clockedInUsers, setClockedInUsers] = useState<DutyUser[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<
     Array<DutyUser & { clockedIn?: boolean; role?: string }>
@@ -1393,8 +1399,37 @@ export default function App() {
     void refreshWeeklyDuty(token, false);
   };
 
-  const handleClockIn = async () => {
+  const triggerClockInEasterEgg = (originEl?: HTMLElement | null) => {
+    const rect = originEl?.getBoundingClientRect();
+    const startX = rect
+      ? rect.left + rect.width / 2
+      : Math.min(130, window.innerWidth * 0.2);
+    const startY = rect
+      ? rect.top + rect.height / 2
+      : window.innerHeight - 80;
+
+    let audio: HTMLAudioElement | null = null;
+    try {
+      audio = new Audio(CLOCK_IN_EASTER_EGG_AUDIO_URL);
+      audio.volume = 0.9;
+      void audio.play().catch(() => {
+        // Fallback-Timer im Overlay übernimmt, falls Browser Audio blockiert
+      });
+    } catch {
+      audio = null;
+    }
+
+    setClockInEasterEgg({
+      id: Date.now() + Math.random(),
+      startX,
+      startY,
+      audio,
+    });
+  };
+
+  const handleClockIn = async (originEl?: HTMLElement | null) => {
     setAuthError(null);
+    triggerClockInEasterEgg(originEl);
     if (!rpToken) {
       if (isCloudMode) {
         setLastDutyDurationMs(null);
@@ -2862,7 +2897,9 @@ export default function App() {
             <button
               type="button"
               disabled={dutyLoading}
-              onClick={() => void (isDutyClockedIn ? handleClockOut() : handleClockIn())}
+              onClick={(e) =>
+                void (isDutyClockedIn ? handleClockOut() : handleClockIn(e.currentTarget))
+              }
               className={`w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                 isDutyClockedIn
                   ? 'border-emerald-700/70 bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-200'
@@ -2955,7 +2992,9 @@ export default function App() {
                 <button
                   type="button"
                   disabled={dutyLoading}
-                  onClick={() => void (isDutyClockedIn ? handleClockOut() : handleClockIn())}
+                  onClick={(e) =>
+                    void (isDutyClockedIn ? handleClockOut() : handleClockIn(e.currentTarget))
+                  }
                   className={`w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                     isDutyClockedIn
                       ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-200'
@@ -3195,7 +3234,7 @@ export default function App() {
                   dutyLoading={dutyLoading}
                   rdRoster={rdRoster}
                   documentsCount={ukkDocuments.length}
-                  onClockIn={() => void handleClockIn()}
+                  onClockIn={(el) => void handleClockIn(el)}
                   onClockOut={() => void handleClockOut()}
                   onClockOutUser={
                     rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
@@ -3340,7 +3379,7 @@ export default function App() {
               clockedInUsers={bfClockedInUsers}
               allClockedInUsers={clockedInUsers}
               dutyLoading={dutyLoading}
-              onClockIn={() => void handleClockIn()}
+              onClockIn={(el) => void handleClockIn(el)}
               onClockOut={() => void handleClockOut()}
               onClockOutUser={
                 rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
@@ -4006,6 +4045,13 @@ export default function App() {
         soundEnabled={soundEnabled}
         onRealtimeEvent={handleRealtimeEvent}
         onFmeAlarm={handleIncomingFmeAlarm}
+      />
+
+      <ClockInEasterEggOverlay
+        trigger={clockInEasterEgg}
+        onComplete={(doneId) =>
+          setClockInEasterEgg((cur) => (cur?.id === doneId ? null : cur))
+        }
       />
       </div>
     </div>

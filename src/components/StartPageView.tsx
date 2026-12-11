@@ -70,7 +70,7 @@ interface StartPageViewProps {
   clockedInUsers?: DutyUser[];
   allClockedInUsers?: DutyUser[];
   dutyLoading?: boolean;
-  onClockIn?: () => void;
+  onClockIn?: (originEl?: HTMLElement | null) => void;
   onClockOut?: () => void;
   onClockOutUser?: (userId: string) => Promise<{
     ok: boolean;
@@ -407,7 +407,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               <button
                 type="button"
                 disabled={dutyLoading}
-                onClick={onClockIn}
+                onClick={(e) => onClockIn?.(e.currentTarget)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-amber-600/70 bg-amber-950/40 hover:bg-amber-900/50 disabled:opacity-60 text-sm font-medium text-amber-200 transition-colors"
               >
                 <LogIn className="w-4 h-4 text-amber-400" />

@@ -71,7 +71,7 @@ interface UkkStartPageViewProps {
   dutyLoading: boolean;
   rdRoster: RdRosterState;
   documentsCount: number;
-  onClockIn: () => void;
+  onClockIn: (originEl?: HTMLElement | null) => void;
   onClockOut: () => void;
   onClockOutUser?: (userId: string) => Promise<{
     ok: boolean;
@@ -361,7 +361,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
               <button
                 type="button"
                 disabled={dutyLoading}
-                onClick={onClockIn}
+                onClick={(e) => onClockIn(e.currentTarget)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-rose-600/60 bg-rose-950/40 hover:bg-rose-900/50 disabled:opacity-60 text-sm font-medium text-rose-200 transition-colors whitespace-nowrap"
               >
                 <LogIn className="w-4 h-4 text-rose-400" />
