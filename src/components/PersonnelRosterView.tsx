@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Building2,
   HeartPulse,
+  LogOut,
   Pencil,
   Plus,
   Save,
@@ -27,6 +28,13 @@ interface PersonnelRosterViewProps {
   rpToken?: string | null;
   rpUser?: RpUser | null;
   onUsersChanged?: () => void;
+  onForceLogoutUser?: (userId: string) => Promise<{
+    ok: boolean;
+    error?: string;
+    rpName?: string;
+    wasClockedIn?: boolean;
+    removedFromVehicles?: boolean;
+  }>;
   onSaveFirefighter: (ff: Firefighter, isNew: boolean) => void;
   onDeleteFirefighter: (id: string) => void;
   onClearAllFirefighters?: () => void;
@@ -45,6 +53,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
   rpToken = null,
   rpUser = null,
   onUsersChanged,
+  onForceLogoutUser,
   onSaveFirefighter,
   onDeleteFirefighter,
   onClearAllFirefighters,
@@ -61,6 +70,29 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const handleForceLogoutRpUser = async (
+    u: DutyUser & { clockedIn?: boolean; role?: string }
+  ) => {
+    if (!onForceLogoutUser) return;
+    setError(null);
+    setNotice(null);
+    setBusyUserId(u.id);
+    try {
+      const result = await onForceLogoutUser(u.id);
+      if (!result.ok) {
+        setError(result.error || 'Spieler konnte nicht abgemeldet werden.');
+        return;
+      }
+      setNotice(
+        `„${u.rpName}“ wurde vollständig abgemeldet${
+          result.wasClockedIn ? ', ausgestempelt' : ''
+        }${result.removedFromVehicles ? ' und aus Fahrzeugbesatzungen entfernt' : ''}.`
+      );
+    } finally {
+      setBusyUserId(null);
+    }
+  };
 
   // Add form state (BF keeps G26.3/PA; switching to UKK switches to RD Ausbildungen)
   const [org, setOrg] = useState<UserOrg>('bf');
@@ -693,6 +725,22 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                               <Pencil className="w-3 h-3" />
                               <span>Bearbeiten</span>
                             </button>
+                            {!isSelf && onForceLogoutUser && (
+                              <button
+                                type="button"
+                                disabled={busyUserId === u.id}
+                                onClick={() => void handleForceLogoutRpUser(u)}
+                                title="Spieler ausstempeln, aus Fahrzeugen entfernen und sofort abmelden"
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                  u.clockedIn
+                                    ? 'border-amber-500/60 bg-amber-950/50 hover:bg-amber-900/70 text-amber-200'
+                                    : 'border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300'
+                                }`}
+                              >
+                                <LogOut className="w-3 h-3" />
+                                <span>Abmelden</span>
+                              </button>
+                            )}
                             {!isSelf &&
                               (confirmDeleteUserId === u.id ? (
                                 <span className="inline-flex items-center gap-1">

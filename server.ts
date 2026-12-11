@@ -93,6 +93,8 @@ const USER_ORGS_META_KEY = 'user_orgs';
 const FIREFIGHTER_ORGS_META_KEY = 'firefighter_orgs';
 const USER_RD_PROFILES_META_KEY = 'user_rd_profiles';
 const FIREFIGHTER_RD_PROFILES_META_KEY = 'firefighter_rd_profiles';
+const USER_TOKEN_INVALID_BEFORE_META_KEY = 'user_token_invalid_before';
+let userInvalidBeforeCache: Record<string, number> | null = null;
 
 interface StoredRdProfile {
   rdPrimaryQualification: string;
@@ -245,6 +247,40 @@ async function saveUserOrg(userId: string, org: UserOrg): Promise<void> {
   const current = await loadUserOrgs();
   current[userId] = org;
   await store.setMeta(USER_ORGS_META_KEY, JSON.stringify(current));
+}
+
+async function loadUserInvalidBeforeMap(): Promise<Record<string, number>> {
+  if (userInvalidBeforeCache) return userInvalidBeforeCache;
+  try {
+    const store = await ensureStore();
+    const raw = await store.getMeta(USER_TOKEN_INVALID_BEFORE_META_KEY);
+    if (!raw) {
+      userInvalidBeforeCache = {};
+      return userInvalidBeforeCache;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    const out: Record<string, number> = {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+          out[k] = v;
+        }
+      }
+    }
+    userInvalidBeforeCache = out;
+    return out;
+  } catch {
+    userInvalidBeforeCache = {};
+    return userInvalidBeforeCache;
+  }
+}
+
+async function setUserInvalidBefore(userId: string, timestampMs: number): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadUserInvalidBeforeMap();
+  current[userId] = timestampMs;
+  userInvalidBeforeCache = current;
+  await store.setMeta(USER_TOKEN_INVALID_BEFORE_META_KEY, JSON.stringify(current));
 }
 
 async function loadFirefighterOrgs(): Promise<Record<string, UserOrg>> {
@@ -521,6 +557,7 @@ function verifyPassword(password: string, stored: string): boolean {
 interface TokenPayload {
   uid: string;
   rpName: string;
+  iat?: number;
   exp: number;
 }
 
@@ -557,6 +594,16 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   // 1. Try RP session token first
   const rpPayload = verifyToken(token, secret);
   if (rpPayload) {
+    const invalidBeforeMap = await loadUserInvalidBeforeMap();
+    const invalidBefore = invalidBeforeMap[rpPayload.uid];
+    if (invalidBefore) {
+      const issuedAt =
+        typeof rpPayload.iat === 'number' && Number.isFinite(rpPayload.iat)
+          ? rpPayload.iat
+          : rpPayload.exp - TOKEN_TTL_MS;
+      if (issuedAt <= invalidBefore) return null;
+    }
+
     const row = await store.getUserById(rpPayload.uid);
     if (!row || row.deletedAt) return null;
 
@@ -591,6 +638,13 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   const existingByUid = await store.getUserByUid(uid);
   if (existingByUid) {
     if (existingByUid.deletedAt) return null;
+    const invalidBeforeMap = await loadUserInvalidBeforeMap();
+    const invalidBefore = invalidBeforeMap[existingByUid.id];
+    const tokenIatMs =
+      typeof decoded.iat === 'number' && Number.isFinite(decoded.iat) ? decoded.iat * 1000 : 0;
+    if (invalidBefore && tokenIatMs > 0 && tokenIatMs <= invalidBefore) {
+      return null;
+    }
     let effectiveRole = normalizeRole(existingByUid.role);
     if (isDesignatedAdminName(existingByUid.rpName) && effectiveRole !== 'admin') {
       await store.updateUser(existingByUid.id, { role: 'admin' });
@@ -965,7 +1019,11 @@ async function startServer() {
       broadcastEvent({ type: 'users:updated' });
 
       const secret = await getSessionSecret();
-      const token = signToken({ uid: id, rpName, exp: Date.now() + TOKEN_TTL_MS }, secret);
+      const nowMs = Date.now();
+      const token = signToken(
+        { uid: id, rpName, iat: nowMs, exp: nowMs + TOKEN_TTL_MS },
+        secret
+      );
 
       res.status(201).json({
         token,
@@ -1022,7 +1080,12 @@ async function startServer() {
       }
 
       const secret = await getSessionSecret();
-      const token = signToken({ uid: row.id, rpName: row.rpName, exp: Date.now() + TOKEN_TTL_MS }, secret);
+      const invalidBeforeMap = await loadUserInvalidBeforeMap();
+      const issuedAt = Math.max(Date.now(), (invalidBeforeMap[row.id] || 0) + 1);
+      const token = signToken(
+        { uid: row.id, rpName: row.rpName, iat: issuedAt, exp: issuedAt + TOKEN_TTL_MS },
+        secret
+      );
       const userOrgs = await loadUserOrgs();
 
       res.json({
@@ -2107,6 +2170,71 @@ async function startServer() {
     } catch (error) {
       console.error('Admin toggle role error:', error);
       res.status(500).json({ error: 'Rolle konnte nicht geändert werden.' });
+    }
+  });
+
+  app.post('/api/admin/users/:id/force-logout', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const store = await ensureStore();
+      const targetId = String(req.params.id || '').trim();
+      if (!targetId) {
+        res.status(400).json({ error: 'Ungültige Benutzer-ID.' });
+        return;
+      }
+      if (targetId === req.rpUser!.id) {
+        res.status(400).json({
+          error: 'Du kannst dich hier nicht selbst zwangsabmelden – nutze dafür einfach „Abmelden“.',
+        });
+        return;
+      }
+
+      const target = await store.getUserById(targetId);
+      if (!target || target.deletedAt) {
+        res.status(404).json({ error: 'Benutzer nicht gefunden.' });
+        return;
+      }
+
+      const weekInfo = await ensureWeeklyRollover();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const wasClockedIn = Boolean(target.clockedIn);
+      let sessionSeconds = 0;
+
+      if (wasClockedIn) {
+        if (target.clockedInAt) {
+          const startMs = new Date(target.clockedInAt).getTime();
+          if (Number.isFinite(startMs)) {
+            sessionSeconds = Math.max(
+              0,
+              Math.min(24 * 3600, Math.round((nowMs - startMs) / 1000))
+            );
+          }
+        }
+        await store.updateUser(targetId, { clockedIn: 0, clockedInAt: '' });
+        if (sessionSeconds > 0) {
+          await store.addDutyTime(weekInfo.weekKey, targetId, sessionSeconds, 1, nowIso);
+        }
+      }
+
+      const removedFromVehicles = await removeUserFromAllVehicles(target.id, target.rpName);
+      await setUserInvalidBefore(targetId, nowMs);
+
+      if (removedFromVehicles) {
+        broadcastEvent({ type: 'vehicles:updated' });
+      }
+      broadcastEvent({ type: 'users:updated' });
+
+      res.json({
+        ok: true,
+        id: targetId,
+        rpName: target.rpName,
+        wasClockedIn,
+        sessionSeconds,
+        removedFromVehicles,
+      });
+    } catch (error) {
+      console.error('Admin force-logout error:', error);
+      res.status(500).json({ error: 'Spieler konnte nicht abgemeldet werden.' });
     }
   });
 

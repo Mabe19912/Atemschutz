@@ -4,6 +4,7 @@ import {
   Download,
   HardDrive,
   HeartPulse,
+  LogOut,
   Pencil,
   RefreshCw,
   RotateCcw,
@@ -66,6 +67,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   // Edit modal & quick org toggle state
   const [editingUser, setEditingUser] = useState<AdminUserRow | null>(null);
   const [quickOrgBusyId, setQuickOrgBusyId] = useState<string | null>(null);
+  const [forceLogoutBusyId, setForceLogoutBusyId] = useState<string | null>(null);
 
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -174,6 +176,43 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setError('Verbindung zum Server fehlgeschlagen.');
     } finally {
       setQuickOrgBusyId(null);
+    }
+  };
+
+  const handleForceLogoutUser = async (target: AdminUserRow) => {
+    setError(null);
+    setNotice(null);
+    setForceLogoutBusyId(target.id);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}/force-logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        wasClockedIn?: boolean;
+        removedFromVehicles?: boolean;
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error || 'Spieler konnte nicht abgemeldet werden.');
+        return;
+      }
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === target.id ? { ...u, clockedIn: false, clockedInAt: '' } : u
+        )
+      );
+      setNotice(
+        `„${target.rpName}“ wurde vollständig abgemeldet${
+          data.wasClockedIn ? ', ausgestempelt' : ''
+        }${data.removedFromVehicles ? ' und aus Fahrzeugbesatzungen entfernt' : ''}.`
+      );
+      onUsersChanged?.();
+    } catch {
+      setError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setForceLogoutBusyId(null);
     }
   };
 
@@ -738,6 +777,25 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           <Pencil className="w-3 h-3" />
                           <span>Bearbeiten</span>
                         </button>
+
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            disabled={forceLogoutBusyId === u.id}
+                            onClick={() => void handleForceLogoutUser(u)}
+                            title="Spieler ausstempeln, aus Fahrzeugen entfernen und sofort abmelden"
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                              u.clockedIn
+                                ? 'border-amber-500/60 bg-amber-950/50 hover:bg-amber-900/70 text-amber-200'
+                                : 'border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300'
+                            }`}
+                          >
+                            <LogOut className="w-3 h-3" />
+                            <span>
+                              {forceLogoutBusyId === u.id ? 'Meldet ab...' : 'Abmelden'}
+                            </span>
+                          </button>
+                        )}
 
                         <button
                           type="button"

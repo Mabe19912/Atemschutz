@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'admin-spieler-abmelden',
+    accent: 'amber',
+    title: 'Admin-Abmeldung für Spieler:',
+    description:
+      'Jeder Admin kann vergessene Spieler direkt abmelden & ausstempeln (inkl. Fahrzeug-Abmeldung) – auf Startseiten, Dienstzeiten, Personal & Verwaltung',
+  },
+  {
     id: 'ukk-rd-ausbildungen',
     accent: 'rose',
     title: 'UKK Rettungsdienst-Ausbildungen:',
@@ -32,16 +39,9 @@ export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   },
   {
     id: 'bf-ukk-personal-trennung',
-    accent: 'amber',
+    accent: 'emerald',
     title: 'BF & UKK Personaltrennung:',
     description:
       'Pflichtauswahl der Organisation bei Registrierung & Personal-Anlage – BF behält G26.3/PA, UKK nutzt RD-Ausbildungen',
-  },
-  {
-    id: 'ukk-portal-notruf-feedback',
-    accent: 'emerald',
-    title: 'UKK-Portal, Notrufabfrage & Feedback:',
-    description:
-      'RD-Fahrzeugeinteilung (LNA bis KTW), Todesfeststellung, Dokumente, Disponenten-Alarmvorschläge & Feedback-Button',
   },
 ];

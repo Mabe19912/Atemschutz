@@ -1042,6 +1042,7 @@ export default function App() {
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
+      void refreshCurrentRpUser(rpToken);
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
       void refreshWeeklyDuty(rpToken, true);
@@ -1079,6 +1080,7 @@ export default function App() {
     void refreshRdRoster(rpToken, false);
     void refreshUkkDocuments(rpToken, false);
     const id = window.setInterval(() => {
+      void refreshCurrentRpUser(rpToken);
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
       void refreshVehicles(rpToken, true);
@@ -1230,11 +1232,64 @@ export default function App() {
       const res = await fetch('/api/auth/me', {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        setRpToken(null);
+        setRpUser(null);
+        rpHydratedRef.current = false;
+        resetSessionWorkspace();
+        setAuthError(
+          'Du wurdest von einem Administrator abgemeldet. Bitte melde dich bei Bedarf neu an.'
+        );
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as { user?: RpUser };
       if (data.user) setRpUser(data.user);
     } catch {
       // ignore transient error
+    }
+  };
+
+  const handleAdminForceLogoutUser = async (
+    targetUserId: string
+  ): Promise<{
+    ok: boolean;
+    error?: string;
+    rpName?: string;
+    wasClockedIn?: boolean;
+    removedFromVehicles?: boolean;
+  }> => {
+    if (!rpToken || rpUser?.role !== 'admin') {
+      return { ok: false, error: 'Nur Administratoren können andere Spieler abmelden.' };
+    }
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}/force-logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        rpName?: string;
+        wasClockedIn?: boolean;
+        removedFromVehicles?: boolean;
+        error?: string;
+      };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Spieler konnte nicht abgemeldet werden.' };
+      }
+      void refreshClockedInUsers(rpToken);
+      void refreshRegisteredUsers(rpToken);
+      void refreshWeeklyDuty(rpToken, true);
+      void refreshVehicles(rpToken, true);
+      setAdminRefreshSignal((n) => n + 1);
+      return {
+        ok: true,
+        rpName: data.rpName,
+        wasClockedIn: Boolean(data.wasClockedIn),
+        removedFromVehicles: Boolean(data.removedFromVehicles),
+      };
+    } catch {
+      return { ok: false, error: 'Verbindung zum Server fehlgeschlagen.' };
     }
   };
 
@@ -3095,6 +3150,9 @@ export default function App() {
                   documentsCount={ukkDocuments.length}
                   onClockIn={() => void handleClockIn()}
                   onClockOut={() => void handleClockOut()}
+                  onForceLogoutUser={
+                    rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                  }
                   onNavigate={(tab) => selectUkkTab(tab)}
                   onSwitchToBf={() => {
                     setActivePortal('bf');
@@ -3147,6 +3205,9 @@ export default function App() {
                   rpToken={rpToken}
                   rpUser={rpUser}
                   onUsersChanged={handleUsersChanged}
+                  onForceLogoutUser={
+                    rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                  }
                   onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
                   onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
                   onOpenAdmin={
@@ -3179,7 +3240,11 @@ export default function App() {
                   squads={squads}
                   nowMs={nowMs}
                   currentUserId={rpUser?.id}
+                  isAdmin={rpUser?.role === 'admin' && Boolean(rpToken)}
                   orgFilter="ukk"
+                  onForceLogoutUser={
+                    rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                  }
                   onRefresh={() => {
                     if (rpToken) void refreshWeeklyDuty(rpToken, false);
                   }}
@@ -3197,6 +3262,7 @@ export default function App() {
                     void refreshRegisteredUsers(rpToken);
                     void refreshClockedInUsers(rpToken);
                     void refreshWeeklyDuty(rpToken, true);
+                    void refreshVehicles(rpToken, true);
                     void refreshCurrentRpUser(rpToken);
                   }}
                 />
@@ -3222,6 +3288,9 @@ export default function App() {
               dutyLoading={dutyLoading}
               onClockIn={() => void handleClockIn()}
               onClockOut={() => void handleClockOut()}
+              onForceLogoutUser={
+                rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+              }
               onSetVehicleStatus={handleSetVehicleStatus}
               onJoinVehicle={handleJoinVehicle}
               onLeaveVehicle={handleLeaveVehicle}
@@ -3622,6 +3691,9 @@ export default function App() {
               rpToken={rpToken}
               rpUser={rpUser}
               onUsersChanged={handleUsersChanged}
+              onForceLogoutUser={
+                rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+              }
               onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
               onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
               onClearAllFirefighters={() => void handleClearAllFirefighters()}
@@ -3662,7 +3734,11 @@ export default function App() {
               squads={squads}
               nowMs={nowMs}
               currentUserId={rpUser?.id}
+              isAdmin={rpUser?.role === 'admin' && Boolean(rpToken)}
               orgFilter="bf"
+              onForceLogoutUser={
+                rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+              }
               onRefresh={() => {
                 if (rpToken) void refreshWeeklyDuty(rpToken, false);
               }}
@@ -3732,6 +3808,7 @@ export default function App() {
                 void refreshRegisteredUsers(rpToken);
                 void refreshClockedInUsers(rpToken);
                 void refreshWeeklyDuty(rpToken, true);
+                void refreshVehicles(rpToken, true);
                 void refreshCurrentRpUser(rpToken);
               }}
             />

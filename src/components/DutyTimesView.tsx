@@ -3,6 +3,7 @@ import {
   CalendarClock,
   Clock,
   Flame,
+  LogOut,
   RefreshCw,
   Search,
   Shield,
@@ -42,7 +43,15 @@ interface DutyTimesViewProps {
   squads: Squad[];
   nowMs: number;
   currentUserId?: string;
+  isAdmin?: boolean;
   orgFilter?: 'bf' | 'ukk';
+  onForceLogoutUser?: (userId: string) => Promise<{
+    ok: boolean;
+    error?: string;
+    rpName?: string;
+    wasClockedIn?: boolean;
+    removedFromVehicles?: boolean;
+  }>;
   onRefresh: () => void;
 }
 
@@ -76,11 +85,39 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   squads,
   nowMs,
   currentUserId,
+  isAdmin = false,
   orgFilter,
+  onForceLogoutUser,
   onRefresh,
 }) => {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'scba'>('all');
+  const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const canForceLogout = Boolean(isAdmin && onForceLogoutUser);
+
+  const handleForceLogout = async (entry: WeeklyDutyEntry) => {
+    if (!onForceLogoutUser) return;
+    setActionNotice(null);
+    setActionError(null);
+    setBusyLogoutId(entry.id);
+    try {
+      const result = await onForceLogoutUser(entry.id);
+      if (!result.ok) {
+        setActionError(result.error || 'Spieler konnte nicht abgemeldet werden.');
+        return;
+      }
+      setActionNotice(
+        `„${entry.rpName}“ wurde vollständig abgemeldet${
+          result.wasClockedIn ? ', ausgestempelt' : ''
+        }${result.removedFromVehicles ? ' und aus Fahrzeugbesatzungen entfernt' : ''}.`
+      );
+    } finally {
+      setBusyLogoutId(null);
+    }
+  };
 
   const activeScbaByName = useMemo(() => {
     const map = new Map<string, { seconds: number; callsign: string }>();
@@ -221,6 +258,18 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         </div>
       </div>
 
+      {actionError && (
+        <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-4 py-2.5 text-xs text-red-200">
+          {actionError}
+        </div>
+      )}
+
+      {actionNotice && (
+        <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200">
+          {actionNotice}
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
@@ -350,6 +399,9 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Dienstzeit (Woche)</th>
                   <th className="py-3 px-4">Atemschutzzeit (Woche)</th>
+                  {canForceLogout && (
+                    <th className="py-3 px-4 text-right">Admin-Aktion</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -435,6 +487,35 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                             : 'AGT-Einsätze'}
                         </div>
                       </td>
+
+                      {canForceLogout && (
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          {isMe ? (
+                            <span className="text-[11px] text-slate-600">—</span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyLogoutId === entry.id}
+                              onClick={() => void handleForceLogout(entry)}
+                              title="Spieler ausstempeln, aus Fahrzeugen entfernen und sofort abmelden"
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                entry.clockedIn
+                                  ? 'border-amber-500/60 bg-amber-950/50 hover:bg-amber-900/70 text-amber-200'
+                                  : 'border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300'
+                              }`}
+                            >
+                              <LogOut className="w-3.5 h-3.5" />
+                              <span>
+                                {busyLogoutId === entry.id
+                                  ? 'Meldet ab...'
+                                  : entry.clockedIn
+                                  ? 'Ausstempeln & Abmelden'
+                                  : 'Abmelden'}
+                              </span>
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

@@ -69,6 +69,13 @@ interface StartPageViewProps {
   dutyLoading?: boolean;
   onClockIn?: () => void;
   onClockOut?: () => void;
+  onForceLogoutUser?: (userId: string) => Promise<{
+    ok: boolean;
+    error?: string;
+    rpName?: string;
+    wasClockedIn?: boolean;
+    removedFromVehicles?: boolean;
+  }>;
   onSetVehicleStatus: (vehicleId: string, status: VehicleStatus) => Promise<string | null>;
   onJoinVehicle: (vehicleId: string) => Promise<string | null>;
   onLeaveVehicle: (vehicleId: string) => Promise<string | null>;
@@ -117,6 +124,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
   dutyLoading = false,
   onClockIn,
   onClockOut,
+  onForceLogoutUser,
   onSetVehicleStatus,
   onJoinVehicle,
   onLeaveVehicle,
@@ -127,6 +135,25 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
   onLoadDemoIncident,
   onOpenLogin,
 }) => {
+  const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
+  const [logoutFeedback, setLogoutFeedback] = useState<string | null>(null);
+  const isAdmin = rpUser?.role === 'admin' && Boolean(onForceLogoutUser);
+
+  const handleForceLogout = async (u: DutyUser) => {
+    if (!onForceLogoutUser) return;
+    setLogoutFeedback(null);
+    setBusyLogoutId(u.id);
+    try {
+      const res = await onForceLogoutUser(u.id);
+      setLogoutFeedback(
+        res.ok
+          ? `„${u.rpName}“ wurde abgemeldet und ausgestempelt.`
+          : res.error || 'Abmelden fehlgeschlagen.'
+      );
+    } finally {
+      setBusyLogoutId(null);
+    }
+  };
   const [weather, setWeather] = useState<KoelnWeatherData | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
   const [weatherError, setWeatherError] = useState<string | null>(null);
@@ -365,13 +392,41 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 <strong className="text-slate-200">{clockedInUsers.length}</strong>
               </span>
               {clockedInUsers.length > 0 && (
-                <span className="text-slate-500">
-                  ({clockedInUsers.map((u) => u.rpName).join(', ')})
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {clockedInUsers.map((u) => {
+                    const isSelf = u.id === rpUser.id;
+                    return (
+                      <span
+                        key={u.id}
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-800 bg-slate-950 text-[11px] text-slate-200"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        <span>{u.rpName}</span>
+                        {isAdmin && !isSelf && (
+                          <button
+                            type="button"
+                            disabled={busyLogoutId === u.id}
+                            onClick={() => void handleForceLogout(u)}
+                            title={`${u.rpName} abmelden & ausstempeln`}
+                            className="inline-flex items-center gap-0.5 ml-0.5 px-1.5 py-0.5 rounded border border-amber-600/50 bg-amber-950/50 hover:bg-amber-900/70 text-[10px] font-medium text-amber-200 transition-colors disabled:opacity-50"
+                          >
+                            <LogOut className="w-2.5 h-2.5" />
+                            <span>{busyLogoutId === u.id ? '...' : 'Abmelden'}</span>
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
         </div>
+        {logoutFeedback && (
+          <div className="mt-3 rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+            {logoutFeedback}
+          </div>
+        )}
       </section>
 
       {/* Fahrzeug-Reiter (1-Klick Einsatzbereit & Besatzung) */}
