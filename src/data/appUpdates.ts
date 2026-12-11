@@ -17,11 +17,18 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
-    id: 'admin-spieler-abmelden',
-    accent: 'amber',
-    title: 'Admin-Abmeldung für Spieler:',
+    id: 'discord-button-start-login',
+    accent: 'sky',
+    title: 'Discord-Button integriert:',
     description:
-      'Jeder Admin kann vergessene Spieler direkt abmelden & ausstempeln (inkl. Fahrzeug-Abmeldung) – auf Startseiten, Dienstzeiten, Personal & Verwaltung',
+      'Direkter Zugang zum Discord-Server jetzt auf der Anmeldeseite sowie auf den Startseiten von BF Köln & UKK Köln',
+  },
+  {
+    id: 'admin-dienstzeit-beenden',
+    accent: 'amber',
+    title: 'Dienstzeit beenden & Admin-Abmeldung:',
+    description:
+      'Jeder Admin kann vergessene Schichten direkt unter Benutzerverwaltung, auf den Startseiten (BF & UKK) sowie in Dienstzeiten beenden',
   },
   {
     id: 'ukk-rd-ausbildungen',
@@ -32,16 +39,9 @@ export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   },
   {
     id: 'admin-vollverwaltung-bf-ukk',
-    accent: 'sky',
-    title: 'Admin-Vollbearbeitung & Zuweisung:',
-    description:
-      'Admins können bestehendes Personal vollständig bearbeiten, löschen und mit 1 Klick zwischen BF Köln & UKK Köln zuweisen',
-  },
-  {
-    id: 'bf-ukk-personal-trennung',
     accent: 'emerald',
-    title: 'BF & UKK Personaltrennung:',
+    title: 'BF & UKK Personaltrennung & Zuweisung:',
     description:
-      'Pflichtauswahl der Organisation bei Registrierung & Personal-Anlage – BF behält G26.3/PA, UKK nutzt RD-Ausbildungen',
+      'Pflichtauswahl BF/UKK bei Registrierung & Personal-Anlage sowie 1-Klick-Zuweisung und Vollbearbeitung durch Admins',
   },
 ];

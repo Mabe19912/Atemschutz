@@ -1293,6 +1293,52 @@ export default function App() {
     }
   };
 
+  const handleAdminClockOutUser = async (
+    targetUserId: string
+  ): Promise<{
+    ok: boolean;
+    error?: string;
+    rpName?: string;
+    wasClockedIn?: boolean;
+    removedFromVehicles?: boolean;
+  }> => {
+    if (!rpToken || rpUser?.role !== 'admin') {
+      return { ok: false, error: 'Nur Administratoren können Dienstzeiten beenden.' };
+    }
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}/clock-out`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        rpName?: string;
+        wasClockedIn?: boolean;
+        removedFromVehicles?: boolean;
+        error?: string;
+      };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Dienstzeit konnte nicht beendet werden.' };
+      }
+      if (targetUserId === rpUser.id) {
+        setRpUser((prev) => (prev ? { ...prev, clockedIn: false, clockedInAt: '' } : prev));
+      }
+      void refreshClockedInUsers(rpToken);
+      void refreshRegisteredUsers(rpToken);
+      void refreshWeeklyDuty(rpToken, true);
+      void refreshVehicles(rpToken, true);
+      setAdminRefreshSignal((n) => n + 1);
+      return {
+        ok: true,
+        rpName: data.rpName,
+        wasClockedIn: Boolean(data.wasClockedIn),
+        removedFromVehicles: Boolean(data.removedFromVehicles),
+      };
+    } catch {
+      return { ok: false, error: 'Verbindung zum Server fehlgeschlagen.' };
+    }
+  };
+
   const handleRpLoginSuccess = async (token: string, nextRpUser: RpUser) => {
     setRpToken(token);
     setRpUser(nextRpUser);
@@ -3145,11 +3191,15 @@ export default function App() {
                   isDutyClockedIn={isDutyClockedIn}
                   dutyClockedInAt={effectiveClockedInAt}
                   clockedInUsers={ukkClockedInUsers}
+                  allClockedInUsers={clockedInUsers}
                   dutyLoading={dutyLoading}
                   rdRoster={rdRoster}
                   documentsCount={ukkDocuments.length}
                   onClockIn={() => void handleClockIn()}
                   onClockOut={() => void handleClockOut()}
+                  onClockOutUser={
+                    rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+                  }
                   onForceLogoutUser={
                     rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
                   }
@@ -3242,6 +3292,9 @@ export default function App() {
                   currentUserId={rpUser?.id}
                   isAdmin={rpUser?.role === 'admin' && Boolean(rpToken)}
                   orgFilter="ukk"
+                  onClockOutUser={
+                    rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+                  }
                   onForceLogoutUser={
                     rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
                   }
@@ -3285,9 +3338,13 @@ export default function App() {
               isDutyClockedIn={isDutyClockedIn}
               dutyClockedInAt={effectiveClockedInAt}
               clockedInUsers={bfClockedInUsers}
+              allClockedInUsers={clockedInUsers}
               dutyLoading={dutyLoading}
               onClockIn={() => void handleClockIn()}
               onClockOut={() => void handleClockOut()}
+              onClockOutUser={
+                rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+              }
               onForceLogoutUser={
                 rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
               }
@@ -3736,6 +3793,9 @@ export default function App() {
               currentUserId={rpUser?.id}
               isAdmin={rpUser?.role === 'admin' && Boolean(rpToken)}
               orgFilter="bf"
+              onClockOutUser={
+                rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+              }
               onForceLogoutUser={
                 rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
               }

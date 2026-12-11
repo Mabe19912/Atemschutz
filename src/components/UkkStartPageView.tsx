@@ -18,6 +18,7 @@ import {
   PhoneCall,
   RefreshCw,
   Stethoscope,
+  StopCircle,
   Thermometer,
   Wind,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import {
   RD_LEVEL_4_RTW_UNITS,
   type RdRosterState,
 } from '../data/rdRosterStructure';
+import { DiscordButton } from './DiscordButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
 
 interface KoelnWeatherData {
@@ -65,11 +67,19 @@ interface UkkStartPageViewProps {
   isDutyClockedIn: boolean;
   dutyClockedInAt?: string;
   clockedInUsers: DutyUser[];
+  allClockedInUsers?: DutyUser[];
   dutyLoading: boolean;
   rdRoster: RdRosterState;
   documentsCount: number;
   onClockIn: () => void;
   onClockOut: () => void;
+  onClockOutUser?: (userId: string) => Promise<{
+    ok: boolean;
+    error?: string;
+    rpName?: string;
+    wasClockedIn?: boolean;
+    removedFromVehicles?: boolean;
+  }>;
   onForceLogoutUser?: (userId: string) => Promise<{
     ok: boolean;
     error?: string;
@@ -89,18 +99,49 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
   isDutyClockedIn,
   dutyClockedInAt,
   clockedInUsers,
+  allClockedInUsers,
   dutyLoading,
   rdRoster,
   documentsCount,
   onClockIn,
   onClockOut,
+  onClockOutUser,
   onForceLogoutUser,
   onNavigate,
   onSwitchToBf,
 }) => {
   const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
   const [logoutFeedback, setLogoutFeedback] = useState<string | null>(null);
-  const isAdmin = rpUser?.role === 'admin' && Boolean(onForceLogoutUser);
+  const isAdmin = rpUser?.role === 'admin' && Boolean(onClockOutUser || onForceLogoutUser);
+  const visibleClockedInUsers =
+    isAdmin && Array.isArray(allClockedInUsers) ? allClockedInUsers : clockedInUsers;
+
+  const formatRunningShift = (clockedInAt?: string): string => {
+    if (!clockedInAt) return '';
+    const startMs = new Date(clockedInAt).getTime();
+    if (!Number.isFinite(startMs)) return '';
+    const sec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const handleAdminClockOut = async (u: DutyUser) => {
+    if (!onClockOutUser) return;
+    setLogoutFeedback(null);
+    setBusyLogoutId(u.id);
+    try {
+      const res = await onClockOutUser(u.id);
+      setLogoutFeedback(
+        res.ok
+          ? `Dienstzeit von „${u.rpName}“ wurde beendet und verbucht.`
+          : res.error || 'Dienstzeit konnte nicht beendet werden.'
+      );
+    } finally {
+      setBusyLogoutId(null);
+    }
+  };
 
   const handleForceLogout = async (u: DutyUser) => {
     if (!onForceLogoutUser) return;
@@ -337,48 +378,106 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
             <span>Zur Berufsfeuerwehr Köln</span>
           </button>
 
-          {rpUser && (
-            <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span>
-                Eingestempelt im Dienst:{' '}
-                <strong className="text-slate-200 font-mono tabular-nums">
-                  {clockedInUsers.length}
-                </strong>
-              </span>
-              {clockedInUsers.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {clockedInUsers.map((u) => {
-                    const isSelf = u.id === rpUser.id;
-                    return (
-                      <span
-                        key={u.id}
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-800 bg-slate-950 text-[11px] text-slate-200"
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        <span>{u.rpName}</span>
-                        {isAdmin && !isSelf && (
-                          <button
-                            type="button"
-                            disabled={busyLogoutId === u.id}
-                            onClick={() => void handleForceLogout(u)}
-                            title={`${u.rpName} abmelden & ausstempeln`}
-                            className="inline-flex items-center gap-0.5 ml-0.5 px-1.5 py-0.5 rounded border border-amber-600/50 bg-amber-950/50 hover:bg-amber-900/70 text-[10px] font-medium text-amber-200 transition-colors disabled:opacity-50"
-                          >
-                            <LogOut className="w-2.5 h-2.5" />
-                            <span>{busyLogoutId === u.id ? '...' : 'Abmelden'}</span>
-                          </button>
-                        )}
-                      </span>
-                    );
-                  })}
-                </div>
+          <DiscordButton label="Discord" />
+        </div>
+
+        {/* Aktuell im Dienst – für Admins mit direktem „Dienstzeit beenden“-Button */}
+        {rpUser && (
+          <div className="mt-4 pt-4 border-t border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="inline-flex items-center gap-2 font-medium text-slate-200">
+                <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                <span>
+                  Aktuell im Dienst eingestempelt:{' '}
+                  <strong className="text-white font-mono tabular-nums">
+                    {visibleClockedInUsers.length}
+                  </strong>
+                </span>
+              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('ukk_admin')}
+                  className="text-[11px] text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                >
+                  Alle in Benutzerverwaltung verwalten →
+                </button>
               )}
             </div>
-          )}
-        </div>
-        {logoutFeedback && (
-          <div className="mt-3 rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
-            {logoutFeedback}
+
+            {visibleClockedInUsers.length === 0 ? (
+              <div className="text-xs text-slate-500">
+                Aktuell ist niemand im Dienst eingestempelt.
+                {isAdmin
+                  ? ' Sobald Spieler eingestempelt sind, kannst du hier oder unter Benutzerverwaltung ihre Dienstzeit beenden.'
+                  : ''}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {visibleClockedInUsers.map((u) => {
+                  const isSelf = u.id === rpUser.id;
+                  const running = formatRunningShift(u.clockedInAt);
+                  const isUkk = u.org === 'ukk';
+                  return (
+                    <div
+                      key={u.id}
+                      className="inline-flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950/90 text-xs text-slate-200"
+                    >
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span className="font-medium text-white">{u.rpName}</span>
+                      {isAdmin && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                            isUkk
+                              ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
+                              : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                          }`}
+                        >
+                          {isUkk ? 'UKK' : 'BF'}
+                        </span>
+                      )}
+                      {running && (
+                        <span className="font-mono tabular-nums text-[11px] text-emerald-300">
+                          {running}
+                        </span>
+                      )}
+                      {isAdmin && onClockOutUser && (
+                        <button
+                          type="button"
+                          disabled={busyLogoutId === u.id}
+                          onClick={() => void handleAdminClockOut(u)}
+                          title={`Dienstzeit von ${u.rpName} beenden & verbuchen`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-[11px] font-semibold text-slate-950 transition-colors disabled:opacity-50"
+                        >
+                          <StopCircle className="w-3 h-3" />
+                          <span>
+                            {busyLogoutId === u.id ? '...' : 'Dienstzeit beenden'}
+                          </span>
+                        </button>
+                      )}
+                      {isAdmin && !isSelf && onForceLogoutUser && (
+                        <button
+                          type="button"
+                          disabled={busyLogoutId === u.id}
+                          onClick={() => void handleForceLogout(u)}
+                          title={`${u.rpName} komplett abmelden (inkl. Sitzung beenden)`}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-700 bg-slate-900 hover:border-amber-500/60 hover:text-amber-200 text-[10px] text-slate-300 transition-colors disabled:opacity-50"
+                        >
+                          <LogOut className="w-2.5 h-2.5" />
+                          <span>Abmelden</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {logoutFeedback && (
+              <div className="rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+                {logoutFeedback}
+              </div>
+            )}
           </div>
         )}
       </section>

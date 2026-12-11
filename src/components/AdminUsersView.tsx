@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
+  Clock,
   Download,
   HardDrive,
   HeartPulse,
@@ -10,6 +11,7 @@ import {
   RotateCcw,
   Search,
   Shield,
+  StopCircle,
   Trash2,
   Upload,
   UserPlus,
@@ -67,7 +69,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   // Edit modal & quick org toggle state
   const [editingUser, setEditingUser] = useState<AdminUserRow | null>(null);
   const [quickOrgBusyId, setQuickOrgBusyId] = useState<string | null>(null);
+  const [clockOutBusyId, setClockOutBusyId] = useState<string | null>(null);
   const [forceLogoutBusyId, setForceLogoutBusyId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -119,8 +123,31 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     return () => window.clearInterval(timer);
   }, [loadUsers]);
 
+  useEffect(() => {
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, []);
+
   const bfCount = useMemo(() => users.filter((u) => u.org !== 'ukk').length, [users]);
   const ukkCount = useMemo(() => users.filter((u) => u.org === 'ukk').length, [users]);
+  const clockedInUsers = useMemo(
+    () =>
+      users
+        .filter((u) => u.clockedIn)
+        .sort((a, b) => a.rpName.localeCompare(b.rpName, 'de')),
+    [users]
+  );
+
+  const formatShiftDuration = (clockedInAt?: string): string => {
+    if (!clockedInAt) return '00:00:00';
+    const startMs = new Date(clockedInAt).getTime();
+    if (!Number.isFinite(startMs)) return '00:00:00';
+    const sec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -176,6 +203,43 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setError('Verbindung zum Server fehlgeschlagen.');
     } finally {
       setQuickOrgBusyId(null);
+    }
+  };
+
+  const handleClockOutUser = async (target: AdminUserRow) => {
+    setError(null);
+    setNotice(null);
+    setClockOutBusyId(target.id);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}/clock-out`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        wasClockedIn?: boolean;
+        removedFromVehicles?: boolean;
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error || 'Dienstzeit konnte nicht beendet werden.');
+        return;
+      }
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === target.id ? { ...u, clockedIn: false, clockedInAt: '' } : u
+        )
+      );
+      setNotice(
+        `Die Dienstzeit von „${target.rpName}“ wurde beendet und verbucht${
+          data.removedFromVehicles ? ' (inkl. Fahrzeug-Abmeldung)' : ''
+        }.`
+      );
+      onUsersChanged?.();
+    } catch {
+      setError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setClockOutBusyId(null);
     }
   };
 
@@ -481,6 +545,98 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         </div>
       )}
 
+      {/* Aktuell im Dienst – Dienstzeit direkt beenden */}
+      <section className="rounded-xl border border-amber-500/35 bg-slate-900 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-amber-950/15">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-amber-400" />
+            <span className="text-sm font-semibold text-white">
+              Aktuell im Dienst – Dienstzeit beenden ({clockedInUsers.length})
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            Vergessene Schichten hier mit 1 Klick beenden & verbuchen
+          </span>
+        </div>
+        {clockedInUsers.length === 0 ? (
+          <div className="px-5 py-3.5 text-xs text-slate-400">
+            Aktuell ist kein Mitarbeiter im Dienst eingestempelt. Sobald Spieler eingestempelt sind, kannst du hier ihre Dienstzeit direkt beenden.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-800">
+            {clockedInUsers.map((u) => {
+              const isSelf = u.id === currentUser.id;
+              const isUkk = u.org === 'ukk';
+              const sinceLabel = u.clockedInAt
+                ? new Date(u.clockedInAt).toLocaleTimeString('de-DE', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : '';
+              return (
+                <div
+                  key={u.id}
+                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-slate-800/30"
+                >
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                    <span className="font-semibold text-white">{u.rpName}</span>
+                    {isSelf && (
+                      <span className="text-[10px] font-mono text-amber-400">(Du)</span>
+                    )}
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium border ${
+                        isUkk
+                          ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
+                          : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                      }`}
+                    >
+                      {isUkk ? 'UKK Köln' : 'BF Köln'}
+                    </span>
+                    <span className="text-slate-400">
+                      {[u.rank, u.station].filter(Boolean).join(' · ')}
+                    </span>
+                    <span className="font-mono tabular-nums text-emerald-300 bg-emerald-950/40 border border-emerald-700/40 px-2 py-0.5 rounded">
+                      {sinceLabel ? `seit ${sinceLabel} · ` : ''}
+                      {formatShiftDuration(u.clockedInAt)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={clockOutBusyId === u.id}
+                      onClick={() => void handleClockOutUser(u)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-xs font-semibold text-slate-950 transition-colors"
+                    >
+                      <StopCircle className="w-3.5 h-3.5" />
+                      <span>
+                        {clockOutBusyId === u.id ? 'Wird beendet...' : 'Dienstzeit beenden'}
+                      </span>
+                    </button>
+
+                    {!isSelf && (
+                      <button
+                        type="button"
+                        disabled={forceLogoutBusyId === u.id}
+                        onClick={() => void handleForceLogoutUser(u)}
+                        title="Dienstzeit beenden UND Spielersitzung komplett abmelden"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-[11px] font-medium text-slate-200 transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5 text-amber-400" />
+                        <span>
+                          {forceLogoutBusyId === u.id ? 'Meldet ab...' : 'Komplett abmelden'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
           <UserPlus className="w-4 h-4 text-amber-400" />
@@ -730,15 +886,31 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={
-                            u.clockedIn
-                              ? 'text-emerald-400 font-medium'
-                              : 'text-slate-500'
-                          }
-                        >
-                          {u.clockedIn ? 'Eingestempelt' : 'Nicht im Dienst'}
-                        </span>
+                        {u.clockedIn ? (
+                          <div className="flex flex-col items-start gap-1.5">
+                            <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                              <span>
+                                Eingestempelt ({formatShiftDuration(u.clockedInAt)})
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={clockOutBusyId === u.id}
+                              onClick={() => void handleClockOutUser(u)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[11px] font-semibold text-slate-950 transition-colors whitespace-nowrap"
+                            >
+                              <StopCircle className="w-3 h-3" />
+                              <span>
+                                {clockOutBusyId === u.id
+                                  ? 'Beendet...'
+                                  : 'Dienstzeit beenden'}
+                              </span>
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-slate-500">Nicht im Dienst</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -754,7 +926,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       <td className="px-4 py-3 font-mono text-slate-400">
                         {new Date(u.createdAt).toLocaleDateString('de-DE')}
                       </td>
-                      <td className="px-5 py-3 text-right space-x-1.5 whitespace-nowrap">
+                      <td className="px-5 py-3 text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <button
                           type="button"
                           disabled={quickOrgBusyId === u.id}
@@ -783,16 +956,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             type="button"
                             disabled={forceLogoutBusyId === u.id}
                             onClick={() => void handleForceLogoutUser(u)}
-                            title="Spieler ausstempeln, aus Fahrzeugen entfernen und sofort abmelden"
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-50 ${
-                              u.clockedIn
-                                ? 'border-amber-500/60 bg-amber-950/50 hover:bg-amber-900/70 text-amber-200'
-                                : 'border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300'
-                            }`}
+                            title="Spieler ausstempeln, aus Fahrzeugen entfernen und Sitzung komplett abmelden"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300 text-[11px] font-medium transition-colors disabled:opacity-50"
                           >
                             <LogOut className="w-3 h-3" />
                             <span>
-                              {forceLogoutBusyId === u.id ? 'Meldet ab...' : 'Abmelden'}
+                              {forceLogoutBusyId === u.id ? 'Meldet ab...' : 'Sitzung abmelden'}
                             </span>
                           </button>
                         )}
@@ -839,6 +1008,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             <span>Deaktivieren</span>
                           </button>
                         )}
+                        </div>
                       </td>
                     </tr>
                   );

@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Search,
   Shield,
+  StopCircle,
   Users,
 } from 'lucide-react';
 import type { Squad } from '../types/asu';
@@ -45,6 +46,13 @@ interface DutyTimesViewProps {
   currentUserId?: string;
   isAdmin?: boolean;
   orgFilter?: 'bf' | 'ukk';
+  onClockOutUser?: (userId: string) => Promise<{
+    ok: boolean;
+    error?: string;
+    rpName?: string;
+    wasClockedIn?: boolean;
+    removedFromVehicles?: boolean;
+  }>;
   onForceLogoutUser?: (userId: string) => Promise<{
     ok: boolean;
     error?: string;
@@ -87,6 +95,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   currentUserId,
   isAdmin = false,
   orgFilter,
+  onClockOutUser,
   onForceLogoutUser,
   onRefresh,
 }) => {
@@ -96,7 +105,28 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const canForceLogout = Boolean(isAdmin && onForceLogoutUser);
+  const canForceLogout = Boolean(isAdmin && (onClockOutUser || onForceLogoutUser));
+
+  const handleClockOut = async (entry: WeeklyDutyEntry) => {
+    if (!onClockOutUser) return;
+    setActionNotice(null);
+    setActionError(null);
+    setBusyLogoutId(entry.id);
+    try {
+      const result = await onClockOutUser(entry.id);
+      if (!result.ok) {
+        setActionError(result.error || 'Dienstzeit konnte nicht beendet werden.');
+        return;
+      }
+      setActionNotice(
+        `Die Dienstzeit von „${entry.rpName}“ wurde beendet und verbucht${
+          result.removedFromVehicles ? ' (inkl. Fahrzeug-Abmeldung)' : ''
+        }.`
+      );
+    } finally {
+      setBusyLogoutId(null);
+    }
+  };
 
   const handleForceLogout = async (entry: WeeklyDutyEntry) => {
     if (!onForceLogoutUser) return;
@@ -490,30 +520,39 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
 
                       {canForceLogout && (
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          {isMe ? (
-                            <span className="text-[11px] text-slate-600">—</span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busyLogoutId === entry.id}
-                              onClick={() => void handleForceLogout(entry)}
-                              title="Spieler ausstempeln, aus Fahrzeugen entfernen und sofort abmelden"
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors disabled:opacity-50 ${
-                                entry.clockedIn
-                                  ? 'border-amber-500/60 bg-amber-950/50 hover:bg-amber-900/70 text-amber-200'
-                                  : 'border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300'
-                              }`}
-                            >
-                              <LogOut className="w-3.5 h-3.5" />
-                              <span>
-                                {busyLogoutId === entry.id
-                                  ? 'Meldet ab...'
-                                  : entry.clockedIn
-                                  ? 'Ausstempeln & Abmelden'
-                                  : 'Abmelden'}
-                              </span>
-                            </button>
-                          )}
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {entry.clockedIn && onClockOutUser && (
+                              <button
+                                type="button"
+                                disabled={busyLogoutId === entry.id}
+                                onClick={() => void handleClockOut(entry)}
+                                title="Dienstzeit sofort beenden und verbuchen"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[11px] font-semibold text-slate-950 transition-colors disabled:opacity-50"
+                              >
+                                <StopCircle className="w-3.5 h-3.5" />
+                                <span>
+                                  {busyLogoutId === entry.id
+                                    ? 'Beendet...'
+                                    : 'Dienstzeit beenden'}
+                                </span>
+                              </button>
+                            )}
+                            {!isMe && onForceLogoutUser && (
+                              <button
+                                type="button"
+                                disabled={busyLogoutId === entry.id}
+                                onClick={() => void handleForceLogout(entry)}
+                                title="Spieler komplett abmelden (inkl. Sitzung beenden)"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300 text-[11px] font-medium transition-colors disabled:opacity-50"
+                              >
+                                <LogOut className="w-3.5 h-3.5" />
+                                <span>Abmelden</span>
+                              </button>
+                            )}
+                            {isMe && !entry.clockedIn && (
+                              <span className="text-[11px] text-slate-600">—</span>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>

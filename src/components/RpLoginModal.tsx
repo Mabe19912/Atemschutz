@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Building2, HeartPulse, Lock, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { DiscordButton } from './DiscordButton';
 
 export type UserOrg = 'bf' | 'ukk';
 
@@ -350,21 +351,25 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
         </button>
       </form>
 
-      <div className="border-t border-slate-800 pt-3 flex items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 text-slate-500">
-          <Lock className="w-3.5 h-3.5" />
-          <span>Alternativ:</span>
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            if (!fullScreenGate && onClose) onClose();
-            onGoogleSync();
-          }}
-          className="text-slate-300 hover:text-amber-400 underline transition-colors"
-        >
-          Mit Google Cloud-Sync anmelden
-        </button>
+      <div className="border-t border-slate-800 pt-3 space-y-3">
+        <DiscordButton label="Zum Discord-Server" fullWidth />
+
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-slate-500">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Alternativ:</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!fullScreenGate && onClose) onClose();
+              onGoogleSync();
+            }}
+            className="text-slate-300 hover:text-amber-400 underline transition-colors"
+          >
+            Mit Google Cloud-Sync anmelden
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -2173,6 +2173,64 @@ async function startServer() {
     }
   });
 
+  app.post('/api/admin/users/:id/clock-out', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const store = await ensureStore();
+      const targetId = String(req.params.id || '').trim();
+      if (!targetId) {
+        res.status(400).json({ error: 'Ungültige Benutzer-ID.' });
+        return;
+      }
+
+      const target = await store.getUserById(targetId);
+      if (!target || target.deletedAt) {
+        res.status(404).json({ error: 'Benutzer nicht gefunden.' });
+        return;
+      }
+
+      const weekInfo = await ensureWeeklyRollover();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const wasClockedIn = Boolean(target.clockedIn);
+      let sessionSeconds = 0;
+
+      if (wasClockedIn) {
+        if (target.clockedInAt) {
+          const startMs = new Date(target.clockedInAt).getTime();
+          if (Number.isFinite(startMs)) {
+            sessionSeconds = Math.max(
+              0,
+              Math.min(24 * 3600, Math.round((nowMs - startMs) / 1000))
+            );
+          }
+        }
+        await store.updateUser(targetId, { clockedIn: 0, clockedInAt: '' });
+        if (sessionSeconds > 0) {
+          await store.addDutyTime(weekInfo.weekKey, targetId, sessionSeconds, 1, nowIso);
+        }
+      }
+
+      const removedFromVehicles = await removeUserFromAllVehicles(target.id, target.rpName);
+
+      if (removedFromVehicles) {
+        broadcastEvent({ type: 'vehicles:updated' });
+      }
+      broadcastEvent({ type: 'users:updated' });
+
+      res.json({
+        ok: true,
+        id: targetId,
+        rpName: target.rpName,
+        wasClockedIn,
+        sessionSeconds,
+        removedFromVehicles,
+      });
+    } catch (error) {
+      console.error('Admin clock-out user error:', error);
+      res.status(500).json({ error: 'Dienstzeit konnte nicht beendet werden.' });
+    }
+  });
+
   app.post('/api/admin/users/:id/force-logout', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
