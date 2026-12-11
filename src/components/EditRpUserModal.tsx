@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { Building2, HeartPulse, Save, X } from 'lucide-react';
+import { Building2, HeartPulse, Save, Trash2, X } from 'lucide-react';
+import {
+  DEFAULT_UKK_TRAINING_VALID_UNTIL,
+  getDefaultLastRdTrainingDate,
+} from '../data/ukkQualifications';
 import type { DutyUser, UserOrg } from './RpLoginModal';
+import { UkkQualificationsEditor } from './UkkQualificationsEditor';
 
 export interface EditableRpUser extends DutyUser {
   role?: string;
@@ -13,6 +18,7 @@ interface EditRpUserModalProps {
   user: EditableRpUser;
   onClose: () => void;
   onSaved: (updated: EditableRpUser) => void;
+  onDeleted?: (deletedUser: EditableRpUser) => void;
 }
 
 export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
@@ -21,6 +27,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
   user,
   onClose,
   onSaved,
+  onDeleted,
 }) => {
   const [rpName, setRpName] = useState(user.rpName);
   const [org, setOrg] = useState<UserOrg>(user.org === 'ukk' ? 'ukk' : 'bf');
@@ -28,10 +35,36 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
   const [station, setStation] = useState(user.station || '');
   const [role, setRole] = useState<'user' | 'admin'>(user.role === 'admin' ? 'admin' : 'user');
   const [password, setPassword] = useState('');
+
+  // UKK Rettungsdienstliche Ausbildungen
+  const [rdPrimaryQualification, setRdPrimaryQualification] = useState(
+    user.rdPrimaryQualification || ''
+  );
+  const [rdQualifications, setRdQualifications] = useState<string[]>(
+    Array.isArray(user.rdQualifications) ? user.rdQualifications : []
+  );
+  const [rdTrainingValidUntil, setRdTrainingValidUntil] = useState(
+    user.rdTrainingValidUntil || DEFAULT_UKK_TRAINING_VALID_UNTIL
+  );
+  const [lastRdTrainingDate, setLastRdTrainingDate] = useState(
+    user.lastRdTrainingDate || getDefaultLastRdTrainingDate()
+  );
+
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isSelf = Boolean(currentUserId && user.id === currentUserId);
+
+  const handleSwitchOrg = (nextOrg: UserOrg) => {
+    setOrg(nextOrg);
+    if (nextOrg === 'ukk' && (!station || station === 'Feuerwache 2')) {
+      setStation('Unfallklinikum Köln (UKK)');
+    } else if (nextOrg === 'bf' && station.toLowerCase().includes('unfallklinikum')) {
+      setStation('Feuerwache 2');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,6 +90,12 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
       };
       if (password.length >= 6) {
         payload.password = password;
+      }
+      if (org === 'ukk') {
+        payload.rdPrimaryQualification = rdPrimaryQualification.trim();
+        payload.rdQualifications = rdQualifications;
+        payload.rdTrainingValidUntil = rdTrainingValidUntil;
+        payload.lastRdTrainingDate = lastRdTrainingDate;
       }
 
       const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
@@ -87,13 +126,36 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
     }
   };
 
+  const handleDelete = async () => {
+    if (isSelf) return;
+    setError(null);
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Mitarbeiter konnte nicht gelöscht werden.');
+        setConfirmDelete(false);
+        return;
+      }
+      onDeleted?.(user);
+    } catch {
+      setError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="w-full max-w-xl rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
           <div>
             <div className="text-[11px] font-mono text-sky-400">
-              Mitarbeiter bearbeiten · BF & UKK Admin-Zugriff
+              Mitarbeiter vollständig bearbeiten · BF & UKK Admin-Zugriff
             </div>
             <h3 className="font-display text-lg font-semibold text-white mt-0.5">
               {user.rpName}
@@ -118,12 +180,12 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Organisation
+              Zuweisung zur Organisation (BF Köln / UKK Köln)
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setOrg('bf')}
+                onClick={() => handleSwitchOrg('bf')}
                 className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                   org === 'bf'
                     ? 'border-amber-500 bg-amber-950/50 text-amber-100 ring-1 ring-amber-500/60'
@@ -142,7 +204,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setOrg('ukk')}
+                onClick={() => handleSwitchOrg('ukk')}
                 className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                   org === 'ukk'
                     ? 'border-rose-500 bg-rose-950/50 text-rose-100 ring-1 ring-rose-500/60'
@@ -156,7 +218,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
                 />
                 <div>
                   <div className="text-xs font-semibold">UKK Köln</div>
-                  <div className="text-[10px] text-slate-400">Unfallklinikum Köln</div>
+                  <div className="text-[10px] text-slate-400">Unfallklinikum Köln (RD)</div>
                 </div>
               </button>
             </div>
@@ -180,31 +242,47 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                Dienstgrad / Qualifikation
+                {org === 'ukk' ? 'Dienstgrad / RD-Funktion' : 'Dienstgrad'}
               </label>
               <input
                 type="text"
                 maxLength={48}
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
-                placeholder={org === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. Brandmeister'}
+                placeholder={org === 'ukk' ? 'z. B. NotSan / Notarzt / LNA' : 'z. B. Brandmeister'}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                {org === 'ukk' ? 'Standort / Wache' : 'Wache'}
+                {org === 'ukk' ? 'Standort / Bereich UKK' : 'Wache'}
               </label>
               <input
                 type="text"
                 maxLength={64}
                 value={station}
                 onChange={(e) => setStation(e.target.value)}
-                placeholder={org === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'}
+                placeholder={org === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
           </div>
+
+          {org === 'ukk' && (
+            <UkkQualificationsEditor
+              primaryQualification={rdPrimaryQualification}
+              onChangePrimaryQualification={(val) => {
+                setRdPrimaryQualification(val);
+                if (!rank.trim() && val) setRank(val);
+              }}
+              qualifications={rdQualifications}
+              onChangeQualifications={setRdQualifications}
+              rdTrainingValidUntil={rdTrainingValidUntil}
+              onChangeRdTrainingValidUntil={setRdTrainingValidUntil}
+              lastRdTrainingDate={lastRdTrainingDate}
+              onChangeLastRdTrainingDate={setLastRdTrainingDate}
+            />
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -237,22 +315,57 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors"
-            >
-              Abbrechen
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Speichert...' : 'Änderungen speichern'}</span>
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-800">
+            <div>
+              {onDeleted && !isSelf && (
+                confirmDelete ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => void handleDelete()}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 text-xs font-semibold text-white"
+                    >
+                      {deleting ? 'Löscht...' : 'Wirklich löschen?'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-300"
+                    >
+                      Nein
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-900/60 bg-red-950/30 hover:bg-red-900/50 text-xs font-medium text-red-200 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Mitarbeiter löschen</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{saving ? 'Speichert...' : 'Änderungen speichern'}</span>
+              </button>
+            </div>
           </div>
         </form>
       </div>

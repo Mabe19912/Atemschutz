@@ -3141,7 +3141,9 @@ export default function App() {
               {ukkTab === 'ukk_personnel' && (
                 <UkkPersonnelView
                   ukkUsers={ukkRegisteredUsers}
+                  allUsers={registeredUsers}
                   ukkStaff={ukkFirefighters}
+                  allStaff={firefighters}
                   rpToken={rpToken}
                   rpUser={rpUser}
                   onUsersChanged={handleUsersChanged}
@@ -3677,6 +3679,7 @@ export default function App() {
               vehicles={vehicles}
               onUserCreated={handleUsersChanged}
               onSaveFirefighter={(ff, isNew) => handleSaveFirefighter(ff, isNew)}
+              onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
               onAddVehicle={handleAddVehicle}
               onNavigateToVehicles={() => selectTab('vehicles')}
               onNavigateToPersonnel={() => selectTab('personnel')}

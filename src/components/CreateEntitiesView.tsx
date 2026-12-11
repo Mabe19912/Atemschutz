@@ -7,15 +7,21 @@ import {
   Pencil,
   Save,
   Shield,
+  Trash2,
   Truck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import type { Firefighter, ScbaType } from '../types/asu';
+import {
+  DEFAULT_UKK_TRAINING_VALID_UNTIL,
+  getDefaultLastRdTrainingDate,
+} from '../data/ukkQualifications';
+import type { Firefighter, FirefighterStatus, ScbaType } from '../types/asu';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
 import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
+import { UkkQualificationsEditor } from './UkkQualificationsEditor';
 import type { VehicleRecord, VehicleStatus } from './VehiclesView';
 
 interface CreateEntitiesViewProps {
@@ -27,6 +33,7 @@ interface CreateEntitiesViewProps {
   vehicles: VehicleRecord[];
   onUserCreated: () => void;
   onSaveFirefighter?: (ff: Firefighter, isNew: boolean) => Promise<void> | void;
+  onDeleteFirefighter?: (id: string) => void;
   onAddVehicle: (payload: {
     callsign: string;
     vehicleType: string;
@@ -70,6 +77,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   vehicles,
   onUserCreated,
   onSaveFirefighter,
+  onDeleteFirefighter,
   onAddVehicle,
   onNavigateToVehicles,
   onNavigateToPersonnel,
@@ -84,6 +92,10 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const [uRank, setURank] = useState('Brandmeister');
   const [uStation, setUStation] = useState('Feuerwache 2');
   const [uRole, setURole] = useState<'user' | 'admin'>('user');
+  const [uRdPrimary, setURdPrimary] = useState('Notfallsanitäter (NotSan)');
+  const [uRdQuals, setURdQuals] = useState<string[]>(['PHTLS / ITLS', 'ACLS / ALS']);
+  const [uRdValidUntil, setURdValidUntil] = useState(DEFAULT_UKK_TRAINING_VALID_UNTIL);
+  const [uLastRdTraining, setULastRdTraining] = useState(getDefaultLastRdTrainingDate());
   const [uBusy, setUBusy] = useState(false);
   const [uError, setUError] = useState<string | null>(null);
   const [uSuccess, setUSuccess] = useState<string | null>(null);
@@ -91,26 +103,41 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   // Personnel (BF / UKK) form state
   const [pOrg, setPOrg] = useState<UserOrg>(rpUser?.org === 'ukk' ? 'ukk' : 'bf');
   const [pName, setPName] = useState('');
-  const [pRank, setPRank] = useState(rpUser?.org === 'ukk' ? 'NotSan' : 'Brandmeister');
+  const [pRank, setPRank] = useState(
+    rpUser?.org === 'ukk' ? 'Notfallsanitäter (NotSan)' : 'Brandmeister'
+  );
   const [pStation, setPStation] = useState(
-    rpUser?.org === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'
+    rpUser?.org === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'
   );
   const [pG263, setPG263] = useState('2027-12-31');
   const [pLastDrill, setPLastDrill] = useState('2026-10-01');
   const [pScbaType, setPScbaType] = useState<ScbaType>('300_6L');
+  const [pRdPrimary, setPRdPrimary] = useState('Notfallsanitäter (NotSan)');
+  const [pRdQuals, setPRdQuals] = useState<string[]>(['PHTLS / ITLS', 'ACLS / ALS']);
+  const [pRdValidUntil, setPRdValidUntil] = useState(DEFAULT_UKK_TRAINING_VALID_UNTIL);
+  const [pLastRdTraining, setPLastRdTraining] = useState(getDefaultLastRdTrainingDate());
   const [pBusy, setPBusy] = useState(false);
   const [pError, setPError] = useState<string | null>(null);
   const [pSuccess, setPSuccess] = useState<string | null>(null);
 
-  // Edit modals for existing employees
+  // Edit modals & quick actions for existing employees
   const [editingRpUser, setEditingRpUser] = useState<EditableRpUser | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [confirmDeleteFfId, setConfirmDeleteFfId] = useState<string | null>(null);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [editingFf, setEditingFf] = useState<Firefighter | null>(null);
   const [eFfName, setEFfName] = useState('');
   const [eFfOrg, setEFfOrg] = useState<UserOrg>('bf');
   const [eFfRank, setEFfRank] = useState('');
   const [eFfStation, setEFfStation] = useState('');
   const [eFfG263, setEFfG263] = useState('2027-12-31');
+  const [eFfLastDrill, setEFfLastDrill] = useState('2026-10-01');
   const [eFfScba, setEFfScba] = useState<ScbaType>('300_6L');
+  const [eFfStatus, setEFfStatus] = useState<FirefighterStatus>('ready');
+  const [eFfRdPrimary, setEFfRdPrimary] = useState('');
+  const [eFfRdQuals, setEFfRdQuals] = useState<string[]>([]);
+  const [eFfRdValidUntil, setEFfRdValidUntil] = useState(DEFAULT_UKK_TRAINING_VALID_UNTIL);
+  const [eFfLastRdTraining, setEFfLastRdTraining] = useState(getDefaultLastRdTrainingDate());
 
   // Vehicle form state
   const [vCallsign, setVCallsign] = useState('');
@@ -146,6 +173,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           rank: uRank.trim(),
           station: uStation.trim(),
           role: uRole,
+          ...(uOrg === 'ukk'
+            ? {
+                rdPrimaryQualification: uRdPrimary,
+                rdQualifications: uRdQuals,
+                rdTrainingValidUntil: uRdValidUntil,
+                lastRdTrainingDate: uLastRdTraining,
+              }
+            : {}),
         }),
       });
       const rawText = await res.text();
@@ -231,12 +266,16 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           ownerId: firefighters[0]?.ownerId || 'shared',
           name: trimmed,
           org: pOrg,
-          rank: pRank.trim() || (pOrg === 'ukk' ? 'NotSan' : 'Feuerwehrmann'),
-          station: pStation.trim() || (pOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
-          g263ValidUntil: pG263 || '2027-12-31',
-          lastDrillDate: pLastDrill || '2026-10-01',
+          rank: pRank.trim() || (pOrg === 'ukk' ? pRdPrimary || 'NotSan' : 'Feuerwehrmann'),
+          station: pStation.trim() || (pOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
+          g263ValidUntil: pOrg === 'ukk' ? pRdValidUntil : pG263 || '2027-12-31',
+          lastDrillDate: pOrg === 'ukk' ? pLastRdTraining : pLastDrill || '2026-10-01',
           status: 'ready',
           defaultScbaType: pScbaType,
+          rdPrimaryQualification: pOrg === 'ukk' ? pRdPrimary : '',
+          rdQualifications: pOrg === 'ukk' ? pRdQuals : [],
+          rdTrainingValidUntil: pOrg === 'ukk' ? pRdValidUntil : DEFAULT_UKK_TRAINING_VALID_UNTIL,
+          lastRdTrainingDate: pOrg === 'ukk' ? pLastRdTraining : '',
         },
         true
       );
@@ -251,6 +290,64 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
     }
   };
 
+  const handleQuickReassignRpUser = async (
+    target: DutyUser & { role?: string },
+    targetOrg: UserOrg
+  ) => {
+    if (!isAdmin || !rpToken) return;
+    setUError(null);
+    setUSuccess(null);
+    setBusyUserId(target.id);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({ org: targetOrg }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setUError(data.error || 'Organisation konnte nicht geändert werden.');
+        return;
+      }
+      setUSuccess(
+        `„${target.rpName}“ wurde ${targetOrg === 'ukk' ? 'UKK Köln' : 'BF Köln'} zugewiesen.`
+      );
+      onUserCreated();
+    } catch {
+      setUError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleDeleteRpUser = async (target: DutyUser) => {
+    if (!isAdmin || !rpToken || target.id === rpUser?.id) return;
+    setUError(null);
+    setUSuccess(null);
+    setBusyUserId(target.id);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setUError(data.error || 'Benutzer konnte nicht gelöscht werden.');
+        return;
+      }
+      setConfirmDeleteUserId(null);
+      setUSuccess(`Mitarbeiter „${target.rpName}“ wurde gelöscht / deaktiviert.`);
+      onUserCreated();
+    } catch {
+      setUError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   const openEditFf = (ff: Firefighter) => {
     setEditingFf(ff);
     setEFfName(ff.name);
@@ -258,7 +355,13 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
     setEFfRank(ff.rank || '');
     setEFfStation(ff.station || '');
     setEFfG263(ff.g263ValidUntil || '2027-12-31');
+    setEFfLastDrill(ff.lastDrillDate || '2026-10-01');
     setEFfScba(ff.defaultScbaType || '300_6L');
+    setEFfStatus(ff.status || 'ready');
+    setEFfRdPrimary(ff.rdPrimaryQualification || '');
+    setEFfRdQuals(Array.isArray(ff.rdQualifications) ? ff.rdQualifications : []);
+    setEFfRdValidUntil(ff.rdTrainingValidUntil || DEFAULT_UKK_TRAINING_VALID_UNTIL);
+    setEFfLastRdTraining(ff.lastRdTrainingDate || getDefaultLastRdTrainingDate());
   };
 
   const handleSaveEditFf = async (e: React.FormEvent) => {
@@ -269,10 +372,21 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
         ...editingFf,
         name: eFfName.trim(),
         org: eFfOrg,
-        rank: eFfRank.trim() || (eFfOrg === 'ukk' ? 'NotSan' : 'Feuerwehrmann'),
-        station: eFfStation.trim() || (eFfOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
+        rank: eFfRank.trim() || (eFfOrg === 'ukk' ? eFfRdPrimary || 'NotSan' : 'Feuerwehrmann'),
+        station:
+          eFfStation.trim() ||
+          (eFfOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
         g263ValidUntil: eFfG263 || editingFf.g263ValidUntil,
+        lastDrillDate: eFfLastDrill || editingFf.lastDrillDate,
         defaultScbaType: eFfScba,
+        status: eFfStatus,
+        rdPrimaryQualification:
+          eFfOrg === 'ukk' ? eFfRdPrimary : editingFf.rdPrimaryQualification,
+        rdQualifications: eFfOrg === 'ukk' ? eFfRdQuals : editingFf.rdQualifications,
+        rdTrainingValidUntil:
+          eFfOrg === 'ukk' ? eFfRdValidUntil : editingFf.rdTrainingValidUntil,
+        lastRdTrainingDate:
+          eFfOrg === 'ukk' ? eFfLastRdTraining : editingFf.lastRdTrainingDate,
       },
       false
     );
@@ -456,6 +570,22 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 </div>
               </div>
 
+              {uOrg === 'ukk' && (
+                <UkkQualificationsEditor
+                  primaryQualification={uRdPrimary}
+                  onChangePrimaryQualification={(val) => {
+                    setURdPrimary(val);
+                    if (val) setURank(val);
+                  }}
+                  qualifications={uRdQuals}
+                  onChangeQualifications={setURdQuals}
+                  rdTrainingValidUntil={uRdValidUntil}
+                  onChangeRdTrainingValidUntil={setURdValidUntil}
+                  lastRdTrainingDate={uLastRdTraining}
+                  onChangeLastRdTrainingDate={setULastRdTraining}
+                />
+              )}
+
               <button
                 type="submit"
                 disabled={uBusy}
@@ -500,7 +630,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
                           className={`text-[10px] font-mono ${
                             u.clockedIn ? 'text-emerald-400' : 'text-slate-500'
@@ -509,14 +639,51 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                           {u.clockedIn ? 'Im Dienst' : 'Bereit'}
                         </span>
                         {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingRpUser(u)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 transition-colors"
-                          >
-                            <Pencil className="w-2.5 h-2.5" />
-                            <span>Bearbeiten</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyUserId === u.id}
+                              onClick={() =>
+                                void handleQuickReassignRpUser(u, isUkk ? 'bf' : 'ukk')
+                              }
+                              title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-medium transition-colors disabled:opacity-50 ${
+                                isUkk
+                                  ? 'border-amber-600/50 bg-amber-950/40 text-amber-200 hover:bg-amber-900/60'
+                                  : 'border-rose-600/50 bg-rose-950/40 text-rose-200 hover:bg-rose-900/60'
+                              }`}
+                            >
+                              {isUkk ? '→ BF' : '→ UKK'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRpUser(u)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 transition-colors"
+                            >
+                              <Pencil className="w-2.5 h-2.5" />
+                              <span>Bearbeiten</span>
+                            </button>
+                            {u.id !== rpUser?.id &&
+                              (confirmDeleteUserId === u.id ? (
+                                <button
+                                  type="button"
+                                  disabled={busyUserId === u.id}
+                                  onClick={() => void handleDeleteRpUser(u)}
+                                  className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-[10px] font-semibold text-white"
+                                >
+                                  Löschen?
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUserId(u.id)}
+                                  title="Löschen"
+                                  className="p-1 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300"
+                                >
+                                  <Trash2 className="w-2.5 h-2.5" />
+                                </button>
+                              ))}
+                          </>
                         )}
                       </div>
                     </div>
@@ -820,7 +987,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               </div>
             </div>
 
-            {pOrg === 'bf' && (
+            {pOrg === 'bf' ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
@@ -862,6 +1029,20 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   </select>
                 </div>
               </div>
+            ) : (
+              <UkkQualificationsEditor
+                primaryQualification={pRdPrimary}
+                onChangePrimaryQualification={(val) => {
+                  setPRdPrimary(val);
+                  if (val) setPRank(val);
+                }}
+                qualifications={pRdQuals}
+                onChangeQualifications={setPRdQuals}
+                rdTrainingValidUntil={pRdValidUntil}
+                onChangeRdTrainingValidUntil={setPRdValidUntil}
+                lastRdTrainingDate={pLastRdTraining}
+                onChangeLastRdTrainingDate={setPLastRdTraining}
+              />
             )}
 
             <button
@@ -884,7 +1065,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 Noch kein eigenes Personal angelegt. Lege oben den ersten Mitarbeiter an.
               </div>
             ) : (
-              <div className="max-h-56 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
+              <div className="max-h-60 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
                 {firefighters.map((ff) => {
                   const isUkk = ff.org === 'ukk';
                   return (
@@ -907,14 +1088,60 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                           · {ff.rank} / {ff.station}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => openEditFf(ff)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 shrink-0 transition-colors"
-                      >
-                        <Pencil className="w-2.5 h-2.5" />
-                        <span>Bearbeiten</span>
-                      </button>
+                      {isAdmin && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {onSaveFirefighter && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void onSaveFirefighter(
+                                  { ...ff, org: isUkk ? 'bf' : 'ukk' },
+                                  false
+                                )
+                              }
+                              title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-medium transition-colors ${
+                                isUkk
+                                  ? 'border-amber-600/50 bg-amber-950/40 text-amber-200 hover:bg-amber-900/60'
+                                  : 'border-rose-600/50 bg-rose-950/40 text-rose-200 hover:bg-rose-900/60'
+                              }`}
+                            >
+                              {isUkk ? '→ BF' : '→ UKK'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditFf(ff)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 transition-colors"
+                          >
+                            <Pencil className="w-2.5 h-2.5" />
+                            <span>Bearbeiten</span>
+                          </button>
+                          {onDeleteFirefighter &&
+                            (confirmDeleteFfId === ff.id ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteFirefighter(ff.id);
+                                  setConfirmDeleteFfId(null);
+                                  setPSuccess(`Mitarbeiter „${ff.name}“ wurde gelöscht.`);
+                                }}
+                                className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-[10px] font-semibold text-white"
+                              >
+                                Löschen?
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteFfId(ff.id)}
+                                title="Löschen"
+                                className="p-1 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300"
+                              >
+                                <Trash2 className="w-2.5 h-2.5" />
+                              </button>
+                            ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -938,15 +1165,22 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             );
             onUserCreated();
           }}
+          onDeleted={(deleted) => {
+            setEditingRpUser(null);
+            setUSuccess(`Mitarbeiter „${deleted.rpName}“ wurde gelöscht / deaktiviert.`);
+            onUserCreated();
+          }}
         />
       )}
 
       {editingFf && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-xl rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
               <div>
-                <div className="text-[11px] font-mono text-sky-400">Personal bearbeiten</div>
+                <div className="text-[11px] font-mono text-sky-400">
+                  Personal vollständig bearbeiten
+                </div>
                 <h3 className="font-display text-lg font-semibold text-white mt-0.5">
                   {editingFf.name}
                 </h3>
@@ -964,7 +1198,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             <form onSubmit={(e) => void handleSaveEditFf(e)} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Organisation
+                  Zuweisung zur Organisation
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1007,10 +1241,10 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Dienstgrad / Qualifikation
+                    {eFfOrg === 'ukk' ? 'RD-Funktion / Rang' : 'Dienstgrad'}
                   </label>
                   <input
                     type="text"
@@ -1034,10 +1268,26 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Status</label>
+                  <select
+                    value={eFfStatus}
+                    onChange={(e) => setEFfStatus(e.target.value as FirefighterStatus)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                  >
+                    <option value="ready">Einsatzbereit</option>
+                    <option value="training">
+                      {eFfOrg === 'ukk' ? 'In Fortbildung' : 'In Übung'}
+                    </option>
+                    <option value="locked">
+                      {eFfOrg === 'ukk' ? 'Fortbildung fällig' : 'Gesperrt (G26.3)'}
+                    </option>
+                  </select>
+                </div>
               </div>
 
-              {eFfOrg === 'bf' && (
-                <div className="grid grid-cols-2 gap-3">
+              {eFfOrg === 'bf' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1">
                       G26.3 gültig bis
@@ -1046,6 +1296,17 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                       type="date"
                       value={eFfG263}
                       onChange={(e) => setEFfG263(e.target.value)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Letzte Übung
+                    </label>
+                    <input
+                      type="date"
+                      value={eFfLastDrill}
+                      onChange={(e) => setEFfLastDrill(e.target.value)}
                       className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
                     />
                   </div>
@@ -1066,23 +1327,55 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     </select>
                   </div>
                 </div>
+              ) : (
+                <UkkQualificationsEditor
+                  primaryQualification={eFfRdPrimary}
+                  onChangePrimaryQualification={(val) => {
+                    setEFfRdPrimary(val);
+                    if (val) setEFfRank(val);
+                  }}
+                  qualifications={eFfRdQuals}
+                  onChangeQualifications={setEFfRdQuals}
+                  rdTrainingValidUntil={eFfRdValidUntil}
+                  onChangeRdTrainingValidUntil={setEFfRdValidUntil}
+                  lastRdTrainingDate={eFfLastRdTraining}
+                  onChangeLastRdTrainingDate={setEFfLastRdTraining}
+                />
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setEditingFf(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
-                >
-                  Abbrechen
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Speichern</span>
-                </button>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-800">
+                <div>
+                  {onDeleteFirefighter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteFirefighter(editingFf.id);
+                        setPSuccess(`Mitarbeiter „${editingFf.name}“ wurde gelöscht.`);
+                        setEditingFf(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-xs font-medium text-red-200 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Löschen</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingFf(null)}
+                    className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                  >
+                    Abbrechen
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Speichern</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>

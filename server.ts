@@ -91,6 +91,15 @@ async function ensureStore(): Promise<AppStore> {
 
 const USER_ORGS_META_KEY = 'user_orgs';
 const FIREFIGHTER_ORGS_META_KEY = 'firefighter_orgs';
+const USER_RD_PROFILES_META_KEY = 'user_rd_profiles';
+const FIREFIGHTER_RD_PROFILES_META_KEY = 'firefighter_rd_profiles';
+
+interface StoredRdProfile {
+  rdPrimaryQualification: string;
+  rdQualifications: string[];
+  rdTrainingValidUntil: string;
+  lastRdTrainingDate: string;
+}
 
 function normalizeUserOrg(raw: unknown): UserOrg {
   return raw === 'ukk' ? 'ukk' : 'bf';
@@ -98,6 +107,116 @@ function normalizeUserOrg(raw: unknown): UserOrg {
 
 function parseStrictUserOrg(raw: unknown): UserOrg | null {
   return raw === 'bf' || raw === 'ukk' ? raw : null;
+}
+
+function sanitizeRdDate(raw: unknown, fallback = ''): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim().slice(0, 16);
+  if (!trimmed) return fallback;
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : fallback;
+}
+
+function sanitizeRdProfileFromPayload(
+  body: Record<string, unknown>,
+  existing?: StoredRdProfile
+): StoredRdProfile | null {
+  const hasAny =
+    body.rdPrimaryQualification !== undefined ||
+    body.rdQualifications !== undefined ||
+    body.rdTrainingValidUntil !== undefined ||
+    body.lastRdTrainingDate !== undefined;
+  if (!hasAny) return null;
+
+  const rdPrimaryQualification =
+    typeof body.rdPrimaryQualification === 'string'
+      ? body.rdPrimaryQualification.trim().slice(0, 64)
+      : existing?.rdPrimaryQualification || '';
+
+  let rdQualifications = existing?.rdQualifications || [];
+  if (Array.isArray(body.rdQualifications)) {
+    const seen = new Set<string>();
+    const cleaned: string[] = [];
+    for (const item of body.rdQualifications) {
+      if (typeof item !== 'string') continue;
+      const t = item.trim().slice(0, 64);
+      if (t && !seen.has(t)) {
+        seen.add(t);
+        cleaned.push(t);
+      }
+      if (cleaned.length >= 20) break;
+    }
+    rdQualifications = cleaned;
+  }
+
+  const rdTrainingValidUntil =
+    body.rdTrainingValidUntil !== undefined
+      ? sanitizeRdDate(body.rdTrainingValidUntil, '2027-12-31')
+      : existing?.rdTrainingValidUntil || '2027-12-31';
+
+  const lastRdTrainingDate =
+    body.lastRdTrainingDate !== undefined
+      ? sanitizeRdDate(body.lastRdTrainingDate, new Date().toISOString().slice(0, 10))
+      : existing?.lastRdTrainingDate || new Date().toISOString().slice(0, 10);
+
+  return {
+    rdPrimaryQualification,
+    rdQualifications,
+    rdTrainingValidUntil,
+    lastRdTrainingDate,
+  };
+}
+
+async function loadRdProfileMap(metaKey: string): Promise<Record<string, StoredRdProfile>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(metaKey);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, StoredRdProfile> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const obj = v as Record<string, unknown>;
+      const quals = Array.isArray(obj.rdQualifications)
+        ? obj.rdQualifications
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .map((x) => x.trim().slice(0, 64))
+            .slice(0, 20)
+        : [];
+      out[k] = {
+        rdPrimaryQualification:
+          typeof obj.rdPrimaryQualification === 'string'
+            ? obj.rdPrimaryQualification.trim().slice(0, 64)
+            : '',
+        rdQualifications: quals,
+        rdTrainingValidUntil: sanitizeRdDate(obj.rdTrainingValidUntil, '2027-12-31'),
+        lastRdTrainingDate: sanitizeRdDate(obj.lastRdTrainingDate, ''),
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function saveRdProfile(
+  metaKey: string,
+  entityId: string,
+  profile: StoredRdProfile
+): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadRdProfileMap(metaKey);
+  current[entityId] = profile;
+  await store.setMeta(metaKey, JSON.stringify(current));
+}
+
+async function deleteRdProfile(metaKey: string, entityId: string): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadRdProfileMap(metaKey);
+  if (current[entityId]) {
+    delete current[entityId];
+    await store.setMeta(metaKey, JSON.stringify(current));
+  }
 }
 
 async function loadOrgMap(metaKey: string): Promise<Record<string, UserOrg>> {
@@ -137,6 +256,15 @@ async function saveFirefighterOrg(ffId: string, org: UserOrg): Promise<void> {
   const current = await loadFirefighterOrgs();
   current[ffId] = org;
   await store.setMeta(FIREFIGHTER_ORGS_META_KEY, JSON.stringify(current));
+}
+
+async function deleteFirefighterOrg(ffId: string): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadFirefighterOrgs();
+  if (current[ffId]) {
+    delete current[ffId];
+    await store.setMeta(FIREFIGHTER_ORGS_META_KEY, JSON.stringify(current));
+  }
 }
 
 function isDesignatedAdminName(name: string): boolean {
@@ -568,7 +696,12 @@ function mapVehicleRow(r: VehicleRow) {
   };
 }
 
-function mapFirefighterRow(r: FirefighterRow, ffOrgs: Record<string, UserOrg> = {}) {
+function mapFirefighterRow(
+  r: FirefighterRow,
+  ffOrgs: Record<string, UserOrg> = {},
+  ffRdProfiles: Record<string, StoredRdProfile> = {}
+) {
+  const rd = ffRdProfiles[r.id];
   return {
     id: r.id,
     ownerId: 'shared',
@@ -580,6 +713,10 @@ function mapFirefighterRow(r: FirefighterRow, ffOrgs: Record<string, UserOrg> = 
     lastDrillDate: r.lastDrillDate,
     status: ALLOWED_FF_STATUS.has(r.status) ? r.status : 'ready',
     defaultScbaType: ALLOWED_SCBA_TYPES.has(r.defaultScbaType) ? r.defaultScbaType : '300_6L',
+    rdPrimaryQualification: rd?.rdPrimaryQualification || '',
+    rdQualifications: rd?.rdQualifications || [],
+    rdTrainingValidUntil: rd?.rdTrainingValidUntil || r.g263ValidUntil || '2027-12-31',
+    lastRdTrainingDate: rd?.lastRdTrainingDate || r.lastDrillDate || '',
   };
 }
 
@@ -611,8 +748,12 @@ async function listAllVehicles() {
 
 async function listAllFirefighters() {
   const store = await ensureStore();
-  const [rows, ffOrgs] = await Promise.all([store.listFirefighters(), loadFirefighterOrgs()]);
-  return rows.map((r) => mapFirefighterRow(r, ffOrgs));
+  const [rows, ffOrgs, ffRdProfiles] = await Promise.all([
+    store.listFirefighters(),
+    loadFirefighterOrgs(),
+    loadRdProfileMap(FIREFIGHTER_RD_PROFILES_META_KEY),
+  ]);
+  return rows.map((r) => mapFirefighterRow(r, ffOrgs, ffRdProfiles));
 }
 
 async function listRecentDispatchAlarms() {
@@ -1139,20 +1280,30 @@ async function startServer() {
   app.get('/api/users/directory', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
-      const rows = await store.listActiveUsersOrderedByDuty();
-      const userOrgs = await loadUserOrgs();
+      const [rows, userOrgs, userRdProfiles] = await Promise.all([
+        store.listActiveUsersOrderedByDuty(),
+        loadUserOrgs(),
+        loadRdProfileMap(USER_RD_PROFILES_META_KEY),
+      ]);
       res.json({
-        users: rows.map((r) => ({
-          id: r.id,
-          rpName: r.rpName,
-          rank: r.rank,
-          station: r.station,
-          role: normalizeRole(r.role),
-          org: normalizeUserOrg(userOrgs[r.id]),
-          clockedIn: Boolean(r.clockedIn),
-          clockedInAt: r.clockedInAt || '',
-          createdAt: r.createdAt,
-        })),
+        users: rows.map((r) => {
+          const rd = userRdProfiles[r.id];
+          return {
+            id: r.id,
+            rpName: r.rpName,
+            rank: r.rank,
+            station: r.station,
+            role: normalizeRole(r.role),
+            org: normalizeUserOrg(userOrgs[r.id]),
+            clockedIn: Boolean(r.clockedIn),
+            clockedInAt: r.clockedInAt || '',
+            createdAt: r.createdAt,
+            rdPrimaryQualification: rd?.rdPrimaryQualification || '',
+            rdQualifications: rd?.rdQualifications || [],
+            rdTrainingValidUntil: rd?.rdTrainingValidUntil || '2027-12-31',
+            lastRdTrainingDate: rd?.lastRdTrainingDate || '',
+          };
+        }),
       });
     } catch (error) {
       console.error('Directory error:', error);
@@ -1527,6 +1678,11 @@ async function startServer() {
           updatedAt: nowIso,
         });
         await saveFirefighterOrg(id, org);
+
+        const rdProfile = sanitizeRdProfileFromPayload(item);
+        if (rdProfile) {
+          await saveRdProfile(FIREFIGHTER_RD_PROFILES_META_KEY, id, rdProfile);
+        }
       }
 
       broadcastEvent({ type: 'firefighters:updated' });
@@ -1537,7 +1693,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/firefighters/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+  app.put('/api/firefighters/:id', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
@@ -1588,6 +1744,12 @@ async function startServer() {
         await saveFirefighterOrg(targetId, parsedOrg);
       }
 
+      const existingRdMap = await loadRdProfileMap(FIREFIGHTER_RD_PROFILES_META_KEY);
+      const nextRdProfile = sanitizeRdProfileFromPayload(body, existingRdMap[targetId]);
+      if (nextRdProfile) {
+        await saveRdProfile(FIREFIGHTER_RD_PROFILES_META_KEY, targetId, nextRdProfile);
+      }
+
       await store.updateFirefighter(targetId, {
         name,
         rank,
@@ -1607,11 +1769,12 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/firefighters', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+  app.delete('/api/firefighters', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
       await store.deleteAllFirefighters();
       await store.setMeta(FIREFIGHTER_ORGS_META_KEY, '{}');
+      await store.setMeta(FIREFIGHTER_RD_PROFILES_META_KEY, '{}');
       broadcastEvent({ type: 'firefighters:updated' });
       res.json({ ok: true, firefighters: [] });
     } catch (error) {
@@ -1620,11 +1783,13 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/firefighters/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+  app.delete('/api/firefighters/:id', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
       await store.deleteFirefighter(targetId);
+      await deleteFirefighterOrg(targetId);
+      await deleteRdProfile(FIREFIGHTER_RD_PROFILES_META_KEY, targetId);
       broadcastEvent({ type: 'firefighters:updated' });
       res.json({ ok: true, firefighters: await listAllFirefighters() });
     } catch (error) {
@@ -1638,20 +1803,30 @@ async function startServer() {
   app.get('/api/admin/users', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
-      const rows = await store.listAllUsersOrderedByCreated();
-      const userOrgs = await loadUserOrgs();
-      const mapRow = (r: UserRow) => ({
-        id: r.id,
-        rpName: r.rpName,
-        rank: r.rank,
-        station: r.station,
-        role: normalizeRole(r.role),
-        org: normalizeUserOrg(userOrgs[r.id]),
-        clockedIn: Boolean(r.clockedIn),
-        clockedInAt: r.clockedInAt || '',
-        createdAt: r.createdAt,
-        deletedAt: r.deletedAt || '',
-      });
+      const [rows, userOrgs, userRdProfiles] = await Promise.all([
+        store.listAllUsersOrderedByCreated(),
+        loadUserOrgs(),
+        loadRdProfileMap(USER_RD_PROFILES_META_KEY),
+      ]);
+      const mapRow = (r: UserRow) => {
+        const rd = userRdProfiles[r.id];
+        return {
+          id: r.id,
+          rpName: r.rpName,
+          rank: r.rank,
+          station: r.station,
+          role: normalizeRole(r.role),
+          org: normalizeUserOrg(userOrgs[r.id]),
+          clockedIn: Boolean(r.clockedIn),
+          clockedInAt: r.clockedInAt || '',
+          createdAt: r.createdAt,
+          deletedAt: r.deletedAt || '',
+          rdPrimaryQualification: rd?.rdPrimaryQualification || '',
+          rdQualifications: rd?.rdQualifications || [],
+          rdTrainingValidUntil: rd?.rdTrainingValidUntil || '2027-12-31',
+          lastRdTrainingDate: rd?.lastRdTrainingDate || '',
+        };
+      };
       res.json({
         users: rows.filter((r) => !r.deletedAt).map(mapRow),
         deletedUsers: rows.filter((r) => Boolean(r.deletedAt)).map(mapRow),
@@ -1701,6 +1876,10 @@ async function startServer() {
             clockedInAt: '',
           });
           await saveUserOrg(existing.id, org);
+          const restoredRd = sanitizeRdProfileFromPayload(body);
+          if (restoredRd) {
+            await saveRdProfile(USER_RD_PROFILES_META_KEY, existing.id, restoredRd);
+          }
           broadcastEvent({ type: 'users:updated' });
           res.status(201).json({
             user: {
@@ -1714,6 +1893,10 @@ async function startServer() {
               clockedInAt: '',
               createdAt: existing.createdAt,
               deletedAt: '',
+              rdPrimaryQualification: restoredRd?.rdPrimaryQualification || '',
+              rdQualifications: restoredRd?.rdQualifications || [],
+              rdTrainingValidUntil: restoredRd?.rdTrainingValidUntil || '2027-12-31',
+              lastRdTrainingDate: restoredRd?.lastRdTrainingDate || '',
             },
           });
           return;
@@ -1741,6 +1924,10 @@ async function startServer() {
         deletedAt: '',
       });
       await saveUserOrg(id, org);
+      const createdRd = sanitizeRdProfileFromPayload(body);
+      if (createdRd) {
+        await saveRdProfile(USER_RD_PROFILES_META_KEY, id, createdRd);
+      }
 
       broadcastEvent({ type: 'users:updated' });
       res.status(201).json({
@@ -1755,6 +1942,10 @@ async function startServer() {
           clockedInAt: '',
           createdAt,
           deletedAt: '',
+          rdPrimaryQualification: createdRd?.rdPrimaryQualification || '',
+          rdQualifications: createdRd?.rdQualifications || [],
+          rdTrainingValidUntil: createdRd?.rdTrainingValidUntil || '2027-12-31',
+          lastRdTrainingDate: createdRd?.lastRdTrainingDate || '',
         },
       });
     } catch (error) {
@@ -1849,6 +2040,15 @@ async function startServer() {
 
       await store.updateUser(targetId, updatePatch);
       await saveUserOrg(targetId, nextOrg);
+
+      const existingUserRdMap = await loadRdProfileMap(USER_RD_PROFILES_META_KEY);
+      const savedRd =
+        sanitizeRdProfileFromPayload(body, existingUserRdMap[targetId]) ||
+        existingUserRdMap[targetId];
+      if (sanitizeRdProfileFromPayload(body, existingUserRdMap[targetId])) {
+        await saveRdProfile(USER_RD_PROFILES_META_KEY, targetId, savedRd!);
+      }
+
       broadcastEvent({ type: 'users:updated' });
 
       res.json({
@@ -1864,6 +2064,10 @@ async function startServer() {
           clockedInAt: target.clockedInAt || '',
           createdAt: target.createdAt,
           deletedAt: '',
+          rdPrimaryQualification: savedRd?.rdPrimaryQualification || '',
+          rdQualifications: savedRd?.rdQualifications || [],
+          rdTrainingValidUntil: savedRd?.rdTrainingValidUntil || '2027-12-31',
+          lastRdTrainingDate: savedRd?.lastRdTrainingDate || '',
         },
       });
     } catch (error) {
@@ -1913,6 +2117,19 @@ async function startServer() {
       if (targetId === req.rpUser!.id) {
         res.status(400).json({ error: 'Eigenes Administratorkonto kann nicht deaktiviert werden.' });
         return;
+      }
+
+      const target = await store.getUserById(targetId);
+      if (!target || target.deletedAt) {
+        res.status(404).json({ error: 'Benutzer nicht gefunden.' });
+        return;
+      }
+      if (target.role === 'admin') {
+        const adminCount = await store.countActiveAdmins();
+        if (adminCount <= 1) {
+          res.status(400).json({ error: 'Der letzte aktive Administrator kann nicht gelöscht werden.' });
+          return;
+        }
       }
 
       const deletedAt = new Date().toISOString();

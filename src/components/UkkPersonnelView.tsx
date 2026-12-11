@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
+  Award,
   Building2,
   HeartPulse,
   Pencil,
@@ -7,18 +9,29 @@ import {
   Save,
   Search,
   Shield,
+  Stethoscope,
   Trash2,
   UserCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import type { Firefighter } from '../types/asu';
+import {
+  DEFAULT_UKK_TRAINING_VALID_UNTIL,
+  getDefaultLastRdTrainingDate,
+  UKK_PRIMARY_QUALIFICATIONS,
+  UKK_STATION_PRESETS,
+} from '../data/ukkQualifications';
+import type { Firefighter, FirefighterStatus } from '../types/asu';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
 import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
+import { UkkQualificationsEditor } from './UkkQualificationsEditor';
 
 interface UkkPersonnelViewProps {
   ukkUsers: Array<DutyUser & { clockedIn?: boolean; role?: string }>;
+  allUsers?: Array<DutyUser & { clockedIn?: boolean; role?: string }>;
   ukkStaff?: Firefighter[];
+  allStaff?: Firefighter[];
   rpToken?: string | null;
   rpUser: RpUser | null;
   onUsersChanged?: () => void;
@@ -27,9 +40,17 @@ interface UkkPersonnelViewProps {
   onOpenAdmin?: () => void;
 }
 
+const UKK_STATUS_TEXT: Record<FirefighterStatus, string> = {
+  ready: 'Einsatzbereit',
+  training: 'In Fortbildung',
+  locked: 'Fortbildung fällig',
+};
+
 export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
   ukkUsers,
+  allUsers = [],
   ukkStaff = [],
+  allStaff = [],
   rpToken = null,
   rpUser,
   onUsersChanged,
@@ -42,23 +63,48 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active'>('all');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showAssignDrawer, setShowAssignDrawer] = useState(false);
+  const [assignSearch, setAssignSearch] = useState('');
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [confirmDeleteStaffId, setConfirmDeleteStaffId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
+  // Add new UKK staff form
   const [newOrg, setNewOrg] = useState<UserOrg>('ukk');
   const [newName, setNewName] = useState('');
-  const [newRank, setNewRank] = useState('NotSan');
-  const [newStation, setNewStation] = useState('Unfallklinikum Köln');
+  const [newRank, setNewRank] = useState('Notfallsanitäter (NotSan)');
+  const [newStation, setNewStation] = useState<string>(UKK_STATION_PRESETS[0]);
+  const [newRdPrimary, setNewRdPrimary] = useState<string>('Notfallsanitäter (NotSan)');
+  const [newRdQuals, setNewRdQuals] = useState<string[]>(['PHTLS / ITLS', 'ACLS / ALS']);
+  const [newRdValidUntil, setNewRdValidUntil] = useState<string>(DEFAULT_UKK_TRAINING_VALID_UNTIL);
+  const [newLastRdTraining, setNewLastRdTraining] = useState<string>(getDefaultLastRdTrainingDate());
 
+  // Edit modals
   const [editingRpUser, setEditingRpUser] = useState<EditableRpUser | null>(null);
   const [editingStaff, setEditingStaff] = useState<Firefighter | null>(null);
   const [eName, setEName] = useState('');
   const [eOrg, setEOrg] = useState<UserOrg>('ukk');
   const [eRank, setERank] = useState('');
   const [eStation, setEStation] = useState('');
+  const [eStatus, setEStatus] = useState<FirefighterStatus>('ready');
+  const [eRdPrimary, setERdPrimary] = useState('');
+  const [eRdQuals, setERdQuals] = useState<string[]>([]);
+  const [eRdValidUntil, setERdValidUntil] = useState(DEFAULT_UKK_TRAINING_VALID_UNTIL);
+  const [eLastRdTraining, setELastRdTraining] = useState(getDefaultLastRdTrainingDate());
 
   const activeCount = useMemo(
     () => ukkUsers.filter((u) => u.clockedIn).length,
     [ukkUsers]
   );
+
+  const totalCertCount = useMemo(() => {
+    let count = 0;
+    for (const u of ukkUsers) count += u.rdQualifications?.length || 0;
+    for (const s of ukkStaff) count += s.rdQualifications?.length || 0;
+    return count;
+  }, [ukkUsers, ukkStaff]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -69,7 +115,9 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
         return (
           u.rpName.toLowerCase().includes(q) ||
           (u.rank || '').toLowerCase().includes(q) ||
-          (u.station || '').toLowerCase().includes(q)
+          (u.station || '').toLowerCase().includes(q) ||
+          (u.rdPrimaryQualification || '').toLowerCase().includes(q) ||
+          (u.rdQualifications || []).some((c) => c.toLowerCase().includes(q))
         );
       })
       .sort((a, b) => {
@@ -85,10 +133,130 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
       return (
         f.name.toLowerCase().includes(q) ||
         f.rank.toLowerCase().includes(q) ||
-        f.station.toLowerCase().includes(q)
+        f.station.toLowerCase().includes(q) ||
+        (f.rdPrimaryQualification || '').toLowerCase().includes(q) ||
+        (f.rdQualifications || []).some((c) => c.toLowerCase().includes(q))
       );
     });
   }, [ukkStaff, search]);
+
+  const bfCandidatesUsers = useMemo(() => {
+    const q = assignSearch.trim().toLowerCase();
+    return allUsers
+      .filter((u) => (u.org || 'bf') === 'bf')
+      .filter((u) => {
+        if (!q) return true;
+        return (
+          u.rpName.toLowerCase().includes(q) ||
+          (u.rank || '').toLowerCase().includes(q) ||
+          (u.station || '').toLowerCase().includes(q)
+        );
+      });
+  }, [allUsers, assignSearch]);
+
+  const bfCandidatesStaff = useMemo(() => {
+    const q = assignSearch.trim().toLowerCase();
+    return allStaff
+      .filter((f) => (f.org || 'bf') === 'bf')
+      .filter((f) => {
+        if (!q) return true;
+        return (
+          f.name.toLowerCase().includes(q) ||
+          f.rank.toLowerCase().includes(q) ||
+          f.station.toLowerCase().includes(q)
+        );
+      });
+  }, [allStaff, assignSearch]);
+
+  const handleQuickReassignRpUser = async (
+    target: DutyUser & { role?: string },
+    targetOrg: UserOrg
+  ) => {
+    if (!isAdmin || !rpToken) return;
+    setError(null);
+    setNotice(null);
+    setBusyActionId(target.id);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({
+          org: targetOrg,
+          station:
+            targetOrg === 'ukk' && (!target.station || target.station.startsWith('Feuerwache'))
+              ? 'Unfallklinikum Köln (UKK)'
+              : targetOrg === 'bf' && target.station?.toLowerCase().includes('unfallklinikum')
+              ? 'Feuerwache 2'
+              : target.station,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Zuweisung konnte nicht gespeichert werden.');
+        return;
+      }
+      setNotice(
+        `„${target.rpName}“ wurde ${
+          targetOrg === 'ukk' ? 'dem Unfallklinikum Köln (UKK)' : 'der Berufsfeuerwehr Köln (BF)'
+        } zugewiesen.`
+      );
+      onUsersChanged?.();
+    } catch {
+      setError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleDeleteRpUser = async (target: DutyUser) => {
+    if (!isAdmin || !rpToken || target.id === rpUser?.id) return;
+    setError(null);
+    setNotice(null);
+    setBusyActionId(target.id);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Mitarbeiter konnte nicht gelöscht werden.');
+        return;
+      }
+      setConfirmDeleteUserId(null);
+      setNotice(`Mitarbeiter „${target.rpName}“ wurde gelöscht / deaktiviert.`);
+      onUsersChanged?.();
+    } catch {
+      setError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleQuickReassignStaff = (ff: Firefighter, targetOrg: UserOrg) => {
+    if (!isAdmin || !onSaveFirefighter) return;
+    onSaveFirefighter(
+      {
+        ...ff,
+        org: targetOrg,
+        station:
+          targetOrg === 'ukk' && ff.station.startsWith('Feuerwache')
+            ? 'Unfallklinikum Köln (UKK)'
+            : targetOrg === 'bf' && ff.station.toLowerCase().includes('unfallklinikum')
+            ? 'Feuerwache 2'
+            : ff.station,
+      },
+      false
+    );
+    setNotice(
+      `„${ff.name}“ wurde ${
+        targetOrg === 'ukk' ? 'dem Unfallklinikum Köln (UKK)' : 'der Berufsfeuerwehr Köln (BF)'
+      } zugewiesen.`
+    );
+  };
 
   const handleAddStaff = (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,14 +268,27 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
         ownerId: 'shared',
         name: newName.trim(),
         org: newOrg,
-        rank: newRank.trim() || (newOrg === 'ukk' ? 'NotSan' : 'Brandmeister'),
-        station: newStation.trim() || (newOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
-        g263ValidUntil: '2027-12-31',
-        lastDrillDate: new Date().toISOString().slice(0, 10),
+        rank:
+          newRank.trim() ||
+          (newOrg === 'ukk' ? newRdPrimary || 'Notfallsanitäter (NotSan)' : 'Brandmeister'),
+        station:
+          newStation.trim() ||
+          (newOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
+        g263ValidUntil: newRdValidUntil || DEFAULT_UKK_TRAINING_VALID_UNTIL,
+        lastDrillDate: newLastRdTraining || getDefaultLastRdTrainingDate(),
         status: 'ready',
         defaultScbaType: '300_6L',
+        rdPrimaryQualification: newOrg === 'ukk' ? newRdPrimary : '',
+        rdQualifications: newOrg === 'ukk' ? newRdQuals : [],
+        rdTrainingValidUntil: newOrg === 'ukk' ? newRdValidUntil : DEFAULT_UKK_TRAINING_VALID_UNTIL,
+        lastRdTrainingDate: newOrg === 'ukk' ? newLastRdTraining : '',
       },
       true
+    );
+    setNotice(
+      `„${newName.trim()}“ wurde mit rettungsdienstlichen Ausbildungen im ${
+        newOrg === 'ukk' ? 'UKK Köln' : 'BF Köln'
+      } angelegt.`
     );
     setNewName('');
     setShowAddForm(false);
@@ -119,6 +300,11 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
     setEOrg(ff.org === 'ukk' ? 'ukk' : 'bf');
     setERank(ff.rank);
     setEStation(ff.station);
+    setEStatus(ff.status || 'ready');
+    setERdPrimary(ff.rdPrimaryQualification || '');
+    setERdQuals(Array.isArray(ff.rdQualifications) ? ff.rdQualifications : []);
+    setERdValidUntil(ff.rdTrainingValidUntil || ff.g263ValidUntil || DEFAULT_UKK_TRAINING_VALID_UNTIL);
+    setELastRdTraining(ff.lastRdTrainingDate || ff.lastDrillDate || getDefaultLastRdTrainingDate());
   };
 
   const handleSaveEditStaff = (e: React.FormEvent) => {
@@ -129,11 +315,17 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
         ...editingStaff,
         name: eName.trim(),
         org: eOrg,
-        rank: eRank.trim() || (eOrg === 'ukk' ? 'NotSan' : 'Feuerwehrmann'),
-        station: eStation.trim() || (eOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
+        rank: eRank.trim() || (eOrg === 'ukk' ? eRdPrimary || 'NotSan' : 'Feuerwehrmann'),
+        station: eStation.trim() || (eOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
+        status: eStatus,
+        rdPrimaryQualification: eOrg === 'ukk' ? eRdPrimary : editingStaff.rdPrimaryQualification,
+        rdQualifications: eOrg === 'ukk' ? eRdQuals : editingStaff.rdQualifications,
+        rdTrainingValidUntil: eOrg === 'ukk' ? eRdValidUntil : editingStaff.rdTrainingValidUntil,
+        lastRdTrainingDate: eOrg === 'ukk' ? eLastRdTraining : editingStaff.lastRdTrainingDate,
       },
       false
     );
+    setNotice(`„${eName.trim()}“ wurde aktualisiert.`);
     setEditingStaff(null);
   };
 
@@ -143,17 +335,27 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-mono text-rose-400">
             <HeartPulse className="w-3.5 h-3.5 shrink-0" />
-            <span>Unfallklinikum Köln · Rettungsdienst</span>
+            <span>Unfallklinikum Köln · Rettungsdienstliche Ausbildungen & Personal</span>
           </div>
           <h1 className="font-display text-xl md:text-2xl font-semibold text-white">
-            Personal Unfallklinikum Köln
+            Personal & RD-Ausbildungen · Unfallklinikum Köln
           </h1>
           <p className="text-xs text-slate-400 max-w-2xl">
-            Getrennte Personalübersicht ausschließlich für Mitarbeiter des Unfallklinikums Köln (LNA, NA, NotSan, RettSan, Disponenten). Administratoren können Mitarbeiter direkt bearbeiten oder zwischen UKK und BF umhängen.
+            Eigene Personal- & Qualifikationsübersicht für das Unfallklinikum Köln (RD-Grundausbildung, Fach- & Zusatzausbildungen, Jahresfortbildungen). Administratoren können Mitarbeiter vollständig bearbeiten, löschen und direkt zwischen BF Köln und UKK Köln zuweisen.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowAssignDrawer((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-500/60 bg-sky-950/40 hover:bg-sky-900/50 text-xs font-semibold text-sky-200 transition-colors"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Mitarbeiter dem UKK zuweisen</span>
+            </button>
+          )}
           {onSaveFirefighter && (
             <button
               type="button"
@@ -161,7 +363,7 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Personal anlegen</span>
+              <span>UKK-Personal anlegen</span>
             </button>
           )}
           {isAdmin && onOpenAdmin && (
@@ -171,72 +373,217 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-500/60 bg-amber-950/40 hover:bg-amber-900/50 text-xs font-semibold text-amber-200 transition-colors"
             >
               <Shield className="w-3.5 h-3.5" />
-              <span>Alle Konten verwalten (BF & UKK)</span>
+              <span>Alle Konten (BF & UKK)</span>
             </button>
           )}
         </div>
       </section>
 
+      {error && (
+        <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-4 py-2.5 text-xs text-red-200">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200">
+          {notice}
+        </div>
+      )}
+
+      {/* Admin quick-assign BF employees to UKK */}
+      {showAssignDrawer && isAdmin && (
+        <section className="rounded-xl border border-sky-800/60 bg-slate-900 p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300">
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span>Aktuelle BF-Mitarbeiter direkt dem UKK Köln zuweisen</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Mit einem Klick wird der Mitarbeiter von BF Köln in das UKK Köln überführt.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAssignDrawer(false)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="relative max-w-sm">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={assignSearch}
+              onChange={(e) => setAssignSearch(e.target.value)}
+              placeholder="BF-Mitarbeiter suchen..."
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          {bfCandidatesUsers.length === 0 && bfCandidatesStaff.length === 0 ? (
+            <div className="text-xs text-slate-400 py-2">
+              Keine passenden BF-Mitarbeiter zur Zuweisung gefunden.
+            </div>
+          ) : (
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
+              {bfCandidatesUsers.map((u) => (
+                <div
+                  key={`u-${u.id}`}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-200 border border-amber-500/35 mr-2">
+                      Konto · BF
+                    </span>
+                    <span className="font-medium text-white">{u.rpName}</span>
+                    {(u.rank || u.station) && (
+                      <span className="text-slate-400 ml-1.5">
+                        · {[u.rank, u.station].filter(Boolean).join(' / ')}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyActionId === u.id}
+                    onClick={() => void handleQuickReassignRpUser(u, 'ukk')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-rose-500/60 bg-rose-950/50 hover:bg-rose-900/60 disabled:opacity-50 text-[11px] font-semibold text-rose-100 shrink-0 transition-colors"
+                  >
+                    <HeartPulse className="w-3 h-3 text-rose-400" />
+                    <span>Zu UKK zuweisen</span>
+                  </button>
+                </div>
+              ))}
+              {bfCandidatesStaff.map((ff) => (
+                <div
+                  key={`f-${ff.id}`}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700 mr-2">
+                      Personal · BF
+                    </span>
+                    <span className="font-medium text-white">{ff.name}</span>
+                    <span className="text-slate-400 ml-1.5">
+                      · {ff.rank} / {ff.station}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickReassignStaff(ff, 'ukk')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-rose-500/60 bg-rose-950/50 hover:bg-rose-900/60 text-[11px] font-semibold text-rose-100 shrink-0 transition-colors"
+                  >
+                    <HeartPulse className="w-3 h-3 text-rose-400" />
+                    <span>Zu UKK zuweisen</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Add new UKK staff form with Rettungsdienstliche Ausbildungen */}
       {showAddForm && onSaveFirefighter && (
         <form
           onSubmit={handleAddStaff}
-          className="rounded-xl border border-rose-800/60 bg-slate-900 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+          className="rounded-xl border border-rose-800/60 bg-slate-900 p-5 space-y-4"
         >
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Organisation</label>
-            <select
-              value={newOrg}
-              onChange={(e) => {
-                const next = e.target.value === 'bf' ? 'bf' : 'ukk';
-                setNewOrg(next);
-                if (next === 'bf' && newStation === 'Unfallklinikum Köln') setNewStation('Feuerwache 2');
-                else if (next === 'ukk' && newStation === 'Feuerwache 2') setNewStation('Unfallklinikum Köln');
-                if (next === 'bf' && newRank === 'NotSan') setNewRank('Brandmeister');
-                else if (next === 'ukk' && newRank === 'Brandmeister') setNewRank('NotSan');
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Organisation</label>
+              <select
+                value={newOrg}
+                onChange={(e) => {
+                  const next = e.target.value === 'bf' ? 'bf' : 'ukk';
+                  setNewOrg(next);
+                  if (next === 'bf' && newStation.toLowerCase().includes('unfallklinikum')) {
+                    setNewStation('Feuerwache 2');
+                  } else if (next === 'ukk' && newStation.startsWith('Feuerwache')) {
+                    setNewStation(UKK_STATION_PRESETS[0]);
+                  }
+                  if (next === 'bf' && newRank.includes('NotSan')) setNewRank('Brandmeister');
+                  else if (next === 'ukk' && newRank === 'Brandmeister') {
+                    setNewRank('Notfallsanitäter (NotSan)');
+                  }
+                }}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              >
+                <option value="ukk">Unfallklinikum Köln (UKK)</option>
+                <option value="bf">Berufsfeuerwehr Köln (BF)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Name</label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={80}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="z. B. Dr. Anna Weber"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">
+                {newOrg === 'ukk' ? 'Funktion / Dienstgrad RD' : 'Dienstgrad'}
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={48}
+                value={newRank}
+                onChange={(e) => setNewRank(e.target.value)}
+                list="ukk-rank-presets"
+                placeholder="z. B. NotSan / Notarzt / LNA"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+              <datalist id="ukk-rank-presets">
+                {UKK_PRIMARY_QUALIFICATIONS.map((q) => (
+                  <option key={q} value={q} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Standort / Einsatzbereich</label>
+              <input
+                type="text"
+                required
+                maxLength={64}
+                value={newStation}
+                onChange={(e) => setNewStation(e.target.value)}
+                list="ukk-station-presets"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+              <datalist id="ukk-station-presets">
+                {UKK_STATION_PRESETS.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {newOrg === 'ukk' && (
+            <UkkQualificationsEditor
+              primaryQualification={newRdPrimary}
+              onChangePrimaryQualification={(val) => {
+                setNewRdPrimary(val);
+                if (val) setNewRank(val);
               }}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
-            >
-              <option value="ukk">Unfallklinikum Köln (UKK)</option>
-              <option value="bf">Berufsfeuerwehr Köln (BF)</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Name</label>
-            <input
-              type="text"
-              required
-              minLength={2}
-              maxLength={80}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="z. B. Dr. Anna Weber"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              qualifications={newRdQuals}
+              onChangeQualifications={setNewRdQuals}
+              rdTrainingValidUntil={newRdValidUntil}
+              onChangeRdTrainingValidUntil={setNewRdValidUntil}
+              lastRdTrainingDate={newLastRdTraining}
+              onChangeLastRdTrainingDate={setNewLastRdTraining}
             />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Qualifikation / Dienstgrad</label>
-            <input
-              type="text"
-              required
-              maxLength={48}
-              value={newRank}
-              onChange={(e) => setNewRank(e.target.value)}
-              placeholder="z. B. NotSan / Notarzt / LNA"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Standort / Wache</label>
-            <input
-              type="text"
-              required
-              maxLength={64}
-              value={newStation}
-              onChange={(e) => setNewStation(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
-            />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4 flex justify-end gap-2 pt-2 border-t border-slate-800">
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
@@ -254,6 +601,7 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
         </form>
       )}
 
+      {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
           <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
@@ -267,7 +615,7 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
           <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
             <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Aktuell eingestempelt</span>
+            <span>Aktuell eingestempelt (UKK)</span>
           </div>
           <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-emerald-400">
             {activeCount}
@@ -275,11 +623,11 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
           <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-amber-400" />
-            <span>UKK-Administratoren</span>
+            <Award className="w-3.5 h-3.5 text-rose-400" />
+            <span>Hinterlegte RD-Zusatzausbildungen</span>
           </div>
-          <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-amber-300">
-            {ukkUsers.filter((u) => u.role === 'admin').length}
+          <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-rose-300">
+            {totalCertCount}
           </div>
         </div>
       </div>
@@ -297,7 +645,7 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Registrierte Konten ({ukkUsers.length})
+              Registrierte UKK-Konten ({ukkUsers.length})
             </button>
             <button
               type="button"
@@ -312,13 +660,13 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
             </button>
           </div>
 
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-72">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Mitarbeiter suchen..."
+              placeholder="Name, RD-Ausbildung oder Standort..."
               className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
             />
           </div>
@@ -333,7 +681,7 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
             </div>
             <p className="text-xs text-slate-400 max-w-md mx-auto">
               {ukkUsers.length === 0
-                ? 'Neue Kollegen wählen bei der Registrierung „Unfallklinikum Köln“ aus. Bestehende Mitarbeiter können von jedem Administrator direkt bearbeitet und dem UKK zugeordnet werden.'
+                ? 'Über „Mitarbeiter dem UKK zuweisen“ oben können Administratoren bestehende Mitarbeiter direkt dem Unfallklinikum Köln zuordnen.'
                 : 'Passe den Suchbegriff oder Filter an.'}
             </p>
           </div>
@@ -342,131 +690,286 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Qualifikation / Dienstgrad</th>
-                  <th className="px-4 py-3 font-medium">Standort / Wache</th>
+                  <th className="px-4 py-3 font-medium">Name</th>
+                  <th className="px-4 py-3 font-medium">RD-Grundausbildung / Rang</th>
+                  <th className="px-4 py-3 font-medium">Rettungsdienstliche Ausbildungen</th>
+                  <th className="px-4 py-3 font-medium">Fortbildung bis</th>
+                  <th className="px-4 py-3 font-medium">Standort</th>
                   <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Funktion</th>
-                  {isAdmin && <th className="px-5 py-3 font-medium text-right">Aktion</th>}
+                  {isAdmin && <th className="px-4 py-3 font-medium text-right">Admin-Aktionen</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {filteredUsers.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-800/30">
-                    <td className="px-5 py-3 font-medium text-white">{u.rpName}</td>
-                    <td className="px-4 py-3 text-slate-300">{u.rank || '—'}</td>
-                    <td className="px-4 py-3 text-slate-300">
-                      {u.station || 'Unfallklinikum Köln'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                          u.clockedIn ? 'text-emerald-400' : 'text-slate-500'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            u.clockedIn ? 'bg-emerald-400' : 'bg-slate-600'
-                          }`}
-                        />
-                        <span>{u.clockedIn ? 'Eingestempelt' : 'Nicht im Dienst'}</span>
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
-                          u.role === 'admin'
-                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                            : 'bg-rose-500/15 text-rose-200 border border-rose-500/30'
-                        }`}
-                      >
-                        {u.role === 'admin' ? 'Administrator' : 'UKK Personal'}
-                      </span>
-                    </td>
-                    {isAdmin && (
-                      <td className="px-5 py-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setEditingRpUser(u)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          <span>Bearbeiten</span>
-                        </button>
+                {filteredUsers.map((u) => {
+                  const isSelf = u.id === rpUser?.id;
+                  const quals = u.rdQualifications || [];
+                  return (
+                    <tr key={u.id} className="hover:bg-slate-800/30">
+                      <td className="px-4 py-3 font-medium text-white whitespace-nowrap">
+                        <div>{u.rpName}</div>
+                        {u.role === 'admin' && (
+                          <span className="text-[10px] font-mono text-amber-300">Administrator</span>
+                        )}
                       </td>
-                    )}
-                  </tr>
-                ))}
+                      <td className="px-4 py-3 text-slate-200">
+                        <div>{u.rdPrimaryQualification || u.rank || '—'}</div>
+                        {u.rdPrimaryQualification && u.rank && u.rdPrimaryQualification !== u.rank && (
+                          <div className="text-[11px] text-slate-400">{u.rank}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {quals.length === 0 ? (
+                          <span className="text-slate-500 italic">Noch keine hinterlegt</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1 max-w-xs">
+                            {quals.map((q) => (
+                              <span
+                                key={q}
+                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] font-medium text-rose-200"
+                              >
+                                {q}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                        {u.rdTrainingValidUntil || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        {u.station || 'Unfallklinikum Köln (UKK)'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                            u.clockedIn ? 'text-emerald-400' : 'text-slate-500'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              u.clockedIn ? 'bg-emerald-400' : 'bg-slate-600'
+                            }`}
+                          />
+                          <span>{u.clockedIn ? 'Eingestempelt' : 'Bereit'}</span>
+                        </span>
+                      </td>
+                      {isAdmin && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyActionId === u.id}
+                              onClick={() => void handleQuickReassignRpUser(u, 'bf')}
+                              title="Zu BF Köln umhängen"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-600/50 bg-amber-950/40 hover:bg-amber-900/60 disabled:opacity-50 text-[11px] font-medium text-amber-200 transition-colors"
+                            >
+                              <Building2 className="w-3 h-3" />
+                              <span>→ BF</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRpUser(u)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Bearbeiten</span>
+                            </button>
+                            {!isSelf &&
+                              (confirmDeleteUserId === u.id ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={busyActionId === u.id}
+                                    onClick={() => void handleDeleteRpUser(u)}
+                                    className="px-2 py-1 rounded bg-red-600 hover:bg-red-500 text-[11px] font-semibold text-white"
+                                  >
+                                    Löschen?
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteUserId(null)}
+                                    className="px-1.5 py-1 rounded border border-slate-700 bg-slate-800 text-[11px] text-slate-300"
+                                  >
+                                    Nein
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUserId(u.id)}
+                                  title="Mitarbeiter löschen"
+                                  className="p-1.5 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              ))}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
 
-      {/* Manuell angelegtes UKK-Personal */}
-      {filteredStaff.length > 0 && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-800">
-            <h3 className="text-sm font-semibold text-white">
-              Angelegtes UKK-Personal ({filteredStaff.length})
+      {/* Manuell angelegtes UKK-Personal (mit rettungsdienstlichen Ausbildungen) */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 text-rose-400" />
+              <span>UKK-Personalstamm & RD-Qualifikationen ({filteredStaff.length})</span>
             </h3>
             <p className="text-[11px] text-slate-400">
-              Über „Personal anlegen“ hinzugefügte Mitarbeiter des Unfallklinikums Köln.
+              Rettungsdienstliches Personal des Unfallklinikums Köln mit Grund- & Zusatzausbildungen sowie Jahresfortbildung.
             </p>
           </div>
+        </div>
+
+        {filteredStaff.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-400">
+            Noch kein UKK-Personalstamm angelegt. Klicke oben auf „UKK-Personal anlegen“, um Einsatzkräfte mit rettungsdienstlichen Ausbildungen zu erfassen.
+          </div>
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Qualifikation / Dienstgrad</th>
-                  <th className="px-4 py-3 font-medium">Standort / Wache</th>
-                  <th className="px-5 py-3 font-medium text-right">Aktionen</th>
+                  <th className="px-4 py-3 font-medium">Name</th>
+                  <th className="px-4 py-3 font-medium">RD-Grundausbildung / Rang</th>
+                  <th className="px-4 py-3 font-medium">Zusatz- & Fachausbildungen</th>
+                  <th className="px-4 py-3 font-medium">Fortbildung bis</th>
+                  <th className="px-4 py-3 font-medium">Letzte Fortb.</th>
+                  <th className="px-4 py-3 font-medium">Standort</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  {isAdmin && <th className="px-4 py-3 font-medium text-right">Admin-Aktionen</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {filteredStaff.map((ff) => (
-                  <tr key={ff.id} className="hover:bg-slate-800/30">
-                    <td className="px-5 py-3 font-medium text-white">{ff.name}</td>
-                    <td className="px-4 py-3 text-slate-300">{ff.rank}</td>
-                    <td className="px-4 py-3 text-slate-300">{ff.station}</td>
-                    <td className="px-5 py-3 text-right whitespace-nowrap space-x-1.5">
-                      {onSaveFirefighter && (
-                        <button
-                          type="button"
-                          onClick={() => openEditStaff(ff)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                {filteredStaff.map((ff) => {
+                  const quals = ff.rdQualifications || [];
+                  return (
+                    <tr key={ff.id} className="hover:bg-slate-800/30">
+                      <td className="px-4 py-3 font-medium text-white whitespace-nowrap">{ff.name}</td>
+                      <td className="px-4 py-3 text-slate-200">
+                        {ff.rdPrimaryQualification || ff.rank}
+                      </td>
+                      <td className="px-4 py-3">
+                        {quals.length === 0 ? (
+                          <span className="text-slate-500 italic">—</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1 max-w-xs">
+                            {quals.map((q) => (
+                              <span
+                                key={q}
+                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] font-medium text-rose-200"
+                              >
+                                {q}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                        {ff.rdTrainingValidUntil || ff.g263ValidUntil || '—'}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                        {ff.lastRdTrainingDate || ff.lastDrillDate || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">{ff.station}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={
+                            ff.status === 'ready'
+                              ? 'text-emerald-400 font-medium'
+                              : ff.status === 'locked'
+                              ? 'text-red-400 font-medium'
+                              : 'text-amber-400 font-medium'
+                          }
                         >
-                          <Pencil className="w-3 h-3" />
-                          <span>Bearbeiten</span>
-                        </button>
+                          {UKK_STATUS_TEXT[ff.status] || 'Einsatzbereit'}
+                        </span>
+                      </td>
+                      {isAdmin && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {onSaveFirefighter && (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickReassignStaff(ff, 'bf')}
+                                title="Zu BF Köln umhängen"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-600/50 bg-amber-950/40 hover:bg-amber-900/60 text-[11px] font-medium text-amber-200 transition-colors"
+                              >
+                                <Building2 className="w-3 h-3" />
+                                <span>→ BF</span>
+                              </button>
+                            )}
+                            {onSaveFirefighter && (
+                              <button
+                                type="button"
+                                onClick={() => openEditStaff(ff)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Bearbeiten</span>
+                              </button>
+                            )}
+                            {onDeleteFirefighter &&
+                              (confirmDeleteStaffId === ff.id ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onDeleteFirefighter(ff.id);
+                                      setConfirmDeleteStaffId(null);
+                                      setNotice(`„${ff.name}“ wurde entfernt.`);
+                                    }}
+                                    className="px-2 py-1 rounded bg-red-600 hover:bg-red-500 text-[11px] font-semibold text-white"
+                                  >
+                                    Löschen?
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteStaffId(null)}
+                                    className="px-1.5 py-1 rounded border border-slate-700 bg-slate-800 text-[11px] text-slate-300"
+                                  >
+                                    Nein
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteStaffId(ff.id)}
+                                  title="Entfernen"
+                                  className="p-1.5 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              ))}
+                          </div>
+                        </td>
                       )}
-                      {onDeleteFirefighter && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteFirefighter(ff.id)}
-                          title="Entfernen"
-                          className="p-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-red-950/60 text-slate-400 hover:text-red-400 transition-colors align-middle"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* Edit Manual UKK Staff Modal */}
       {editingStaff && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-xl rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
               <div>
-                <div className="text-[11px] font-mono text-rose-400">UKK-Personal bearbeiten</div>
+                <div className="text-[11px] font-mono text-rose-400">
+                  UKK-Personal vollständig bearbeiten
+                </div>
                 <h3 className="font-display text-lg font-semibold text-white mt-0.5">
                   {editingStaff.name}
                 </h3>
@@ -484,7 +987,7 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
             <form onSubmit={handleSaveEditStaff} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Organisation
+                  Zuweisung zur Organisation
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -527,10 +1030,10 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Qualifikation / Dienstgrad
+                    {eOrg === 'ukk' ? 'RD-Funktion / Rang' : 'Dienstgrad'}
                   </label>
                   <input
                     type="text"
@@ -543,7 +1046,7 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Standort / Wache
+                    Standort / Bereich
                   </label>
                   <input
                     type="text"
@@ -554,23 +1057,69 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Status</label>
+                  <select
+                    value={eStatus}
+                    onChange={(e) => setEStatus(e.target.value as FirefighterStatus)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                  >
+                    <option value="ready">Einsatzbereit</option>
+                    <option value="training">In Fortbildung</option>
+                    <option value="locked">Fortbildung fällig</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setEditingStaff(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
-                >
-                  Abbrechen
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Speichern</span>
-                </button>
+              {eOrg === 'ukk' && (
+                <UkkQualificationsEditor
+                  primaryQualification={eRdPrimary}
+                  onChangePrimaryQualification={(val) => {
+                    setERdPrimary(val);
+                    if (val) setERank(val);
+                  }}
+                  qualifications={eRdQuals}
+                  onChangeQualifications={setERdQuals}
+                  rdTrainingValidUntil={eRdValidUntil}
+                  onChangeRdTrainingValidUntil={setERdValidUntil}
+                  lastRdTrainingDate={eLastRdTraining}
+                  onChangeLastRdTrainingDate={setELastRdTraining}
+                />
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-800">
+                <div>
+                  {onDeleteFirefighter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteFirefighter(editingStaff.id);
+                        setNotice(`„${editingStaff.name}“ wurde entfernt.`);
+                        setEditingStaff(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-xs font-medium text-red-200 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Löschen</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingStaff(null)}
+                    className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                  >
+                    Abbrechen
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Speichern</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -584,8 +1133,16 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
           currentUserId={rpUser?.id}
           user={editingRpUser}
           onClose={() => setEditingRpUser(null)}
-          onSaved={() => {
+          onSaved={(updated) => {
             setEditingRpUser(null);
+            setNotice(
+              `„${updated.rpName}“ (${updated.org === 'ukk' ? 'UKK Köln' : 'BF Köln'}) wurde gespeichert.`
+            );
+            onUsersChanged?.();
+          }}
+          onDeleted={(deleted) => {
+            setEditingRpUser(null);
+            setNotice(`Mitarbeiter „${deleted.rpName}“ wurde gelöscht / deaktiviert.`);
             onUsersChanged?.();
           }}
         />
@@ -593,4 +1150,3 @@ export const UkkPersonnelView: React.FC<UkkPersonnelViewProps> = ({
     </div>
   );
 };
-

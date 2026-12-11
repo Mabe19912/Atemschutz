@@ -7,15 +7,19 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
-  Save,
   Search,
   Shield,
   Trash2,
   Upload,
   UserPlus,
-  X,
 } from 'lucide-react';
+import {
+  DEFAULT_UKK_TRAINING_VALID_UNTIL,
+  getDefaultLastRdTrainingDate,
+} from '../data/ukkQualifications';
+import { EditRpUserModal } from './EditRpUserModal';
 import type { RpUser, UserOrg } from './RpLoginModal';
+import { UkkQualificationsEditor } from './UkkQualificationsEditor';
 
 interface AdminUserRow extends RpUser {
   org: UserOrg;
@@ -54,17 +58,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const [rank, setRank] = useState('');
   const [station, setStation] = useState('');
   const [role, setRole] = useState<'user' | 'admin'>('user');
+  const [createRdPrimary, setCreateRdPrimary] = useState('Notfallsanitäter (NotSan)');
+  const [createRdQuals, setCreateRdQuals] = useState<string[]>(['PHTLS / ITLS', 'ACLS / ALS']);
+  const [createRdValidUntil, setCreateRdValidUntil] = useState(DEFAULT_UKK_TRAINING_VALID_UNTIL);
+  const [createLastRdTraining, setCreateLastRdTraining] = useState(getDefaultLastRdTrainingDate());
 
-  // Edit modal state (for any existing employee, editable by all BF & UKK admins)
+  // Edit modal & quick org toggle state
   const [editingUser, setEditingUser] = useState<AdminUserRow | null>(null);
-  const [editRpName, setEditRpName] = useState('');
-  const [editOrg, setEditOrg] = useState<UserOrg>('bf');
-  const [editRank, setEditRank] = useState('');
-  const [editStation, setEditStation] = useState('');
-  const [editRole, setEditRole] = useState<'user' | 'admin'>('user');
-  const [editPassword, setEditPassword] = useState('');
-  const [editSaving, setEditSaving] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [quickOrgBusyId, setQuickOrgBusyId] = useState<string | null>(null);
 
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -133,74 +134,46 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     });
   }, [users, orgFilter, search]);
 
-  const openEditModal = (u: AdminUserRow) => {
-    setEditingUser(u);
-    setEditRpName(u.rpName);
-    setEditOrg(u.org === 'ukk' ? 'ukk' : 'bf');
-    setEditRank(u.rank || '');
-    setEditStation(u.station || '');
-    setEditRole(u.role === 'admin' ? 'admin' : 'user');
-    setEditPassword('');
-    setEditError(null);
-  };
-
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingUser) return;
-    setEditError(null);
+  const handleQuickSwitchOrg = async (target: AdminUserRow) => {
+    const nextOrg: UserOrg = target.org === 'ukk' ? 'bf' : 'ukk';
     setError(null);
     setNotice(null);
-
-    if (editRpName.trim().length < 2) {
-      setEditError('RP-Name muss mindestens 2 Zeichen lang sein.');
-      return;
-    }
-    if (editPassword.length > 0 && editPassword.length < 6) {
-      setEditError('Ein neues Passwort muss mindestens 6 Zeichen lang sein.');
-      return;
-    }
-
-    setEditSaving(true);
+    setQuickOrgBusyId(target.id);
     try {
-      const payload: Record<string, unknown> = {
-        rpName: editRpName.trim(),
-        org: editOrg,
-        rank: editRank.trim(),
-        station: editStation.trim(),
-        role: editRole,
-      };
-      if (editPassword.length >= 6) {
-        payload.password = editPassword;
-      }
-
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(editingUser.id)}`, {
+      const nextStation =
+        nextOrg === 'ukk' && (!target.station || target.station.startsWith('Feuerwache'))
+          ? 'Unfallklinikum Köln (UKK)'
+          : nextOrg === 'bf' && target.station?.toLowerCase().includes('unfallklinikum')
+          ? 'Feuerwache 2'
+          : target.station;
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ org: nextOrg, station: nextStation }),
       });
-      const data = (await res.json()) as { ok?: boolean; user?: AdminUserRow; error?: string };
+      const data = (await res.json()) as { user?: AdminUserRow; error?: string };
       if (!res.ok || !data.user) {
-        setEditError(data.error || 'Änderungen konnten nicht gespeichert werden.');
+        setError(data.error || 'Organisations-Zuweisung fehlgeschlagen.');
         return;
       }
-
       const updated: AdminUserRow = {
         ...data.user,
         org: data.user.org === 'ukk' ? 'ukk' : 'bf',
       };
-      setUsers((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      setEditingUser(null);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setNotice(
-        `Mitarbeiter „${updated.rpName}“ (${updated.org === 'ukk' ? 'Unfallklinikum Köln' : 'Berufsfeuerwehr Köln'}) wurde aktualisiert.`
+        `„${updated.rpName}“ wurde ${
+          updated.org === 'ukk' ? 'dem Unfallklinikum Köln (UKK)' : 'der Berufsfeuerwehr Köln (BF)'
+        } zugewiesen.`
       );
       onUsersChanged?.();
     } catch {
-      setEditError('Verbindung zum Server fehlgeschlagen.');
+      setError('Verbindung zum Server fehlgeschlagen.');
     } finally {
-      setEditSaving(false);
+      setQuickOrgBusyId(null);
     }
   };
 
@@ -280,6 +253,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           rank: rank.trim(),
           station: station.trim(),
           role,
+          ...(org === 'ukk'
+            ? {
+                rdPrimaryQualification: createRdPrimary,
+                rdQualifications: createRdQuals,
+                rdTrainingValidUntil: createRdValidUntil,
+                lastRdTrainingDate: createLastRdTraining,
+              }
+            : {}),
         }),
       });
       const rawText = await res.text();
@@ -549,6 +530,25 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             </select>
           </div>
 
+          {org === 'ukk' && (
+            <div className="sm:col-span-2 lg:col-span-6">
+              <UkkQualificationsEditor
+                primaryQualification={createRdPrimary}
+                onChangePrimaryQualification={(val) => {
+                  setCreateRdPrimary(val);
+                  if (!rank.trim() && val) setRank(val);
+                }}
+                qualifications={createRdQuals}
+                onChangeQualifications={setCreateRdQuals}
+                rdTrainingValidUntil={createRdValidUntil}
+                onChangeRdTrainingValidUntil={setCreateRdValidUntil}
+                lastRdTrainingDate={createLastRdTraining}
+                onChangeLastRdTrainingDate={setCreateLastRdTraining}
+                compact
+              />
+            </div>
+          )}
+
           <div className="sm:col-span-2 lg:col-span-6 flex justify-end pt-1">
             <button
               type="submit"
@@ -671,7 +671,24 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         </span>
                       </td>
                       <td className="px-4 py-3 text-slate-300">
-                        {[u.rank, u.station].filter(Boolean).join(' · ') || '—'}
+                        <div>{[u.rank, u.station].filter(Boolean).join(' · ') || '—'}</div>
+                        {isUkk && u.rdQualifications && u.rdQualifications.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {u.rdQualifications.slice(0, 4).map((q) => (
+                              <span
+                                key={q}
+                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-200"
+                              >
+                                {q}
+                              </span>
+                            ))}
+                            {u.rdQualifications.length > 4 && (
+                              <span className="text-[10px] text-slate-400">
+                                +{u.rdQualifications.length - 4}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -698,10 +715,24 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       <td className="px-4 py-3 font-mono text-slate-400">
                         {new Date(u.createdAt).toLocaleDateString('de-DE')}
                       </td>
-                      <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
+                      <td className="px-5 py-3 text-right space-x-1.5 whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => openEditModal(u)}
+                          disabled={quickOrgBusyId === u.id}
+                          onClick={() => void handleQuickSwitchOrg(u)}
+                          title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                            isUkk
+                              ? 'border-amber-600/50 bg-amber-950/40 hover:bg-amber-900/60 text-amber-200'
+                              : 'border-rose-600/50 bg-rose-950/40 hover:bg-rose-900/60 text-rose-200'
+                          }`}
+                        >
+                          <span>{isUkk ? '→ BF' : '→ UKK'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setEditingUser(u)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
                         >
                           <Pencil className="w-3 h-3" />
@@ -846,177 +877,40 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         </div>
       </section>
 
-      {/* Mitarbeiter bearbeiten Modal */}
+      {/* Mitarbeiter vollständig bearbeiten Modal (inkl. BF/UKK-Zuweisung & UKK RD-Ausbildungen) */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
-              <div>
-                <div className="text-[11px] font-mono text-sky-400">
-                  Mitarbeiter bearbeiten · BF & UKK Admin-Zugriff
-                </div>
-                <h3 className="font-display text-lg font-semibold text-white mt-0.5">
-                  {editingUser.rpName}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingUser(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
-                aria-label="Schließen"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {editError && (
-              <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-                {editError}
-              </div>
-            )}
-
-            <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Organisation
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditOrg('bf')}
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                      editOrg === 'bf'
-                        ? 'border-amber-500 bg-amber-950/50 text-amber-100 ring-1 ring-amber-500/60'
-                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    <Building2
-                      className={`w-4 h-4 shrink-0 ${
-                        editOrg === 'bf' ? 'text-amber-400' : 'text-slate-400'
-                      }`}
-                    />
-                    <div>
-                      <div className="text-xs font-semibold">BF Köln</div>
-                      <div className="text-[10px] text-slate-400">Berufsfeuerwehr Köln</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditOrg('ukk')}
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                      editOrg === 'ukk'
-                        ? 'border-rose-500 bg-rose-950/50 text-rose-100 ring-1 ring-rose-500/60'
-                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    <HeartPulse
-                      className={`w-4 h-4 shrink-0 ${
-                        editOrg === 'ukk' ? 'text-rose-400' : 'text-slate-400'
-                      }`}
-                    />
-                    <div>
-                      <div className="text-xs font-semibold">UKK Köln</div>
-                      <div className="text-[10px] text-slate-400">Unfallklinikum Köln</div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  RP-Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={64}
-                  value={editRpName}
-                  onChange={(e) => setEditRpName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Dienstgrad
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={48}
-                    value={editRank}
-                    onChange={(e) => setEditRank(e.target.value)}
-                    placeholder={editOrg === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. Brandmeister'}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    {editOrg === 'ukk' ? 'Standort / Wache' : 'Wache'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={64}
-                    value={editStation}
-                    onChange={(e) => setEditStation(e.target.value)}
-                    placeholder={editOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Funktion / Rolle
-                  </label>
-                  <select
-                    value={editRole}
-                    disabled={editingUser.id === currentUser.id}
-                    onChange={(e) => setEditRole(e.target.value === 'admin' ? 'admin' : 'user')}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  >
-                    <option value="user">Einsatzkraft</option>
-                    <option value="admin">Administrator</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Neues Passwort (optional)
-                  </label>
-                  <input
-                    type="password"
-                    minLength={6}
-                    maxLength={128}
-                    value={editPassword}
-                    onChange={(e) => setEditPassword(e.target.value)}
-                    placeholder="Leer lassen = unverändert"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setEditingUser(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors"
-                >
-                  Abbrechen
-                </button>
-                <button
-                  type="submit"
-                  disabled={editSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{editSaving ? 'Speichert...' : 'Änderungen speichern'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <EditRpUserModal
+          token={token}
+          currentUserId={currentUser.id}
+          user={{
+            ...editingUser,
+            clockedInAt: editingUser.clockedInAt || '',
+          }}
+          onClose={() => setEditingUser(null)}
+          onSaved={(updated) => {
+            const normalized: AdminUserRow = {
+              ...editingUser,
+              ...updated,
+              role: updated.role === 'admin' ? 'admin' : 'user',
+              org: updated.org === 'ukk' ? 'ukk' : 'bf',
+            };
+            setUsers((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
+            setEditingUser(null);
+            setNotice(
+              `Mitarbeiter „${normalized.rpName}“ (${normalized.org === 'ukk' ? 'Unfallklinikum Köln' : 'Berufsfeuerwehr Köln'}) wurde aktualisiert.`
+            );
+            onUsersChanged?.();
+          }}
+          onDeleted={(deleted) => {
+            setUsers((prev) => prev.filter((item) => item.id !== deleted.id));
+            setEditingUser(null);
+            setNotice(
+              `Mitarbeiter „${deleted.rpName}“ wurde deaktiviert / gelöscht und kann unten jederzeit wiederhergestellt werden.`
+            );
+            void loadUsers(true);
+            onUsersChanged?.();
+          }}
+        />
       )}
     </div>
   );

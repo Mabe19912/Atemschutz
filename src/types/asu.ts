@@ -32,6 +32,10 @@ export interface Firefighter {
   lastDrillDate: string;
   status: FirefighterStatus;
   defaultScbaType: ScbaType;
+  rdPrimaryQualification?: string;
+  rdQualifications?: string[];
+  rdTrainingValidUntil?: string;
+  lastRdTrainingDate?: string;
 }
 
 export interface SquadMember {

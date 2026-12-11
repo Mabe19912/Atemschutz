@@ -17,31 +17,31 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'ukk-rd-ausbildungen',
+    accent: 'rose',
+    title: 'UKK Rettungsdienst-Ausbildungen:',
+    description:
+      'Eigene RD-Qualifikationen (RH, RS, NotSan, NA, LNA, OrgL, ITW, PHTLS, ACLS, MANV u. v. m.) & Jahresfortbildung im UKK-Personal',
+  },
+  {
+    id: 'admin-vollverwaltung-bf-ukk',
+    accent: 'sky',
+    title: 'Admin-Vollbearbeitung & Zuweisung:',
+    description:
+      'Admins können bestehendes Personal vollständig bearbeiten, löschen und mit 1 Klick zwischen BF Köln & UKK Köln zuweisen',
+  },
+  {
     id: 'bf-ukk-personal-trennung',
     accent: 'amber',
     title: 'BF & UKK Personaltrennung:',
     description:
-      'Pflichtauswahl der Organisation (BF oder UKK) bei Registrierung sowie beim Anlegen von Personal & Benutzern',
+      'Pflichtauswahl der Organisation bei Registrierung & Personal-Anlage – BF behält G26.3/PA, UKK nutzt RD-Ausbildungen',
   },
   {
-    id: 'admin-mitarbeiter-bearbeitung',
-    accent: 'sky',
-    title: 'Mitarbeiter direkt bearbeiten:',
-    description:
-      'Alle Admins (BF & UKK) können bestehende Mitarbeiter direkt in Personal, UKK-Personal & Verwaltung bearbeiten',
-  },
-  {
-    id: 'ukk-portal',
-    accent: 'rose',
-    title: 'Unfallklinikum Köln Portal:',
-    description:
-      'Eigene RD-Ansicht mit Taskleiste, Personal UKK, Fahrzeugeinteilung RD (LNA bis KTW), Todesfeststellung & Dokumenten',
-  },
-  {
-    id: 'rd-notruf-lagekarten',
+    id: 'ukk-portal-notruf-feedback',
     accent: 'emerald',
-    title: 'Notrufabfrage RD & Feedback:',
+    title: 'UKK-Portal, Notrufabfrage & Feedback:',
     description:
-      'Disponenten-Alarmvorschläge (RD & FW), Lagekarte FW/RD und schwebender Feedback-Button auf allen Seiten',
+      'RD-Fahrzeugeinteilung (LNA bis KTW), Todesfeststellung, Dokumente, Disponenten-Alarmvorschläge & Feedback-Button',
   },
 ];

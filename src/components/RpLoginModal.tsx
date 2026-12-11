@@ -12,6 +12,10 @@ export interface RpUser {
   org?: UserOrg;
   clockedIn?: boolean;
   clockedInAt?: string;
+  rdPrimaryQualification?: string;
+  rdQualifications?: string[];
+  rdTrainingValidUntil?: string;
+  lastRdTrainingDate?: string;
 }
 
 export interface DutyUser {
@@ -21,6 +25,10 @@ export interface DutyUser {
   station: string;
   org?: UserOrg;
   clockedInAt: string;
+  rdPrimaryQualification?: string;
+  rdQualifications?: string[];
+  rdTrainingValidUntil?: string;
+  lastRdTrainingDate?: string;
 }
 
 interface RpLoginModalProps {
