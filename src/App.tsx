@@ -71,6 +71,7 @@ import { UkkPersonnelView } from './components/UkkPersonnelView';
 import { UkkRosterView } from './components/UkkRosterView';
 import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
 import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
+import { APP_UPDATES_META, APP_UPDATE_ITEMS, type AppUpdateEntry } from './data/appUpdates';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
 import {
   DEFAULT_RD_ROSTER_STATE,
@@ -2571,6 +2572,32 @@ export default function App() {
     [clockedInUsers]
   );
 
+  const bfFirefighters = useMemo(
+    () => firefighters.filter((f) => (f.org || 'bf') === 'bf'),
+    [firefighters]
+  );
+  const ukkFirefighters = useMemo(
+    () => firefighters.filter((f) => f.org === 'ukk'),
+    [firefighters]
+  );
+
+  const handleUsersChanged = () => {
+    if (rpToken) {
+      void refreshRegisteredUsers(rpToken);
+      void refreshClockedInUsers(rpToken);
+      void refreshWeeklyDuty(rpToken, true);
+      void refreshCurrentRpUser(rpToken);
+    }
+    setAdminRefreshSignal((n) => n + 1);
+  };
+
+  const UPDATE_ACCENT_CLASSES: Record<AppUpdateEntry['accent'], string> = {
+    amber: 'text-amber-400',
+    rose: 'text-rose-400',
+    sky: 'text-sky-400',
+    emerald: 'text-emerald-400',
+  };
+
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => !item.adminOnly || rpUser?.role === 'admin'
   );
@@ -2605,43 +2632,26 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
               <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-400">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Aktuelles Update · Neu in der App</span>
+                <span>Aktuelles Update · {APP_UPDATES_META.version}</span>
               </div>
               <span className="text-[11px] font-mono text-slate-400">
-                BF Köln & Unfallklinikum Köln
+                {APP_UPDATES_META.label}
               </span>
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-slate-200">
-              <li className="flex items-start gap-2">
-                <span className="text-rose-400 font-bold shrink-0">•</span>
-                <span>
-                  <strong className="text-white">Unfallklinikum Köln Portal:</strong> Eigene RD-Ansicht mit eigener Taskleiste & Startseite
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-rose-400 font-bold shrink-0">•</span>
-                <span>
-                  <strong className="text-white">Fahrzeugeinteilung RD:</strong> Rangsystem LNA, OrgL RD, NA, NEF, ITW, RTW & KTW
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-sky-400 font-bold shrink-0">•</span>
-                <span>
-                  <strong className="text-white">Todesfeststellung & Dokumente:</strong> Verbindliche UKK-Regeln & zentrale SOP-Ablage
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-amber-400 font-bold shrink-0">•</span>
-                <span>
-                  <strong className="text-white">Notrufabfrage RD & Lagekarten:</strong> Disponenten-Alarmvorschläge (RD & FW) sowie Lagekarte FW/RD
-                </span>
-              </li>
-              <li className="flex items-start gap-2 sm:col-span-2">
-                <span className="text-emerald-400 font-bold shrink-0">•</span>
-                <span>
-                  <strong className="text-white">Kollegen-Feedback:</strong> Schwebender Feedback-Button auf allen Seiten (4 kurze Fragen)
-                </span>
-              </li>
+              {APP_UPDATE_ITEMS.map((item) => (
+                <li
+                  key={item.id}
+                  className={`flex items-start gap-2 ${item.wide ? 'sm:col-span-2' : ''}`}
+                >
+                  <span className={`${UPDATE_ACCENT_CLASSES[item.accent]} font-bold shrink-0`}>
+                    •
+                  </span>
+                  <span>
+                    <strong className="text-white">{item.title}</strong> {item.description}
+                  </span>
+                </li>
+              ))}
             </ul>
           </section>
         </div>
@@ -3131,7 +3141,12 @@ export default function App() {
               {ukkTab === 'ukk_personnel' && (
                 <UkkPersonnelView
                   ukkUsers={ukkRegisteredUsers}
+                  ukkStaff={ukkFirefighters}
+                  rpToken={rpToken}
                   rpUser={rpUser}
+                  onUsersChanged={handleUsersChanged}
+                  onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
+                  onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
                   onOpenAdmin={
                     rpUser?.role === 'admin' ? () => selectUkkTab('ukk_admin') : undefined
                   }
@@ -3192,7 +3207,7 @@ export default function App() {
               nowMs={nowMs}
               incident={incident}
               squads={squads}
-              firefighters={firefighters}
+              firefighters={bfFirefighters}
               vehicles={vehicles}
               registeredUsers={bfRegisteredUsers}
               archive={archive}
@@ -3491,7 +3506,7 @@ export default function App() {
                         className="inline-flex items-center gap-1.5 text-slate-300 hover:text-amber-400 transition-colors"
                       >
                         <Users className="w-3.5 h-3.5" />
-                        <span>Personalstamm ({firefighters.filter((f) => f.status === 'ready').length} bereit)</span>
+                        <span>Personalstamm ({bfFirefighters.filter((f) => f.status === 'ready').length} bereit)</span>
                       </button>
                     </div>
                   </div>
@@ -3499,7 +3514,7 @@ export default function App() {
                   {monitorViewMode === 'board' ? (
                     <DragerRegisBoard
                       squads={squads}
-                      firefighters={firefighters}
+                      firefighters={bfFirefighters}
                       clockedInUsers={bfClockedInUsers}
                       registeredUsers={bfRegisteredUsers}
                       vehicleCallsigns={vehicleCallsigns}
@@ -3600,8 +3615,11 @@ export default function App() {
 
           {activeTab === 'personnel' && (
             <PersonnelRosterView
-              firefighters={firefighters}
+              firefighters={bfFirefighters}
               registeredUsers={bfRegisteredUsers}
+              rpToken={rpToken}
+              rpUser={rpUser}
+              onUsersChanged={handleUsersChanged}
               onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
               onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
               onClearAllFirefighters={() => void handleClearAllFirefighters()}
@@ -3657,14 +3675,7 @@ export default function App() {
               registeredUsers={registeredUsers}
               firefighters={firefighters}
               vehicles={vehicles}
-              onUserCreated={() => {
-                if (rpToken) {
-                  void refreshRegisteredUsers(rpToken);
-                  void refreshClockedInUsers(rpToken);
-                  void refreshWeeklyDuty(rpToken, true);
-                }
-                setAdminRefreshSignal((n) => n + 1);
-              }}
+              onUserCreated={handleUsersChanged}
               onSaveFirefighter={(ff, isNew) => handleSaveFirefighter(ff, isNew)}
               onAddVehicle={handleAddVehicle}
               onNavigateToVehicles={() => selectTab('vehicles')}
@@ -3682,14 +3693,7 @@ export default function App() {
               rpUser={rpUser}
               registeredUsers={registeredUsers}
               vehicles={vehicles}
-              onUserCreated={() => {
-                if (rpToken) {
-                  void refreshRegisteredUsers(rpToken);
-                  void refreshClockedInUsers(rpToken);
-                  void refreshWeeklyDuty(rpToken, true);
-                }
-                setAdminRefreshSignal((n) => n + 1);
-              }}
+              onUserCreated={handleUsersChanged}
               onAddVehicle={handleAddVehicle}
               onNavigateToVehicles={() => selectTab('vehicles')}
               onNavigateToAdmin={
@@ -3705,14 +3709,7 @@ export default function App() {
               rpUser={rpUser}
               registeredUsers={registeredUsers}
               vehicles={vehicles}
-              onUserCreated={() => {
-                if (rpToken) {
-                  void refreshRegisteredUsers(rpToken);
-                  void refreshClockedInUsers(rpToken);
-                  void refreshWeeklyDuty(rpToken, true);
-                }
-                setAdminRefreshSignal((n) => n + 1);
-              }}
+              onUserCreated={handleUsersChanged}
               onAddVehicle={handleAddVehicle}
               onNavigateToVehicles={() => selectTab('vehicles')}
               onNavigateToAdmin={() => selectTab('admin')}
@@ -3768,7 +3765,7 @@ export default function App() {
 
       {showAddSquadModal && incident && (
         <AddSquadModal
-          firefighters={firefighters}
+          firefighters={bfFirefighters}
           clockedInUsers={bfClockedInUsers}
           registeredUsers={bfRegisteredUsers}
           vehicleCallsigns={vehicleCallsigns}

@@ -1,12 +1,27 @@
 import React, { useState } from 'react';
-import { Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react';
+import {
+  Building2,
+  HeartPulse,
+  Pencil,
+  Plus,
+  Save,
+  Search,
+  Trash2,
+  UserCheck,
+  UserX,
+  X,
+} from 'lucide-react';
 import type { Firefighter, FirefighterStatus, ScbaType } from '../types/asu';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
-import type { DutyUser } from './RpLoginModal';
+import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
+import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
 
 interface PersonnelRosterViewProps {
   firefighters: Firefighter[];
   registeredUsers?: Array<DutyUser & { clockedIn?: boolean; role?: string }>;
+  rpToken?: string | null;
+  rpUser?: RpUser | null;
+  onUsersChanged?: () => void;
   onSaveFirefighter: (ff: Firefighter, isNew: boolean) => void;
   onDeleteFirefighter: (id: string) => void;
   onClearAllFirefighters?: () => void;
@@ -22,22 +37,41 @@ const STATUS_TEXT: Record<FirefighterStatus, string> = {
 export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
   firefighters,
   registeredUsers = [],
+  rpToken = null,
+  rpUser = null,
+  onUsersChanged,
   onSaveFirefighter,
   onDeleteFirefighter,
   onClearAllFirefighters,
   onResetDemoRoster,
 }) => {
+  const isAdmin = rpUser?.role === 'admin' && Boolean(rpToken);
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | FirefighterStatus>('all');
   const [showAddForm, setShowAddForm] = useState(true);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
+  const [org, setOrg] = useState<UserOrg>('bf');
   const [name, setName] = useState('');
   const [rank, setRank] = useState('Brandmeister');
   const [station, setStation] = useState('Feuerwache 2');
   const [g263ValidUntil, setG263ValidUntil] = useState('2027-12-31');
   const [lastDrillDate, setLastDrillDate] = useState('2026-10-01');
   const [defaultScbaType, setDefaultScbaType] = useState<ScbaType>('300_6L');
+
+  // Edit modals
+  const [editingFf, setEditingFf] = useState<Firefighter | null>(null);
+  const [eName, setEName] = useState('');
+  const [eOrg, setEOrg] = useState<UserOrg>('bf');
+  const [eRank, setERank] = useState('');
+  const [eStation, setEStation] = useState('');
+  const [eG263, setEG263] = useState('2027-12-31');
+  const [eDrill, setEDrill] = useState('2026-10-01');
+  const [eScba, setEScba] = useState<ScbaType>('300_6L');
+  const [eStatus, setEStatus] = useState<FirefighterStatus>('ready');
+
+  const [editingRpUser, setEditingRpUser] = useState<EditableRpUser | null>(null);
 
   const filtered = firefighters.filter((f) => {
     const matchesStatus = statusFilter === 'all' || f.status === statusFilter;
@@ -59,8 +93,9 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
         id: newId,
         ownerId: firefighters[0]?.ownerId || 'local',
         name: name.trim(),
-        rank: rank.trim() || 'Feuerwehrmann',
-        station: station.trim() || 'FRW 1 · Innenstadt',
+        org,
+        rank: rank.trim() || (org === 'ukk' ? 'NotSan' : 'Feuerwehrmann'),
+        station: station.trim() || (org === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
         g263ValidUntil,
         lastDrillDate,
         status: 'ready',
@@ -70,6 +105,38 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
     );
     setName('');
     setShowAddForm(false);
+  };
+
+  const openEditFf = (ff: Firefighter) => {
+    setEditingFf(ff);
+    setEName(ff.name);
+    setEOrg(ff.org === 'ukk' ? 'ukk' : 'bf');
+    setERank(ff.rank);
+    setEStation(ff.station);
+    setEG263(ff.g263ValidUntil);
+    setEDrill(ff.lastDrillDate);
+    setEScba(ff.defaultScbaType);
+    setEStatus(ff.status);
+  };
+
+  const handleSaveEditFf = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFf || eName.trim().length < 2) return;
+    onSaveFirefighter(
+      {
+        ...editingFf,
+        name: eName.trim(),
+        org: eOrg,
+        rank: eRank.trim() || (eOrg === 'ukk' ? 'NotSan' : 'Feuerwehrmann'),
+        station: eStation.trim() || (eOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
+        g263ValidUntil: eG263,
+        lastDrillDate: eDrill,
+        defaultScbaType: eScba,
+        status: eStatus,
+      },
+      false
+    );
+    setEditingFf(null);
   };
 
   const toggleStatus = (ff: Firefighter) => {
@@ -83,10 +150,10 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-white">
-            AGT-Personalstamm & G26.3 Überwachung
+            AGT-Personalstamm & G26.3 Überwachung (BF Köln)
           </h2>
           <p className="text-xs text-slate-400">
-            Atemschutzgeräteträger der Berufsfeuerwehr Köln · G26.3-Tauglichkeit und Standardgeräte prüfen
+            Atemschutzgeräteträger & Personal der Berufsfeuerwehr Köln · G26.3-Tauglichkeit, Standardgeräte und Mitarbeiterdaten verwalten
           </p>
         </div>
 
@@ -119,7 +186,9 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                 }`}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>{confirmClearAll ? 'Wirklich gesamten Kader löschen?' : 'Kader komplett löschen'}</span>
+                <span>
+                  {confirmClearAll ? 'Wirklich gesamten Kader löschen?' : 'Kader komplett löschen'}
+                </span>
               </button>
             )
           )}
@@ -129,7 +198,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>AGT hinzufügen</span>
+            <span>Personal hinzufügen</span>
           </button>
         </div>
       </div>
@@ -139,7 +208,25 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
           onSubmit={handleAdd}
           className="rounded-xl border border-slate-800 bg-slate-900 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
         >
-          <div className="lg:col-span-2">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Organisation</label>
+            <select
+              value={org}
+              onChange={(e) => {
+                const nextOrg = e.target.value === 'ukk' ? 'ukk' : 'bf';
+                setOrg(nextOrg);
+                if (nextOrg === 'ukk' && station === 'Feuerwache 2') setStation('Unfallklinikum Köln');
+                else if (nextOrg === 'bf' && station === 'Unfallklinikum Köln') setStation('Feuerwache 2');
+                if (nextOrg === 'ukk' && rank === 'Brandmeister') setRank('NotSan');
+                else if (nextOrg === 'bf' && rank === 'NotSan') setRank('Brandmeister');
+              }}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              <option value="bf">BF Köln</option>
+              <option value="ukk">UKK Köln</option>
+            </select>
+          </div>
+          <div>
             <label className="block text-xs text-slate-400 mb-1">Name (Einsatzkraft)</label>
             <input
               type="text"
@@ -163,7 +250,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Wache</label>
+            <label className="block text-xs text-slate-400 mb-1">Wache / Standort</label>
             <input
               type="text"
               required
@@ -316,6 +403,15 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
+                          onClick={() => openEditFf(ff)}
+                          title="Mitarbeiter bearbeiten"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Bearbeiten</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => toggleStatus(ff)}
                           title={ff.status === 'ready' ? 'Sperren' : 'Freigeben'}
                           className="p-1.5 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
@@ -344,16 +440,16 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
         )}
       </div>
 
-      {/* Registrierte RP-Nutzer (sofort in Einsätzen & Tafel verfügbar) */}
+      {/* Registrierte BF RP-Nutzer (sofort in Einsätzen & Tafel verfügbar) */}
       {registeredUsers.length > 0 && (
         <section className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                Registrierte RP-Benutzer ({registeredUsers.length})
+                Registrierte Mitarbeiter · Berufsfeuerwehr Köln ({registeredUsers.length})
               </h3>
               <p className="text-[11px] text-slate-400">
-                Alle registrierten Konten können direkt in Einsätzen und auf der DRAGER REGIS 300 Tafel als Truppführer, Truppmann oder ASÜ ausgewählt werden.
+                Alle registrierten BF-Konten sind direkt in Einsätzen & auf der DRAGER REGIS 300 Tafel verfügbar. Administratoren können jeden Mitarbeiter direkt bearbeiten oder dem UKK zuordnen.
               </p>
             </div>
           </div>
@@ -365,6 +461,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                   <th className="py-2.5 px-4">Dienstgrad</th>
                   <th className="py-2.5 px-4">Wache</th>
                   <th className="py-2.5 px-4">Dienststatus</th>
+                  {isAdmin && <th className="py-2.5 px-4 text-right">Aktion</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
@@ -378,6 +475,18 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                         {u.clockedIn ? 'Eingestempelt (Im Dienst)' : 'Registriert (Verfügbar)'}
                       </span>
                     </td>
+                    {isAdmin && (
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setEditingRpUser(u)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Bearbeiten</span>
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -385,6 +494,192 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Edit Firefighter Modal */}
+      {editingFf && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <div className="text-[11px] font-mono text-sky-400">Einsatzkraft bearbeiten</div>
+                <h3 className="font-display text-lg font-semibold text-white mt-0.5">
+                  {editingFf.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingFf(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                aria-label="Schließen"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditFf} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Organisation
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEOrg('bf')}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                      eOrg === 'bf'
+                        ? 'border-amber-500 bg-amber-950/50 text-amber-100'
+                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                    }`}
+                  >
+                    <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>BF Köln</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEOrg('ukk')}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                      eOrg === 'ukk'
+                        ? 'border-rose-500 bg-rose-950/50 text-rose-100'
+                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                    }`}
+                  >
+                    <HeartPulse className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>UKK Köln</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Name</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={eName}
+                  onChange={(e) => setEName(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Dienstgrad</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={48}
+                    value={eRank}
+                    onChange={(e) => setERank(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Wache / Standort
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={64}
+                    value={eStation}
+                    onChange={(e) => setEStation(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    G26.3 gültig bis
+                  </label>
+                  <input
+                    type="date"
+                    value={eG263}
+                    onChange={(e) => setEG263(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Letzte Übung
+                  </label>
+                  <input
+                    type="date"
+                    value={eDrill}
+                    onChange={(e) => setEDrill(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Standard-Gerät
+                  </label>
+                  <select
+                    value={eScba}
+                    onChange={(e) => setEScba(e.target.value as ScbaType)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                  >
+                    {Object.values(SCBA_SPECS).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Status</label>
+                  <select
+                    value={eStatus}
+                    onChange={(e) => setEStatus(e.target.value as FirefighterStatus)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                  >
+                    <option value="ready">Einsatzbereit</option>
+                    <option value="training">In Übung</option>
+                    <option value="locked">Gesperrt (G26.3)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingFf(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Speichern</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Registered RP User Modal (Admin) */}
+      {editingRpUser && rpToken && (
+        <EditRpUserModal
+          token={rpToken}
+          currentUserId={rpUser?.id}
+          user={editingRpUser}
+          onClose={() => setEditingRpUser(null)}
+          onSaved={() => {
+            setEditingRpUser(null);
+            onUsersChanged?.();
+          }}
+        />
+      )}
     </div>
   );
 };
+

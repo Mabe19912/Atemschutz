@@ -1,15 +1,21 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Building2,
   CheckCircle2,
+  HeartPulse,
+  Pencil,
+  Save,
   Shield,
   Truck,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type { Firefighter, ScbaType } from '../types/asu';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
-import type { DutyUser, RpUser } from './RpLoginModal';
+import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
+import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
 import type { VehicleRecord, VehicleStatus } from './VehiclesView';
 
 interface CreateEntitiesViewProps {
@@ -82,16 +88,29 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const [uError, setUError] = useState<string | null>(null);
   const [uSuccess, setUSuccess] = useState<string | null>(null);
 
-  // Personnel (AGT firefighter) form state
+  // Personnel (BF / UKK) form state
+  const [pOrg, setPOrg] = useState<UserOrg>(rpUser?.org === 'ukk' ? 'ukk' : 'bf');
   const [pName, setPName] = useState('');
-  const [pRank, setPRank] = useState('Brandmeister');
-  const [pStation, setPStation] = useState('Feuerwache 2');
+  const [pRank, setPRank] = useState(rpUser?.org === 'ukk' ? 'NotSan' : 'Brandmeister');
+  const [pStation, setPStation] = useState(
+    rpUser?.org === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'
+  );
   const [pG263, setPG263] = useState('2027-12-31');
   const [pLastDrill, setPLastDrill] = useState('2026-10-01');
   const [pScbaType, setPScbaType] = useState<ScbaType>('300_6L');
   const [pBusy, setPBusy] = useState(false);
   const [pError, setPError] = useState<string | null>(null);
   const [pSuccess, setPSuccess] = useState<string | null>(null);
+
+  // Edit modals for existing employees
+  const [editingRpUser, setEditingRpUser] = useState<EditableRpUser | null>(null);
+  const [editingFf, setEditingFf] = useState<Firefighter | null>(null);
+  const [eFfName, setEFfName] = useState('');
+  const [eFfOrg, setEFfOrg] = useState<UserOrg>('bf');
+  const [eFfRank, setEFfRank] = useState('');
+  const [eFfStation, setEFfStation] = useState('');
+  const [eFfG263, setEFfG263] = useState('2027-12-31');
+  const [eFfScba, setEFfScba] = useState<ScbaType>('300_6L');
 
   // Vehicle form state
   const [vCallsign, setVCallsign] = useState('');
@@ -211,8 +230,9 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           id: newId,
           ownerId: firefighters[0]?.ownerId || 'shared',
           name: trimmed,
-          rank: pRank.trim() || 'Feuerwehrmann',
-          station: pStation.trim() || 'Feuerwache 2',
+          org: pOrg,
+          rank: pRank.trim() || (pOrg === 'ukk' ? 'NotSan' : 'Feuerwehrmann'),
+          station: pStation.trim() || (pOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
           g263ValidUntil: pG263 || '2027-12-31',
           lastDrillDate: pLastDrill || '2026-10-01',
           status: 'ready',
@@ -222,13 +242,44 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
       );
       setPName('');
       setPSuccess(
-        `Einsatzkraft „${trimmed}“ wurde angelegt und steht sofort im Personalstamm sowie auf der ASÜ-Tafel bereit.`
+        `Mitarbeiter „${trimmed}“ (${pOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Berufsfeuerwehr Köln'}) wurde angelegt und steht sofort im Personalstamm bereit.`
       );
     } catch {
       setPError('Personal konnte nicht gespeichert werden. Bitte erneut versuchen.');
     } finally {
       setPBusy(false);
     }
+  };
+
+  const openEditFf = (ff: Firefighter) => {
+    setEditingFf(ff);
+    setEFfName(ff.name);
+    setEFfOrg(ff.org === 'ukk' ? 'ukk' : 'bf');
+    setEFfRank(ff.rank || '');
+    setEFfStation(ff.station || '');
+    setEFfG263(ff.g263ValidUntil || '2027-12-31');
+    setEFfScba(ff.defaultScbaType || '300_6L');
+  };
+
+  const handleSaveEditFf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFf || !onSaveFirefighter || eFfName.trim().length < 2) return;
+    await onSaveFirefighter(
+      {
+        ...editingFf,
+        name: eFfName.trim(),
+        org: eFfOrg,
+        rank: eFfRank.trim() || (eFfOrg === 'ukk' ? 'NotSan' : 'Feuerwehrmann'),
+        station: eFfStation.trim() || (eFfOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'),
+        g263ValidUntil: eFfG263 || editingFf.g263ValidUntil,
+        defaultScbaType: eFfScba,
+      },
+      false
+    );
+    setPSuccess(
+      `Mitarbeiter „${eFfName.trim()}“ (${eFfOrg === 'ukk' ? 'UKK Köln' : 'BF Köln'}) wurde aktualisiert.`
+    );
+    setEditingFf(null);
   };
 
   return (
@@ -424,29 +475,53 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             {registeredUsers.length === 0 ? (
               <div className="text-xs text-slate-500">Noch keine RP-Benutzer geladen.</div>
             ) : (
-              <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
-                {registeredUsers.map((u) => (
-                  <div
-                    key={u.id}
-                    className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0 truncate">
-                      <span className="font-medium text-slate-100">{u.rpName}</span>
-                      {(u.rank || u.station) && (
-                        <span className="text-slate-400 ml-1.5">
-                          · {[u.rank, u.station].filter(Boolean).join(' / ')}
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`text-[10px] font-mono shrink-0 ${
-                        u.clockedIn ? 'text-emerald-400' : 'text-slate-500'
-                      }`}
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
+                {registeredUsers.map((u) => {
+                  const isUkk = u.org === 'ukk';
+                  return (
+                    <div
+                      key={u.id}
+                      className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
                     >
-                      {u.clockedIn ? 'Im Dienst' : 'Bereit'}
-                    </span>
-                  </div>
-                ))}
+                      <div className="min-w-0 flex items-center gap-2 truncate">
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${
+                            isUkk
+                              ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
+                              : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                          }`}
+                        >
+                          {isUkk ? 'UKK' : 'BF'}
+                        </span>
+                        <span className="font-medium text-slate-100 truncate">{u.rpName}</span>
+                        {(u.rank || u.station) && (
+                          <span className="text-slate-400 truncate">
+                            · {[u.rank, u.station].filter(Boolean).join(' / ')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[10px] font-mono ${
+                            u.clockedIn ? 'text-emerald-400' : 'text-slate-500'
+                          }`}
+                        >
+                          {u.clockedIn ? 'Im Dienst' : 'Bereit'}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingRpUser(u)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 transition-colors"
+                          >
+                            <Pencil className="w-2.5 h-2.5" />
+                            <span>Bearbeiten</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -612,10 +687,10 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               <Users className="w-5 h-5 text-amber-400 shrink-0" />
               <div>
                 <h2 className="font-display text-lg font-semibold text-white">
-                  Neue Einsatzkraft (AGT) anlegen
+                  Neues Personal anlegen (BF Köln / UKK Köln)
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Angelegtes Personal ist direkt im Personalstamm, bei G26.3 und in der ASÜ-Tafel verfügbar.
+                  Wähle zwischen Berufsfeuerwehr Köln und Unfallklinikum Köln · Bestehendes Personal kannst du direkt unten bearbeiten.
                 </p>
               </div>
             </div>
@@ -645,6 +720,60 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             )}
 
             <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Organisation <span className="text-red-400">*</span>
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPOrg('bf');
+                    if (pStation === 'Unfallklinikum Köln') setPStation('Feuerwache 2');
+                    if (pRank === 'NotSan') setPRank('Brandmeister');
+                  }}
+                  className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
+                    pOrg === 'bf'
+                      ? 'border-amber-500 bg-amber-950/50 text-amber-100 ring-1 ring-amber-500/60'
+                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                  }`}
+                >
+                  <Building2
+                    className={`w-4 h-4 shrink-0 ${
+                      pOrg === 'bf' ? 'text-amber-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <div>
+                    <div className="text-xs font-semibold">Berufsfeuerwehr Köln (BF)</div>
+                    <div className="text-[10px] text-slate-400">Einsatzkräfte & AGT-Personal</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPOrg('ukk');
+                    if (pStation === 'Feuerwache 2') setPStation('Unfallklinikum Köln');
+                    if (pRank === 'Brandmeister') setPRank('NotSan');
+                  }}
+                  className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
+                    pOrg === 'ukk'
+                      ? 'border-rose-500 bg-rose-950/50 text-rose-100 ring-1 ring-rose-500/60'
+                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                  }`}
+                >
+                  <HeartPulse
+                    className={`w-4 h-4 shrink-0 ${
+                      pOrg === 'ukk' ? 'text-rose-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <div>
+                    <div className="text-xs font-semibold">Unfallklinikum Köln (UKK)</div>
+                    <div className="text-[10px] text-slate-400">LNA, NA, NotSan, RettSan & Disponenten</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
                 Name (Vor- und Nachname)
               </label>
@@ -663,7 +792,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Dienstgrad
+                  {pOrg === 'ukk' ? 'Qualifikation / Dienstgrad' : 'Dienstgrad'}
                 </label>
                 <input
                   type="text"
@@ -671,13 +800,13 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   maxLength={48}
                   value={pRank}
                   onChange={(e) => setPRank(e.target.value)}
-                  placeholder="z. B. Brandmeister"
+                  placeholder={pOrg === 'ukk' ? 'z. B. NotSan / Notarzt / LNA' : 'z. B. Brandmeister'}
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Wache / Standort
+                  {pOrg === 'ukk' ? 'Standort / Wache' : 'Wache / Standort'}
                 </label>
                 <input
                   type="text"
@@ -685,53 +814,55 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   maxLength={64}
                   value={pStation}
                   onChange={(e) => setPStation(e.target.value)}
-                  placeholder="Feuerwache 2"
+                  placeholder={pOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'}
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  G26.3 gültig bis
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={pG263}
-                  onChange={(e) => setPG263(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
+            {pOrg === 'bf' && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    G26.3 gültig bis
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={pG263}
+                    onChange={(e) => setPG263(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Letzte Belastungsübung
+                  </label>
+                  <input
+                    type="date"
+                    value={pLastDrill}
+                    onChange={(e) => setPLastDrill(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Standard-Gerät
+                  </label>
+                  <select
+                    value={pScbaType}
+                    onChange={(e) => setPScbaType(e.target.value as ScbaType)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    {Object.values(SCBA_SPECS).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Letzte Belastungsübung
-                </label>
-                <input
-                  type="date"
-                  value={pLastDrill}
-                  onChange={(e) => setPLastDrill(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Standard-Gerät
-                </label>
-                <select
-                  value={pScbaType}
-                  onChange={(e) => setPScbaType(e.target.value as ScbaType)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  {Object.values(SCBA_SPECS).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.shortLabel}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            )}
 
             <button
               type="submit"
@@ -746,36 +877,217 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           {/* Compact overview of current personnel */}
           <div className="border-t border-slate-800 pt-3.5 space-y-2">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-              Angelegtes AGT-Personal ({firefighters.length})
+              Angelegtes Personal ({firefighters.length})
             </div>
             {firefighters.length === 0 ? (
               <div className="text-xs text-slate-500">
-                Noch kein eigenes AGT-Personal angelegt. Lege oben die erste Einsatzkraft an.
+                Noch kein eigenes Personal angelegt. Lege oben den ersten Mitarbeiter an.
               </div>
             ) : (
-              <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
-                {firefighters.map((ff) => (
-                  <div
-                    key={ff.id}
-                    className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0 truncate">
-                      <span className="font-medium text-slate-100">{ff.name}</span>
-                      <span className="text-slate-400 ml-1.5">
-                        · {ff.rank} / {ff.station}
-                      </span>
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
+                {firefighters.map((ff) => {
+                  const isUkk = ff.org === 'ukk';
+                  return (
+                    <div
+                      key={ff.id}
+                      className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0 flex items-center gap-2 truncate">
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${
+                            isUkk
+                              ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
+                              : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                          }`}
+                        >
+                          {isUkk ? 'UKK' : 'BF'}
+                        </span>
+                        <span className="font-medium text-slate-100 truncate">{ff.name}</span>
+                        <span className="text-slate-400 truncate">
+                          · {ff.rank} / {ff.station}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openEditFf(ff)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 shrink-0 transition-colors"
+                      >
+                        <Pencil className="w-2.5 h-2.5" />
+                        <span>Bearbeiten</span>
+                      </button>
                     </div>
-                    <span className="font-mono text-[10px] text-emerald-400 shrink-0">
-                      G26.3 bis {ff.g263ValidUntil}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </section>
         )}
       </div>
+
+      {editingRpUser && rpToken && (
+        <EditRpUserModal
+          token={rpToken}
+          currentUserId={rpUser?.id}
+          user={editingRpUser}
+          onClose={() => setEditingRpUser(null)}
+          onSaved={(updated) => {
+            setEditingRpUser(null);
+            setUSuccess(
+              `Mitarbeiter „${updated.rpName}“ (${updated.org === 'ukk' ? 'UKK Köln' : 'BF Köln'}) wurde aktualisiert.`
+            );
+            onUserCreated();
+          }}
+        />
+      )}
+
+      {editingFf && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <div className="text-[11px] font-mono text-sky-400">Personal bearbeiten</div>
+                <h3 className="font-display text-lg font-semibold text-white mt-0.5">
+                  {editingFf.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingFf(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                aria-label="Schließen"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveEditFf(e)} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Organisation
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEFfOrg('bf')}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                      eFfOrg === 'bf'
+                        ? 'border-amber-500 bg-amber-950/50 text-amber-100'
+                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                    }`}
+                  >
+                    <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>BF Köln</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEFfOrg('ukk')}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                      eFfOrg === 'ukk'
+                        ? 'border-rose-500 bg-rose-950/50 text-rose-100'
+                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                    }`}
+                  >
+                    <HeartPulse className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>UKK Köln</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Name</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={eFfName}
+                  onChange={(e) => setEFfName(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Dienstgrad / Qualifikation
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={48}
+                    value={eFfRank}
+                    onChange={(e) => setEFfRank(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Wache / Standort
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={64}
+                    value={eFfStation}
+                    onChange={(e) => setEFfStation(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              {eFfOrg === 'bf' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      G26.3 gültig bis
+                    </label>
+                    <input
+                      type="date"
+                      value={eFfG263}
+                      onChange={(e) => setEFfG263(e.target.value)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Standard-Gerät
+                    </label>
+                    <select
+                      value={eFfScba}
+                      onChange={(e) => setEFfScba(e.target.value as ScbaType)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                    >
+                      {Object.values(SCBA_SPECS).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingFf(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Speichern</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

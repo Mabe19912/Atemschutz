@@ -90,6 +90,7 @@ async function ensureStore(): Promise<AppStore> {
 }
 
 const USER_ORGS_META_KEY = 'user_orgs';
+const FIREFIGHTER_ORGS_META_KEY = 'firefighter_orgs';
 
 function normalizeUserOrg(raw: unknown): UserOrg {
   return raw === 'ukk' ? 'ukk' : 'bf';
@@ -99,9 +100,9 @@ function parseStrictUserOrg(raw: unknown): UserOrg | null {
   return raw === 'bf' || raw === 'ukk' ? raw : null;
 }
 
-async function loadUserOrgs(): Promise<Record<string, UserOrg>> {
+async function loadOrgMap(metaKey: string): Promise<Record<string, UserOrg>> {
   const store = await ensureStore();
-  const raw = await store.getMeta(USER_ORGS_META_KEY);
+  const raw = await store.getMeta(metaKey);
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
@@ -116,11 +117,26 @@ async function loadUserOrgs(): Promise<Record<string, UserOrg>> {
   }
 }
 
+async function loadUserOrgs(): Promise<Record<string, UserOrg>> {
+  return loadOrgMap(USER_ORGS_META_KEY);
+}
+
 async function saveUserOrg(userId: string, org: UserOrg): Promise<void> {
   const store = await ensureStore();
   const current = await loadUserOrgs();
   current[userId] = org;
   await store.setMeta(USER_ORGS_META_KEY, JSON.stringify(current));
+}
+
+async function loadFirefighterOrgs(): Promise<Record<string, UserOrg>> {
+  return loadOrgMap(FIREFIGHTER_ORGS_META_KEY);
+}
+
+async function saveFirefighterOrg(ffId: string, org: UserOrg): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadFirefighterOrgs();
+  current[ffId] = org;
+  await store.setMeta(FIREFIGHTER_ORGS_META_KEY, JSON.stringify(current));
 }
 
 function isDesignatedAdminName(name: string): boolean {
@@ -552,13 +568,14 @@ function mapVehicleRow(r: VehicleRow) {
   };
 }
 
-function mapFirefighterRow(r: FirefighterRow) {
+function mapFirefighterRow(r: FirefighterRow, ffOrgs: Record<string, UserOrg> = {}) {
   return {
     id: r.id,
     ownerId: 'shared',
     name: r.name,
     rank: r.rank,
     station: r.station,
+    org: normalizeUserOrg(ffOrgs[r.id]),
     g263ValidUntil: r.g263ValidUntil,
     lastDrillDate: r.lastDrillDate,
     status: ALLOWED_FF_STATUS.has(r.status) ? r.status : 'ready',
@@ -594,7 +611,8 @@ async function listAllVehicles() {
 
 async function listAllFirefighters() {
   const store = await ensureStore();
-  return (await store.listFirefighters()).map(mapFirefighterRow);
+  const [rows, ffOrgs] = await Promise.all([store.listFirefighters(), loadFirefighterOrgs()]);
+  return rows.map((r) => mapFirefighterRow(r, ffOrgs));
 }
 
 async function listRecentDispatchAlarms() {
@@ -1494,6 +1512,8 @@ async function startServer() {
             ? item.defaultScbaType
             : '300_6L';
 
+        const org: UserOrg = normalizeUserOrg(item.org);
+
         await store.upsertFirefighter({
           id,
           name,
@@ -1506,6 +1526,7 @@ async function startServer() {
           createdAt: nowIso,
           updatedAt: nowIso,
         });
+        await saveFirefighterOrg(id, org);
       }
 
       broadcastEvent({ type: 'firefighters:updated' });
@@ -1558,6 +1579,15 @@ async function startServer() {
           : existing.defaultScbaType;
       const updatedAt = new Date().toISOString();
 
+      if (body.org !== undefined) {
+        const parsedOrg = parseStrictUserOrg(body.org);
+        if (!parsedOrg) {
+          res.status(400).json({ error: 'Ungültige Organisation (erlaubt: bf oder ukk).' });
+          return;
+        }
+        await saveFirefighterOrg(targetId, parsedOrg);
+      }
+
       await store.updateFirefighter(targetId, {
         name,
         rank,
@@ -1581,6 +1611,7 @@ async function startServer() {
     try {
       const store = await ensureStore();
       await store.deleteAllFirefighters();
+      await store.setMeta(FIREFIGHTER_ORGS_META_KEY, '{}');
       broadcastEvent({ type: 'firefighters:updated' });
       res.json({ ok: true, firefighters: [] });
     } catch (error) {

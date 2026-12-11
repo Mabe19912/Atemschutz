@@ -27,6 +27,7 @@ export interface Firefighter {
   name: string;
   rank: string;
   station: string;
+  org?: 'bf' | 'ukk';
   g263ValidUntil: string;
   lastDrillDate: string;
   status: FirefighterStatus;
