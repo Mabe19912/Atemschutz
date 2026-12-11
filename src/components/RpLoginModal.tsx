@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Lock, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { Building2, HeartPulse, Lock, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+
+export type UserOrg = 'bf' | 'ukk';
 
 export interface RpUser {
   id: string;
@@ -7,6 +9,7 @@ export interface RpUser {
   rank: string;
   station: string;
   role: 'admin' | 'user';
+  org?: UserOrg;
   clockedIn?: boolean;
   clockedInAt?: string;
 }
@@ -16,6 +19,7 @@ export interface DutyUser {
   rpName: string;
   rank: string;
   station: string;
+  org?: UserOrg;
   clockedInAt: string;
 }
 
@@ -36,6 +40,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [rpName, setRpName] = useState('');
+  const [org, setOrg] = useState<UserOrg | ''>('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [rank, setRank] = useState('');
@@ -47,9 +52,15 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    if (mode === 'register' && password !== confirmPassword) {
-      setError('Die beiden Passwörter stimmen nicht überein.');
-      return;
+    if (mode === 'register') {
+      if (org !== 'bf' && org !== 'ukk') {
+        setError('Bitte wähle deine Organisation aus (Berufsfeuerwehr Köln oder Unfallklinikum Köln).');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Die beiden Passwörter stimmen nicht überein.');
+        return;
+      }
     }
 
     setLoading(true);
@@ -60,6 +71,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
           ? { rpName: rpName.trim(), password }
           : {
               rpName: rpName.trim(),
+              org,
               password,
               rank: rank.trim(),
               station: station.trim(),
@@ -166,6 +178,65 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
+        {mode === 'register' && (
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              Organisation <span className="text-red-400">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setOrg('bf');
+                  setError(null);
+                }}
+                className={`flex flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  org === 'bf'
+                    ? 'border-amber-500 bg-amber-950/50 text-amber-100 ring-1 ring-amber-500/60'
+                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                  <Building2
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      org === 'bf' ? 'text-amber-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <span>BF Köln</span>
+                </span>
+                <span className="text-[11px] text-slate-400 leading-tight">
+                  Berufsfeuerwehr Köln
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOrg('ukk');
+                  setError(null);
+                }}
+                className={`flex flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  org === 'ukk'
+                    ? 'border-rose-500 bg-rose-950/50 text-rose-100 ring-1 ring-rose-500/60'
+                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                  <HeartPulse
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      org === 'ukk' ? 'text-rose-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <span>UKK Köln</span>
+                </span>
+                <span className="text-[11px] text-slate-400 leading-tight">
+                  Unfallklinikum Köln
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium text-slate-300 mb-1">
             RP-Name
@@ -195,20 +266,20 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                 maxLength={48}
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
-                placeholder="z. B. Brandmeister"
+                placeholder={org === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. Brandmeister'}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                Wache (optional)
+                {org === 'ukk' ? 'Standort / Wache (optional)' : 'Wache (optional)'}
               </label>
               <input
                 type="text"
                 maxLength={64}
                 value={station}
                 onChange={(e) => setStation(e.target.value)}
-                placeholder="z. B. FRW 1"
+                placeholder={org === 'ukk' ? 'z. B. Unfallklinikum Köln' : 'z. B. Feuerwache 2'}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>

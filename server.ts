@@ -22,6 +22,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const ROOT_DIR = import.meta.dirname;
 
 type UserRole = 'admin' | 'user';
+type UserOrg = 'bf' | 'ukk';
 type VehicleStatus = 'einsatzbereit' | 'im_einsatz' | 'ausser_dienst';
 
 interface VehicleCrewMember {
@@ -61,6 +62,7 @@ interface AuthedRpUser {
   rank: string;
   station: string;
   role: UserRole;
+  org: UserOrg;
   clockedIn: boolean;
   clockedInAt: string;
 }
@@ -85,6 +87,40 @@ const DEFAULT_USER_VEHICLES: DefaultVehicleSeed[] = [
 
 async function ensureStore(): Promise<AppStore> {
   return getStore(DEFAULT_USER_VEHICLES);
+}
+
+const USER_ORGS_META_KEY = 'user_orgs';
+
+function normalizeUserOrg(raw: unknown): UserOrg {
+  return raw === 'ukk' ? 'ukk' : 'bf';
+}
+
+function parseStrictUserOrg(raw: unknown): UserOrg | null {
+  return raw === 'bf' || raw === 'ukk' ? raw : null;
+}
+
+async function loadUserOrgs(): Promise<Record<string, UserOrg>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(USER_ORGS_META_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, UserOrg> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (v === 'bf' || v === 'ukk') out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function saveUserOrg(userId: string, org: UserOrg): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadUserOrgs();
+  current[userId] = org;
+  await store.setMeta(USER_ORGS_META_KEY, JSON.stringify(current));
 }
 
 function isDesignatedAdminName(name: string): boolean {
@@ -386,12 +422,15 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       effectiveRole = 'admin';
     }
 
+    const userOrgs = await loadUserOrgs();
+
     return {
       id: row.id,
       rpName: row.rpName,
       rank: row.rank,
       station: row.station,
       role: effectiveRole,
+      org: normalizeUserOrg(userOrgs[row.id]),
       clockedIn: Boolean(row.clockedIn),
       clockedInAt: row.clockedInAt || '',
     };
@@ -413,12 +452,14 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       await store.updateUser(existingByUid.id, { role: 'admin' });
       effectiveRole = 'admin';
     }
+    const userOrgs = await loadUserOrgs();
     return {
       id: existingByUid.id,
       rpName: existingByUid.rpName,
       rank: existingByUid.rank,
       station: existingByUid.station,
       role: effectiveRole,
+      org: normalizeUserOrg(userOrgs[existingByUid.id]),
       clockedIn: Boolean(existingByUid.clockedIn),
       clockedInAt: existingByUid.clockedInAt || '',
     };
@@ -453,12 +494,14 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     deletedAt: '',
   });
 
+  const userOrgs = await loadUserOrgs();
   return {
     id: row.id,
     rpName: row.rpName,
     rank: row.rank,
     station: row.station,
     role: normalizeRole(row.role),
+    org: normalizeUserOrg(userOrgs[row.id]),
     clockedIn: Boolean(row.clockedIn),
     clockedInAt: row.clockedInAt || '',
   };
@@ -705,7 +748,14 @@ async function startServer() {
       const password = typeof body.password === 'string' ? body.password : '';
       const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
       const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
+      const org = parseStrictUserOrg(body.org);
 
+      if (!org) {
+        res.status(400).json({
+          error: 'Bitte wähle deine Organisation aus (Berufsfeuerwehr Köln oder Unfallklinikum Köln).',
+        });
+        return;
+      }
       if (rpName.length < 2 || rpName.length > 64) {
         res.status(400).json({ error: 'RP-Name muss zwischen 2 und 64 Zeichen lang sein.' });
         return;
@@ -751,6 +801,7 @@ async function startServer() {
         createdAt,
         deletedAt: '',
       });
+      await saveUserOrg(id, org);
 
       broadcastEvent({ type: 'users:updated' });
 
@@ -759,7 +810,7 @@ async function startServer() {
 
       res.status(201).json({
         token,
-        user: { id, rpName, rank, station, role, clockedIn: false, clockedInAt: '' },
+        user: { id, rpName, rank, station, role, org, clockedIn: false, clockedInAt: '' },
       });
     } catch (error) {
       if (isUniqueViolationError(error)) {
@@ -813,6 +864,7 @@ async function startServer() {
 
       const secret = await getSessionSecret();
       const token = signToken({ uid: row.id, rpName: row.rpName, exp: Date.now() + TOKEN_TTL_MS }, secret);
+      const userOrgs = await loadUserOrgs();
 
       res.json({
         token,
@@ -822,6 +874,7 @@ async function startServer() {
           rank: row.rank,
           station: row.station,
           role: effectiveRole,
+          org: normalizeUserOrg(userOrgs[row.id]),
           clockedIn: Boolean(row.clockedIn),
           clockedInAt: row.clockedInAt || '',
         },
@@ -958,6 +1011,7 @@ async function startServer() {
       const allUsers = await store.listActiveUsersOrderedByDuty();
       const statRows = await store.listWeeklyDutyStats(weekInfo.weekKey);
       const statMap = new Map(statRows.map((s) => [s.userId, s]));
+      const userOrgs = await loadUserOrgs();
 
       const nowMs = Date.now();
       const entries = allUsers.map((r) => {
@@ -977,6 +1031,7 @@ async function startServer() {
           rank: r.rank,
           station: r.station,
           role: normalizeRole(r.role),
+          org: normalizeUserOrg(userOrgs[r.id]),
           clockedIn: Boolean(r.clockedIn),
           clockedInAt: r.clockedInAt || '',
           dutySeconds: recordedDutySeconds,
@@ -1009,12 +1064,14 @@ async function startServer() {
     try {
       const store = await ensureStore();
       const rows = await store.listClockedInUsers();
+      const userOrgs = await loadUserOrgs();
       res.json({
         users: rows.map((r) => ({
           id: r.id,
           rpName: r.rpName,
           rank: r.rank,
           station: r.station,
+          org: normalizeUserOrg(userOrgs[r.id]),
           clockedInAt: r.clockedInAt,
         })),
       });
@@ -1065,6 +1122,7 @@ async function startServer() {
     try {
       const store = await ensureStore();
       const rows = await store.listActiveUsersOrderedByDuty();
+      const userOrgs = await loadUserOrgs();
       res.json({
         users: rows.map((r) => ({
           id: r.id,
@@ -1072,6 +1130,7 @@ async function startServer() {
           rank: r.rank,
           station: r.station,
           role: normalizeRole(r.role),
+          org: normalizeUserOrg(userOrgs[r.id]),
           clockedIn: Boolean(r.clockedIn),
           clockedInAt: r.clockedInAt || '',
           createdAt: r.createdAt,
@@ -1549,12 +1608,14 @@ async function startServer() {
     try {
       const store = await ensureStore();
       const rows = await store.listAllUsersOrderedByCreated();
+      const userOrgs = await loadUserOrgs();
       const mapRow = (r: UserRow) => ({
         id: r.id,
         rpName: r.rpName,
         rank: r.rank,
         station: r.station,
         role: normalizeRole(r.role),
+        org: normalizeUserOrg(userOrgs[r.id]),
         clockedIn: Boolean(r.clockedIn),
         clockedInAt: r.clockedInAt || '',
         createdAt: r.createdAt,
@@ -1580,6 +1641,7 @@ async function startServer() {
       const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
       const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
       const role: UserRole = body.role === 'admin' ? 'admin' : 'user';
+      const org: UserOrg = normalizeUserOrg(body.org);
 
       if (rpName.length < 2 || rpName.length > 64) {
         res.status(400).json({ error: 'RP-Name muss zwischen 2 und 64 Zeichen lang sein.' });
@@ -1598,6 +1660,7 @@ async function startServer() {
           const passwordHash = hashPassword(password);
           await store.updateUser(existing.id, {
             rpName,
+            rpNameLower,
             rank,
             station,
             role,
@@ -1606,6 +1669,7 @@ async function startServer() {
             clockedIn: 0,
             clockedInAt: '',
           });
+          await saveUserOrg(existing.id, org);
           broadcastEvent({ type: 'users:updated' });
           res.status(201).json({
             user: {
@@ -1614,6 +1678,7 @@ async function startServer() {
               rank,
               station,
               role,
+              org,
               clockedIn: false,
               clockedInAt: '',
               createdAt: existing.createdAt,
@@ -1644,10 +1709,22 @@ async function startServer() {
         createdAt,
         deletedAt: '',
       });
+      await saveUserOrg(id, org);
 
       broadcastEvent({ type: 'users:updated' });
       res.status(201).json({
-        user: { id, rpName, rank, station, role, clockedIn: false, clockedInAt: '', createdAt, deletedAt: '' },
+        user: {
+          id,
+          rpName,
+          rank,
+          station,
+          role,
+          org,
+          clockedIn: false,
+          clockedInAt: '',
+          createdAt,
+          deletedAt: '',
+        },
       });
     } catch (error) {
       if (isUniqueViolationError(error)) {
@@ -1656,6 +1733,115 @@ async function startServer() {
       }
       console.error('Admin create user error:', error);
       res.status(500).json({ error: 'Benutzer konnte nicht angelegt werden.' });
+    }
+  });
+
+  app.patch('/api/admin/users/:id', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const store = await ensureStore();
+      const targetId = String(req.params.id || '').trim();
+      const target = await store.getUserById(targetId);
+      if (!target || target.deletedAt) {
+        res.status(404).json({ error: 'Benutzer nicht gefunden.' });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const nextRpName =
+        typeof body.rpName === 'string'
+          ? body.rpName.replace(/\s+/g, ' ').trim()
+          : target.rpName;
+      const nextRank =
+        typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : target.rank;
+      const nextStation =
+        typeof body.station === 'string' ? body.station.trim().slice(0, 64) : target.station;
+
+      if (nextRpName.length < 2 || nextRpName.length > 64) {
+        res.status(400).json({ error: 'RP-Name muss zwischen 2 und 64 Zeichen lang sein.' });
+        return;
+      }
+
+      const nextRpNameLower = nextRpName.toLowerCase();
+      if (nextRpNameLower !== target.rpNameLower) {
+        const collision = await store.getUserByRpNameLower(nextRpNameLower);
+        if (collision && collision.id !== targetId) {
+          res.status(409).json({ error: 'Dieser RP-Name ist bereits vergeben.' });
+          return;
+        }
+      }
+
+      const userOrgs = await loadUserOrgs();
+      let nextOrg: UserOrg = normalizeUserOrg(userOrgs[targetId]);
+      if (body.org !== undefined) {
+        const parsedOrg = parseStrictUserOrg(body.org);
+        if (!parsedOrg) {
+          res.status(400).json({ error: 'Ungültige Organisation (erlaubt: bf oder ukk).' });
+          return;
+        }
+        nextOrg = parsedOrg;
+      }
+
+      let nextRole: UserRole = normalizeRole(target.role);
+      if (body.role === 'admin' || body.role === 'user') {
+        nextRole = body.role;
+      }
+      if (isDesignatedAdminName(nextRpName) && nextRole !== 'admin') {
+        nextRole = 'admin';
+      }
+      if (target.role === 'admin' && nextRole !== 'admin') {
+        if (targetId === req.rpUser!.id) {
+          res.status(400).json({ error: 'Du kannst dir selbst nicht die Admin-Rechte entziehen.' });
+          return;
+        }
+        const adminCount = await store.countActiveAdmins();
+        if (adminCount <= 1) {
+          res.status(400).json({ error: 'Es muss mindestens ein Administrator bestehen bleiben.' });
+          return;
+        }
+      }
+
+      const updatePatch: Parameters<AppStore['updateUser']>[1] = {
+        rpName: nextRpName,
+        rpNameLower: nextRpNameLower,
+        rank: nextRank,
+        station: nextStation,
+        role: nextRole,
+      };
+
+      if (typeof body.password === 'string' && body.password.length > 0) {
+        if (body.password.length < 6 || body.password.length > 128) {
+          res.status(400).json({ error: 'Neues Passwort muss zwischen 6 und 128 Zeichen lang sein.' });
+          return;
+        }
+        updatePatch.passwordHash = hashPassword(body.password);
+      }
+
+      await store.updateUser(targetId, updatePatch);
+      await saveUserOrg(targetId, nextOrg);
+      broadcastEvent({ type: 'users:updated' });
+
+      res.json({
+        ok: true,
+        user: {
+          id: targetId,
+          rpName: nextRpName,
+          rank: nextRank,
+          station: nextStation,
+          role: nextRole,
+          org: nextOrg,
+          clockedIn: Boolean(target.clockedIn),
+          clockedInAt: target.clockedInAt || '',
+          createdAt: target.createdAt,
+          deletedAt: '',
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolationError(error)) {
+        res.status(409).json({ error: 'Dieser RP-Name ist bereits vergeben.' });
+        return;
+      }
+      console.error('Admin update user error:', error);
+      res.status(500).json({ error: 'Benutzer konnte nicht aktualisiert werden.' });
     }
   });
 
@@ -1745,6 +1931,7 @@ async function startServer() {
     try {
       const store = await ensureStore();
       const rows = await store.listAllUsersOrderedByCreated();
+      const userOrgs = await loadUserOrgs();
       res.json({
         version: 1,
         exportedAt: new Date().toISOString(),
@@ -1755,6 +1942,7 @@ async function startServer() {
           rank: r.rank,
           station: r.station,
           role: r.role,
+          org: normalizeUserOrg(userOrgs[r.id]),
           password_hash: r.passwordHash,
           created_at: r.createdAt,
           deleted_at: r.deletedAt,
@@ -1790,6 +1978,7 @@ async function startServer() {
         const station = typeof item.station === 'string' ? item.station.trim().slice(0, 64) : '';
         const role: UserRole =
           isDesignatedAdminName(rpName) || item.role === 'admin' ? 'admin' : 'user';
+        const org: UserOrg = normalizeUserOrg(item.org);
         const createdAt =
           typeof item.created_at === 'string' && item.created_at.trim()
             ? item.created_at.trim().slice(0, 40)
@@ -1809,7 +1998,10 @@ async function startServer() {
           createdAt,
           deletedAt: '',
         });
-        if (inserted) restoredCount += 1;
+        if (inserted) {
+          await saveUserOrg(id, org);
+          restoredCount += 1;
+        }
       }
       broadcastEvent({ type: 'users:updated' });
       res.json({ ok: true, restoredCount });

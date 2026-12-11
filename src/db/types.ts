@@ -115,7 +115,15 @@ export interface AppStore {
     patch: Partial<
       Pick<
         UserRow,
-        'rpName' | 'rank' | 'station' | 'role' | 'clockedIn' | 'clockedInAt' | 'passwordHash' | 'deletedAt'
+        | 'rpName'
+        | 'rpNameLower'
+        | 'rank'
+        | 'station'
+        | 'role'
+        | 'clockedIn'
+        | 'clockedInAt'
+        | 'passwordHash'
+        | 'deletedAt'
       >
     >
   ): Promise<void>;

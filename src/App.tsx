@@ -67,6 +67,7 @@ import { WacheinteilungView } from './components/WacheinteilungView';
 import { WeltNewsBox } from './components/WeltNewsBox';
 import { UkkDocumentsView, type UkkDocumentRecord } from './components/UkkDocumentsView';
 import { UkkNotrufabfrageView } from './components/UkkNotrufabfrageView';
+import { UkkPersonnelView } from './components/UkkPersonnelView';
 import { UkkRosterView } from './components/UkkRosterView';
 import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
 import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
@@ -163,15 +164,22 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
 ];
 
-const UKK_NAV_ITEMS: { key: UkkTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const UKK_NAV_ITEMS: {
+  key: UkkTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  adminOnly?: boolean;
+}[] = [
   { key: 'ukk_home', label: 'Startseite UKK', icon: Home },
   { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network },
+  { key: 'ukk_personnel', label: 'Personal UKK', icon: Users },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
   { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen },
   { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock },
   { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock },
+  { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
 ];
 
 const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsign, idx) => {
@@ -1216,12 +1224,31 @@ export default function App() {
     }
   };
 
+  const refreshCurrentRpUser = async (token: string) => {
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { user?: RpUser };
+      if (data.user) setRpUser(data.user);
+    } catch {
+      // ignore transient error
+    }
+  };
+
   const handleRpLoginSuccess = async (token: string, nextRpUser: RpUser) => {
     setRpToken(token);
     setRpUser(nextRpUser);
     setShowLoginModal(false);
     setAuthError(null);
-    setActiveTab('home');
+    if (nextRpUser.org === 'ukk') {
+      setActivePortal('ukk');
+      setUkkTab('ukk_home');
+    } else {
+      setActivePortal('bf');
+      setActiveTab('home');
+    }
     rpHydratedRef.current = false;
     try {
       const res = await fetch('/api/rp-state', {
@@ -2527,13 +2554,33 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
+  const bfRegisteredUsers = useMemo(
+    () => registeredUsers.filter((u) => (u.org || 'bf') === 'bf'),
+    [registeredUsers]
+  );
+  const bfClockedInUsers = useMemo(
+    () => clockedInUsers.filter((u) => (u.org || 'bf') === 'bf'),
+    [clockedInUsers]
+  );
+  const ukkRegisteredUsers = useMemo(
+    () => registeredUsers.filter((u) => u.org === 'ukk'),
+    [registeredUsers]
+  );
+  const ukkClockedInUsers = useMemo(
+    () => clockedInUsers.filter((u) => u.org === 'ukk'),
+    [clockedInUsers]
+  );
+
   const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.adminOnly || rpUser?.role === 'admin'
+  );
+  const visibleUkkNavItems = UKK_NAV_ITEMS.filter(
     (item) => !item.adminOnly || rpUser?.role === 'admin'
   );
 
   const currentNavLabel =
     activePortal === 'ukk'
-      ? UKK_NAV_ITEMS.find((n) => n.key === ukkTab)?.label || 'Startseite UKK'
+      ? visibleUkkNavItems.find((n) => n.key === ukkTab)?.label || 'Startseite UKK'
       : visibleNavItems.find((n) => n.key === activeTab)?.label || 'Startseite';
 
   if (!authReady && !rpUser) {
@@ -2669,7 +2716,7 @@ export default function App() {
                   </button>
                 );
               })
-            : UKK_NAV_ITEMS.map((item) => {
+            : visibleUkkNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = ukkTab === item.key;
                 return (
@@ -2695,7 +2742,7 @@ export default function App() {
         <div className="p-4 border-t border-slate-800 space-y-2">
           <div className="text-[11px] text-slate-400 truncate">
             {rpUser
-              ? `RP: ${rpUser.rpName}${rpUser.role === 'admin' ? ' · Admin' : ''}`
+              ? `RP: ${rpUser.rpName} · ${rpUser.org === 'ukk' ? 'UKK' : 'BF'}${rpUser.role === 'admin' ? ' · Admin' : ''}`
               : isCloudMode
               ? `Sync: ${user?.email}`
               : 'Modus: Lokalspeicher'}
@@ -2772,7 +2819,7 @@ export default function App() {
                       </button>
                     );
                   })
-                : UKK_NAV_ITEMS.map((item) => {
+                : visibleUkkNavItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = ukkTab === item.key;
                     return (
@@ -3032,7 +3079,7 @@ export default function App() {
                   userEmail={user?.email}
                   isDutyClockedIn={isDutyClockedIn}
                   dutyClockedInAt={effectiveClockedInAt}
-                  clockedInUsers={clockedInUsers}
+                  clockedInUsers={ukkClockedInUsers}
                   dutyLoading={dutyLoading}
                   rdRoster={rdRoster}
                   documentsCount={ukkDocuments.length}
@@ -3070,14 +3117,24 @@ export default function App() {
                   roster={rdRoster}
                   loading={rdRosterLoading}
                   rpUser={rpUser}
-                  clockedInUsers={clockedInUsers}
-                  registeredUsers={registeredUsers}
+                  clockedInUsers={ukkClockedInUsers}
+                  registeredUsers={ukkRegisteredUsers}
                   onAssignSlot={handleAssignRdSlot}
                   onUpdateMeta={handleUpdateRdRosterMeta}
                   onClearAll={handleClearRdRoster}
                   onRefresh={() => {
                     if (rpToken) void refreshRdRoster(rpToken, false);
                   }}
+                />
+              )}
+
+              {ukkTab === 'ukk_personnel' && (
+                <UkkPersonnelView
+                  ukkUsers={ukkRegisteredUsers}
+                  rpUser={rpUser}
+                  onOpenAdmin={
+                    rpUser?.role === 'admin' ? () => selectUkkTab('ukk_admin') : undefined
+                  }
                 />
               )}
 
@@ -3105,6 +3162,7 @@ export default function App() {
                   squads={squads}
                   nowMs={nowMs}
                   currentUserId={rpUser?.id}
+                  orgFilter="ukk"
                   onRefresh={() => {
                     if (rpToken) void refreshWeeklyDuty(rpToken, false);
                   }}
@@ -3112,6 +3170,20 @@ export default function App() {
               )}
 
               {ukkTab === 'ukk_feedback_inbox' && <FeedbackInboxView rpToken={rpToken} />}
+
+              {ukkTab === 'ukk_admin' && rpUser?.role === 'admin' && rpToken && (
+                <AdminUsersView
+                  token={rpToken}
+                  currentUser={rpUser}
+                  refreshSignal={adminRefreshSignal}
+                  onUsersChanged={() => {
+                    void refreshRegisteredUsers(rpToken);
+                    void refreshClockedInUsers(rpToken);
+                    void refreshWeeklyDuty(rpToken, true);
+                    void refreshCurrentRpUser(rpToken);
+                  }}
+                />
+              )}
             </>
           ) : (
             <>
@@ -3122,14 +3194,14 @@ export default function App() {
               squads={squads}
               firefighters={firefighters}
               vehicles={vehicles}
-              registeredUsers={registeredUsers}
+              registeredUsers={bfRegisteredUsers}
               archive={archive}
               isCloudMode={isCloudMode}
               userEmail={user?.email}
               rpUser={rpUser}
               isDutyClockedIn={isDutyClockedIn}
               dutyClockedInAt={effectiveClockedInAt}
-              clockedInUsers={clockedInUsers}
+              clockedInUsers={bfClockedInUsers}
               dutyLoading={dutyLoading}
               onClockIn={() => void handleClockIn()}
               onClockOut={() => void handleClockOut()}
@@ -3428,8 +3500,8 @@ export default function App() {
                     <DragerRegisBoard
                       squads={squads}
                       firefighters={firefighters}
-                      clockedInUsers={clockedInUsers}
-                      registeredUsers={registeredUsers}
+                      clockedInUsers={bfClockedInUsers}
+                      registeredUsers={bfRegisteredUsers}
                       vehicleCallsigns={vehicleCallsigns}
                       defaultRadioChannel={incident.radioChannel}
                       nowMs={nowMs}
@@ -3529,7 +3601,7 @@ export default function App() {
           {activeTab === 'personnel' && (
             <PersonnelRosterView
               firefighters={firefighters}
-              registeredUsers={registeredUsers}
+              registeredUsers={bfRegisteredUsers}
               onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
               onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
               onClearAllFirefighters={() => void handleClearAllFirefighters()}
@@ -3552,8 +3624,8 @@ export default function App() {
               roster={watchRoster}
               loading={watchRosterLoading}
               rpUser={rpUser}
-              clockedInUsers={clockedInUsers}
-              registeredUsers={registeredUsers}
+              clockedInUsers={bfClockedInUsers}
+              registeredUsers={bfRegisteredUsers}
               onAssignSlot={handleAssignWatchSlot}
               onUpdateMeta={handleUpdateWatchMeta}
               onClearAll={handleClearWatchRoster}
@@ -3570,6 +3642,7 @@ export default function App() {
               squads={squads}
               nowMs={nowMs}
               currentUserId={rpUser?.id}
+              orgFilter="bf"
               onRefresh={() => {
                 if (rpToken) void refreshWeeklyDuty(rpToken, false);
               }}
@@ -3658,6 +3731,8 @@ export default function App() {
               onUsersChanged={() => {
                 void refreshRegisteredUsers(rpToken);
                 void refreshClockedInUsers(rpToken);
+                void refreshWeeklyDuty(rpToken, true);
+                void refreshCurrentRpUser(rpToken);
               }}
             />
           )}
@@ -3685,7 +3760,7 @@ export default function App() {
       {showNewIncidentModal && (
         <NewIncidentModal
           rpUserLabel={rpUser ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}` : undefined}
-          registeredUsers={registeredUsers}
+          registeredUsers={bfRegisteredUsers}
           onClose={() => setShowNewIncidentModal(false)}
           onCreate={(data) => void handleCreateIncident(data)}
         />
@@ -3694,8 +3769,8 @@ export default function App() {
       {showAddSquadModal && incident && (
         <AddSquadModal
           firefighters={firefighters}
-          clockedInUsers={clockedInUsers}
-          registeredUsers={registeredUsers}
+          clockedInUsers={bfClockedInUsers}
+          registeredUsers={bfRegisteredUsers}
           vehicleCallsigns={vehicleCallsigns}
           defaultRadioChannel={incident.radioChannel}
           onClose={() => setShowAddSquadModal(false)}

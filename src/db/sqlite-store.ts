@@ -402,12 +402,21 @@ export class SqliteStore implements AppStore {
     patch: Partial<
       Pick<
         UserRow,
-        'rpName' | 'rank' | 'station' | 'role' | 'clockedIn' | 'clockedInAt' | 'passwordHash' | 'deletedAt'
+        | 'rpName'
+        | 'rpNameLower'
+        | 'rank'
+        | 'station'
+        | 'role'
+        | 'clockedIn'
+        | 'clockedInAt'
+        | 'passwordHash'
+        | 'deletedAt'
       >
     >
   ): Promise<void> {
     const map: Array<[string, unknown]> = [];
     if (patch.rpName !== undefined) map.push(['rp_name', patch.rpName]);
+    if (patch.rpNameLower !== undefined) map.push(['rp_name_lower', patch.rpNameLower]);
     if (patch.rank !== undefined) map.push(['rank', patch.rank]);
     if (patch.station !== undefined) map.push(['station', patch.station]);
     if (patch.role !== undefined) map.push(['role', patch.role]);

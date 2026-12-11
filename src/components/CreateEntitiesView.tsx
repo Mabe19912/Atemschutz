@@ -74,6 +74,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   // User form state
   const [uName, setUName] = useState('');
   const [uPassword, setUPassword] = useState('');
+  const [uOrg, setUOrg] = useState<'bf' | 'ukk'>('bf');
   const [uRank, setURank] = useState('Brandmeister');
   const [uStation, setUStation] = useState('Feuerwache 2');
   const [uRole, setURole] = useState<'user' | 'admin'>('user');
@@ -122,6 +123,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
         body: JSON.stringify({
           rpName: uName.trim(),
           password: uPassword,
+          org: uOrg,
           rank: uRank.trim(),
           station: uStation.trim(),
           role: uRole,
@@ -332,32 +334,32 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Dienstgrad
+                    Organisation <span className="text-red-400">*</span>
                   </label>
-                  <input
-                    type="text"
-                    maxLength={40}
-                    value={uRank}
-                    onChange={(e) => setURank(e.target.value)}
-                    placeholder="z. B. BM / HBM"
+                  <select
+                    value={uOrg}
+                    onChange={(e) => {
+                      const nextOrg = e.target.value as 'bf' | 'ukk';
+                      setUOrg(nextOrg);
+                      if (nextOrg === 'ukk' && uStation === 'Feuerwache 2') {
+                        setUStation('Unfallklinikum Köln');
+                      } else if (nextOrg === 'bf' && uStation === 'Unfallklinikum Köln') {
+                        setUStation('Feuerwache 2');
+                      }
+                      if (nextOrg === 'ukk' && uRank === 'Brandmeister') {
+                        setURank('NotSan');
+                      } else if (nextOrg === 'bf' && uRank === 'NotSan') {
+                        setURank('Brandmeister');
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Wache
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={40}
-                    value={uStation}
-                    onChange={(e) => setUStation(e.target.value)}
-                    placeholder="Feuerwache 2"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
+                  >
+                    <option value="bf">Berufsfeuerwehr Köln (BF)</option>
+                    <option value="ukk">Unfallklinikum Köln (UKK)</option>
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
@@ -371,6 +373,35 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     <option value="user">Benutzer</option>
                     <option value="admin">Administrator</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Dienstgrad
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={uRank}
+                    onChange={(e) => setURank(e.target.value)}
+                    placeholder={uOrg === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. BM / HBM'}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    {uOrg === 'ukk' ? 'Standort / Wache' : 'Wache'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={uStation}
+                    onChange={(e) => setUStation(e.target.value)}
+                    placeholder={uOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
                 </div>
               </div>
 

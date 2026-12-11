@@ -16,6 +16,7 @@ export interface WeeklyDutyEntry {
   rank: string;
   station: string;
   role: 'admin' | 'user';
+  org?: 'bf' | 'ukk';
   clockedIn: boolean;
   clockedInAt: string;
   dutySeconds: number;
@@ -41,6 +42,7 @@ interface DutyTimesViewProps {
   squads: Squad[];
   nowMs: number;
   currentUserId?: string;
+  orgFilter?: 'bf' | 'ukk';
   onRefresh: () => void;
 }
 
@@ -74,6 +76,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   squads,
   nowMs,
   currentUserId,
+  orgFilter,
   onRefresh,
 }) => {
   const [search, setSearch] = useState('');
@@ -94,7 +97,10 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   }, [squads, nowMs]);
 
   const enrichedEntries = useMemo(() => {
-    const list = data?.entries ?? [];
+    const rawList = data?.entries ?? [];
+    const list = orgFilter
+      ? rawList.filter((e) => (e.org === 'ukk' ? 'ukk' : 'bf') === orgFilter)
+      : rawList;
     return list.map((entry) => {
       let liveDutySec = 0;
       if (entry.clockedIn && entry.clockedInAt) {
@@ -184,11 +190,15 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
           <div className="flex items-center gap-2">
             <Clock className="w-5 h-5 text-amber-400" />
             <h2 className="font-display text-xl font-semibold text-white">
-              Wöchentliche Dienst- & Atemschutzzeiten
+              {orgFilter === 'ukk'
+                ? 'Wöchentliche Dienstzeiten · Unfallklinikum Köln'
+                : 'Wöchentliche Dienst- & Atemschutzzeiten'}
             </h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Alle registrierten Kollegen der Berufsfeuerwehr Köln · Automatischer Reset jeden Sonntag um 23:59 Uhr (deutsche Zeit)
+            {orgFilter === 'ukk'
+              ? 'Alle registrierten Kollegen des Unfallklinikums Köln · Automatischer Reset jeden Sonntag um 23:59 Uhr (deutsche Zeit)'
+              : 'Alle registrierten Kollegen der Berufsfeuerwehr Köln · Automatischer Reset jeden Sonntag um 23:59 Uhr (deutsche Zeit)'}
           </p>
         </div>
 

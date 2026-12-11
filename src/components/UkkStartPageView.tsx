@@ -49,11 +49,13 @@ export type UkkTab =
   | 'ukk_home'
   | 'ukk_lagekarte_rd'
   | 'ukk_roster'
+  | 'ukk_personnel'
   | 'ukk_notruf'
   | 'ukk_todesfeststellung'
   | 'ukk_dokumente'
   | 'ukk_duty_times'
-  | 'ukk_feedback_inbox';
+  | 'ukk_feedback_inbox'
+  | 'ukk_admin';
 
 interface UkkStartPageViewProps {
   nowMs: number;
