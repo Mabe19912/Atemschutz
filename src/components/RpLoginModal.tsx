@@ -295,7 +295,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
       <div className="flex-1 bg-slate-950 text-slate-100 flex flex-col justify-between p-6">
         <div className="flex items-center justify-between gap-4 max-w-5xl w-full mx-auto">
           <span className="font-display text-sm sm:text-base font-bold tracking-tight text-white">
-            Berufsfeuerwehr Köln & Unfallklinikum Köln · WIR. GEMEINSAM. FÜR KÖLN.
+            Berufsfeuerwehr Köln und Unfallklinikum Köln - WIR. GEMEINSAM. FÜR KÖLN.
           </span>
           <span className="text-xs font-mono text-slate-500 shrink-0">
             Zugangsgeschützt

@@ -2879,7 +2879,7 @@ export default function App() {
 
         {/* Portal-Wechselbutton (eingezeichnete Stelle links neben dem Ticker) + Ticker / WELT News */}
         <div className="no-print relative w-full pt-3">
-          <div className="max-w-[1200px] mx-auto px-6 pb-2.5 min-[1860px]:pb-0 min-[1860px]:max-w-none min-[1860px]:px-0 min-[1860px]:absolute min-[1860px]:left-5 min-[1860px]:top-3 min-[1860px]:z-20">
+          <div className="max-w-[1200px] mx-auto px-6 pb-2.5 min-[1720px]:pb-0 min-[1720px]:max-w-none min-[1720px]:px-0 min-[1720px]:absolute min-[1720px]:left-4 min-[1720px]:top-3 min-[1720px]:z-20">
             <button
               type="button"
               onClick={togglePortal}

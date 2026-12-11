@@ -99,6 +99,43 @@ export const UkkTodesfeststellungView: React.FC = () => {
         </div>
       </section>
 
+      {/* Verbindlicher UKK-Katalog: Nicht mit dem Leben vereinbare Verletzungen */}
+      <section className="rounded-xl border-2 border-rose-500/70 bg-rose-950/25 p-5 space-y-3.5">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-rose-300">
+              UKK Fix-Regelung · Verbindliche Kriterien zur Todesfeststellung
+            </div>
+            <h2 className="font-display text-base sm:text-lg font-bold text-white">
+              Folgende Verletzungen gelten als „nicht mit dem Leben vereinbar“:
+            </h2>
+          </div>
+        </div>
+
+        <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+          {[
+            'Großer Durchschuss im Kopf',
+            'Großer Steckschuss im Kopf',
+            'Jegliche Avulsion am Kopf',
+            'Mehr als 3 Avulsionen am ganzen Körper',
+            'Reanimationsmaßnahmen über 10 Minuten mit nur minimaler oder keiner Reaktion',
+          ].map((criterion, idx) => (
+            <li
+              key={criterion}
+              className={`rounded-lg border border-rose-800/70 bg-slate-950/85 px-3.5 py-2.5 flex items-start gap-2.5 text-xs sm:text-sm font-semibold text-rose-100 ${
+                idx === 4 ? 'md:col-span-2' : ''
+              }`}
+            >
+              <span className="font-mono text-xs text-rose-400 shrink-0 mt-0.5">
+                {idx + 1}.
+              </span>
+              <span>{criterion}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {/* Sichere vs. Unsichere Todeszeichen */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Sichere Todeszeichen */}
@@ -134,10 +171,10 @@ export const UkkTodesfeststellungView: React.FC = () => {
             </li>
             <li className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 space-y-1">
               <div className="font-semibold text-white">
-                4. Mit dem Leben unvereinbare Verletzungen
+                4. Nicht mit dem Leben vereinbare Verletzungen (UKK Fix-Katalog)
               </div>
               <p className="text-slate-400 leading-relaxed">
-                Abtrennung des Kopfes (Dekapitation), vollständige Zertrümmerung von Schädel/Hirn, Durchtrennung des Rumpfes oder vollständige Verkohlung.
+                Großer Durchschuss im Kopf, großer Steckschuss im Kopf, jegliche Avulsion am Kopf, mehr als 3 Avulsionen am ganzen Körper sowie erfolglose Reanimationsmaßnahmen über 10 Minuten mit nur minimaler oder keiner Reaktion.
               </p>
             </li>
           </ul>
