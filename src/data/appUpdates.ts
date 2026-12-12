@@ -7,7 +7,7 @@ export interface AppUpdateEntry {
 }
 
 export const APP_UPDATES_META = {
-  version: 'Update 11.12.2026',
+  version: 'Update 12.12.2026',
   label: 'BF Köln & Unfallklinikum Köln',
 };
 
@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'gefahrgutdatenbank-un-adr',
+    accent: 'amber',
+    title: 'Gefahrgutdatenbank (UN & ADR):',
+    description:
+      'Neue Seite in der Taskleiste & Schnellzugriff unter dem Uniklinik-Button: Suche nach UN-Nummer, Stoffname oder ADR-Code inkl. GAMS-Regel, Warntafel-Decoder & Schutzmaßnahmen',
+  },
+  {
     id: 'discord-button-start-login',
     accent: 'sky',
     title: 'Discord-Button integriert:',
@@ -25,23 +32,16 @@ export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   },
   {
     id: 'admin-dienstzeit-beenden',
-    accent: 'amber',
+    accent: 'rose',
     title: 'Dienstzeit beenden & Admin-Abmeldung:',
     description:
       'Jeder Admin kann vergessene Schichten direkt unter Benutzerverwaltung, auf den Startseiten (BF & UKK) sowie in Dienstzeiten beenden',
   },
   {
     id: 'ukk-rd-ausbildungen',
-    accent: 'rose',
-    title: 'UKK Rettungsdienst-Ausbildungen:',
-    description:
-      'Eigene RD-Qualifikationen (RH, RS, NotSan, NA, LNA, OrgL, ITW, PHTLS, ACLS, MANV u. v. m.) & Jahresfortbildung im UKK-Personal',
-  },
-  {
-    id: 'admin-vollverwaltung-bf-ukk',
     accent: 'emerald',
-    title: 'BF & UKK Personaltrennung & Zuweisung:',
+    title: 'UKK Rettungsdienst-Ausbildungen & Zuweisung:',
     description:
-      'Pflichtauswahl BF/UKK bei Registrierung & Personal-Anlage sowie 1-Klick-Zuweisung und Vollbearbeitung durch Admins',
+      'Eigene RD-Qualifikationen (RH, RS, NotSan, NA, LNA, OrgL, ITW, MANV u. v. m.) sowie BF/UKK-Trennung & Vollbearbeitung durch Admins',
   },
 ];

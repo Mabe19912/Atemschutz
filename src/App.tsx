@@ -48,6 +48,7 @@ import {
   type ClockInEasterEggTrigger,
 } from './components/ClockInEasterEggOverlay';
 import { FmePagerModal } from './components/FmePagerModal';
+import { HazmatDatabaseView } from './components/HazmatDatabaseView';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
 import { LiveEinsatzTickerBox } from './components/LiveEinsatzTickerBox';
@@ -137,6 +138,7 @@ type ActiveTab =
   | 'notrufabfrage'
   | 'lagekarte_fw'
   | 'lagekarte_rd'
+  | 'gefahrgut'
   | 'monitor'
   | 'logs'
   | 'personnel'
@@ -156,6 +158,7 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall },
   { key: 'lagekarte_fw', label: 'Lagekarte FW', icon: MapIcon },
   { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
+  { key: 'gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
   { key: 'monitor', label: 'Überwachung', icon: Activity },
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
@@ -181,6 +184,7 @@ const UKK_NAV_ITEMS: {
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
+  { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
   { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen },
   { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock },
@@ -3116,16 +3120,16 @@ export default function App() {
           </div>
         </header>
 
-        {/* Portal-Wechselbutton (eingezeichnete Stelle links neben dem Ticker) + Ticker / WELT News */}
+        {/* Portal-Wechselbutton + Gefahrgutdatenbank-Button (links neben dem Ticker) + Ticker / WELT News */}
         <div className="no-print relative w-full pt-3">
-          <div className="max-w-[1200px] mx-auto px-6 pb-2.5 min-[1720px]:pb-0 min-[1720px]:max-w-none min-[1720px]:px-0 min-[1720px]:absolute min-[1720px]:left-4 min-[1720px]:top-3 min-[1720px]:z-20">
+          <div className="max-w-[1200px] mx-auto px-6 pb-2.5 min-[1720px]:pb-0 min-[1720px]:max-w-none min-[1720px]:px-0 min-[1720px]:absolute min-[1720px]:left-4 min-[1720px]:top-3 min-[1720px]:z-20 flex flex-col items-start gap-2">
             <button
               type="button"
               onClick={togglePortal}
               className={
                 activePortal === 'bf'
-                  ? 'inline-flex items-center gap-2.5 px-4 py-3 rounded-xl border border-rose-500/70 bg-rose-950/85 hover:bg-rose-600 text-rose-100 hover:text-white shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
-                  : 'inline-flex items-center gap-2.5 px-4 py-3 rounded-xl border border-amber-500/70 bg-amber-950/85 hover:bg-amber-500 text-amber-100 hover:text-slate-950 shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
+                  ? 'w-[196px] inline-flex items-center justify-start gap-2.5 px-4 py-3 rounded-xl border border-rose-500/70 bg-rose-950/85 hover:bg-rose-600 text-rose-100 hover:text-white shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
+                  : 'w-[196px] inline-flex items-center justify-start gap-2.5 px-4 py-3 rounded-xl border border-amber-500/70 bg-amber-950/85 hover:bg-amber-500 text-amber-100 hover:text-slate-950 shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
               }
             >
               {activePortal === 'bf' ? (
@@ -3139,6 +3143,36 @@ export default function App() {
                   <span>Berufsfeuerwehr Köln</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                activePortal === 'ukk'
+                  ? selectUkkTab('ukk_gefahrgut')
+                  : selectTab('gefahrgut')
+              }
+              title="Gefahrgutdatenbank öffnen (Suche nach UN-Nummer, Stoffname oder ADR-Code)"
+              className={`w-[196px] inline-flex items-center justify-start gap-2.5 px-3 py-2.5 rounded-xl border-2 border-black bg-[#F97316] hover:bg-orange-400 text-slate-950 shadow-lg text-xs font-extrabold tracking-tight transition-all whitespace-nowrap ${
+                (activePortal === 'bf' && activeTab === 'gefahrgut') ||
+                (activePortal === 'ukk' && ukkTab === 'ukk_gefahrgut')
+                  ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-950'
+                  : ''
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="flex flex-col border border-black bg-orange-500 rounded-[2px] px-1 py-0.5 leading-none font-mono text-[8px] font-black text-black shrink-0"
+              >
+                <span className="border-b border-black pb-0.5">ADR</span>
+                <span className="pt-0.5">UN</span>
+              </span>
+              <span className="flex flex-col items-start leading-tight">
+                <span>Gefahrgutdatenbank</span>
+                <span className="text-[9px] font-mono font-bold text-black/80 uppercase tracking-wider">
+                  UN · ADR · GAMS
+                </span>
+              </span>
             </button>
           </div>
 
@@ -3306,6 +3340,8 @@ export default function App() {
               )}
 
               {ukkTab === 'ukk_notruf' && <UkkNotrufabfrageView />}
+
+              {ukkTab === 'ukk_gefahrgut' && <HazmatDatabaseView />}
 
               {ukkTab === 'ukk_todesfeststellung' && <UkkTodesfeststellungView />}
 
@@ -3893,6 +3929,8 @@ export default function App() {
               onNavigateToAdmin={() => selectTab('admin')}
             />
           )}
+
+          {activeTab === 'gefahrgut' && <HazmatDatabaseView />}
 
           {activeTab === 'archive' && <ArchiveAndCalculatorView archive={archive} />}
 

@@ -53,6 +53,7 @@ export type UkkTab =
   | 'ukk_roster'
   | 'ukk_personnel'
   | 'ukk_notruf'
+  | 'ukk_gefahrgut'
   | 'ukk_todesfeststellung'
   | 'ukk_dokumente'
   | 'ukk_duty_times'
