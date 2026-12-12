@@ -1,12 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  Database,
   Droplets,
+  ExternalLink,
   Flame,
   HeartPulse,
   Info,
   Layers,
+  Loader2,
   Radar,
   Search,
   ShieldAlert,
@@ -18,23 +21,45 @@ import {
   ADR_CLASSES,
   decodeAdrKemlerCode,
   GAMS_RULE_STEPS,
-  HAZMAT_SUBSTANCES,
-  type HazmatSubstance,
 } from '../data/hazmatData';
+import {
+  buildBamSearchUrl,
+  describeHazardLabel,
+  describeTunnelCode,
+  getFallbackCuratedSubstances,
+  mergeBamDatasetWithCurated,
+  type BamAdrDataset,
+  type EnrichedHazmatSubstance,
+} from '../utils/bamHazmatMapper';
 
 type HazmatViewTab = 'search' | 'gams' | 'adr_classes';
+
+interface BamLiveSuggestion {
+  name: string | null;
+  type: string;
+  value: string;
+}
 
 const QUICK_SEARCH_PRESETS = [
   { label: 'UN 1203 Benzin', query: '1203' },
   { label: 'UN 1202 Diesel', query: '1202' },
   { label: 'UN 1965 Flüssiggas', query: '1965' },
-  { label: 'UN 1001 Acetylen', query: '1001' },
   { label: 'UN 1005 Ammoniak', query: '1005' },
+  { label: 'UN 1017 Chlor', query: '1017' },
   { label: 'UN 1789 Salzsäure', query: '1789' },
-  { label: 'UN 1824 Natronlauge', query: '1824' },
-  { label: 'UN 3480 Lithium-Akku', query: '3480' },
-  { label: 'ADR X423', query: 'X423' },
+  { label: 'UN 1830 Schwefelsäure', query: '1830' },
+  { label: 'UN 1402 (X423)', query: 'X423' },
+  { label: 'UN 3480 Li-Ion', query: '3480' },
+  { label: 'UN 3082 Umwelt', query: '3082' },
 ];
+
+// Module-level cache so switching tabs does not reload the 2,350-entry BAM JSON
+let cachedBamSubstances: EnrichedHazmatSubstance[] | null = null;
+let cachedBamMeta: {
+  regulation: string;
+  updatedAt: string;
+  totalCount: number;
+} | null = null;
 
 const AdrWarningPlate: React.FC<{
   kemler: string;
@@ -43,10 +68,10 @@ const AdrWarningPlate: React.FC<{
 }> = ({ kemler, unNumber, size = 'md' }) => {
   const sizeClass =
     size === 'sm'
-      ? 'w-16 text-[11px] border-2'
+      ? 'w-14 text-[11px] border-2'
       : size === 'lg'
-      ? 'w-32 text-xl border-[3px]'
-      : 'w-24 text-base border-[3px]';
+      ? 'w-28 text-lg border-[3px]'
+      : 'w-20 text-sm border-2';
 
   return (
     <div
@@ -67,8 +92,94 @@ export const HazmatDatabaseView: React.FC = () => {
   const [subTab, setSubTab] = useState<HazmatViewTab>('search');
   const [query, setQuery] = useState('');
   const [selectedClass, setSelectedClass] = useState<string>('all');
-  const [selectedUn, setSelectedUn] = useState<string>(HAZMAT_SUBSTANCES[1]?.unNumber || '1203');
+  const [selectedUn, setSelectedUn] = useState<string>('1203');
   const [decoderInput, setDecoderInput] = useState('33');
+  const [visibleLimit, setVisibleLimit] = useState(80);
+
+  const [substances, setSubstances] = useState<EnrichedHazmatSubstance[]>(
+    () => cachedBamSubstances || getFallbackCuratedSubstances()
+  );
+  const [bamMeta, setBamMeta] = useState(cachedBamMeta);
+  const [loadingBamData, setLoadingBamData] = useState(!cachedBamSubstances);
+
+  const [bamSuggestions, setBamSuggestions] = useState<BamLiveSuggestion[]>([]);
+  const [bamSuggestLoading, setBamSuggestLoading] = useState(false);
+
+  // Load full official BAM DGG-Info ADR 2027 dataset (2,350+ UN numbers)
+  useEffect(() => {
+    if (cachedBamSubstances) return;
+    let cancelled = false;
+    setLoadingBamData(true);
+
+    fetch('/data/bam-dgg-adr.json')
+      .then((res) => {
+        if (!res.ok) throw new Error('BAM Datensatz nicht verfügbar');
+        return res.json() as Promise<BamAdrDataset>;
+      })
+      .then((dataset) => {
+        if (cancelled) return;
+        const merged = mergeBamDatasetWithCurated(dataset.entries || []);
+        cachedBamSubstances = merged;
+        cachedBamMeta = {
+          regulation: dataset.regulation || 'ADR 2027',
+          updatedAt: dataset.updatedAt || '2026-12-03',
+          totalCount: merged.length,
+        };
+        setSubstances(merged);
+        setBamMeta(cachedBamMeta);
+      })
+      .catch(() => {
+        // Keep curated fallback silently
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingBamData(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Debounced live BAM DGG-Info autocomplete (CAS, Summenformel, Spezial-Synonyme, UN)
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setBamSuggestions([]);
+      setBamSuggestLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setBamSuggestLoading(true);
+      try {
+        const res = await fetch(
+          `/api/hazmat/bam-suggest?term=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) {
+          setBamSuggestions([]);
+          return;
+        }
+        const data = (await res.json()) as { suggestions?: BamLiveSuggestion[] };
+        setBamSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+      } catch {
+        if (!controller.signal.aborted) setBamSuggestions([]);
+      } finally {
+        if (!controller.signal.aborted) setBamSuggestLoading(false);
+      }
+    }, 280);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  // Reset visible list pagination when query or class changes
+  useEffect(() => {
+    setVisibleLimit(80);
+  }, [query, selectedClass]);
 
   const normalizedQuery = useMemo(() => {
     return query
@@ -87,32 +198,81 @@ export const HazmatDatabaseView: React.FC = () => {
     return decodeAdrKemlerCode(decoderInput);
   }, [decoderInput]);
 
+  // Fast indexed & relevance-ranked filtering across all 2,350+ BAM substances
   const filteredSubstances = useMemo(() => {
-    return HAZMAT_SUBSTANCES.filter((item) => {
-      if (selectedClass !== 'all' && item.adrClass !== selectedClass) {
-        return false;
-      }
-      if (!normalizedQuery) return true;
-      const haystack = [
-        item.unNumber,
-        `un ${item.unNumber}`,
-        `un${item.unNumber}`,
-        item.kemlerCode,
-        item.adrClass,
-        `klasse ${item.adrClass}`,
-        item.classificationCode,
-        item.name,
-        ...item.synonyms,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
-  }, [normalizedQuery, selectedClass]);
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    const matched: { item: EnrichedHazmatSubstance; score: number }[] = [];
 
-  const activeSubstance: HazmatSubstance | null = useMemo(() => {
-    const exact = filteredSubstances.find((s) => s.unNumber === selectedUn);
-    if (exact) return exact;
+    for (const item of substances) {
+      if (selectedClass !== 'all' && item.adrClass !== selectedClass) {
+        continue;
+      }
+
+      if (tokens.length === 0) {
+        // When browsing without query, surface curated flagship firefighter substances first
+        matched.push({ item, score: item.isCuratedDetailed ? 100 : 0 });
+        continue;
+      }
+
+      const unLower = item.unNumber.toLowerCase();
+      const nameLower = item.name.toLowerCase();
+      const kemLower = item.kemlerCode.toLowerCase();
+      const allKemLower = item.allKemlerCodes.map((k) => k.toLowerCase());
+      const ccLower = item.classificationCode.toLowerCase();
+      const clsExactLower = item.adrClassExact.toLowerCase();
+      const synLower = item.synonyms.join(' ').toLowerCase();
+      const labelsLower = item.hazardLabels.join(' ').toLowerCase();
+
+      const fullHaystack = `${unLower} un${unLower} ${kemLower} ${allKemLower.join(' ')} ${clsExactLower} klasse ${item.adrClass} ${ccLower} ${labelsLower} ${nameLower} ${synLower}`;
+
+      let allMatch = true;
+      for (const t of tokens) {
+        if (!fullHaystack.includes(t)) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (!allMatch) continue;
+
+      let score = item.isCuratedDetailed ? 25 : 0;
+      if (unLower === normalizedQuery || unLower === normalizedQuery.padStart(4, '0')) {
+        score += 1000;
+      } else if (unLower.startsWith(normalizedQuery)) {
+        score += 500;
+      }
+      if (kemLower === normalizedQuery || allKemLower.includes(normalizedQuery)) {
+        score += 450;
+      }
+      if (nameLower === normalizedQuery) {
+        score += 400;
+      } else if (nameLower.startsWith(normalizedQuery)) {
+        score += 250;
+      } else if (nameLower.includes(normalizedQuery)) {
+        score += 120;
+      }
+      if (ccLower === normalizedQuery) {
+        score += 180;
+      }
+
+      matched.push({ item, score });
+    }
+
+    matched.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.item.unNumber.localeCompare(b.item.unNumber);
+    });
+
+    return matched.map((m) => m.item);
+  }, [substances, normalizedQuery, selectedClass]);
+
+  const visibleSubstances = useMemo(
+    () => filteredSubstances.slice(0, visibleLimit),
+    [filteredSubstances, visibleLimit]
+  );
+
+  const activeSubstance: EnrichedHazmatSubstance | null = useMemo(() => {
+    const exactInFiltered = filteredSubstances.find((s) => s.unNumber === selectedUn);
+    if (exactInFiltered) return exactInFiltered;
     return filteredSubstances[0] || null;
   }, [filteredSubstances, selectedUn]);
 
@@ -121,25 +281,55 @@ export const HazmatDatabaseView: React.FC = () => {
     return ADR_CLASSES.find((c) => c.id === activeSubstance.adrClass) || null;
   }, [activeSubstance]);
 
+  const tunnelDescription = useMemo(
+    () => describeTunnelCode(activeSubstance?.tunnelCode),
+    [activeSubstance?.tunnelCode]
+  );
+
+  const handleBamSuggestionClick = (suggestion: BamLiveSuggestion) => {
+    if (suggestion.type === 'UN') {
+      const padded = suggestion.value.trim().padStart(4, '0');
+      setSelectedClass('all');
+      setQuery(padded);
+      setSelectedUn(padded);
+      return;
+    }
+    if (suggestion.name) {
+      setSelectedClass('all');
+      setQuery(suggestion.name);
+      return;
+    }
+    setQuery(suggestion.value);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Banner im Gefahrgut-Style */}
       <section className="rounded-xl border border-orange-500/40 bg-slate-900 p-5 shadow-lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
-            <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-orange-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-wider text-orange-400">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>Gefahrguteinsatz · FwDV 500 & ADR-Nachschlagewerk (GTA RP)</span>
+              <span>Gefahrguteinsatz · BAM DGG-Info & FwDV 500 (GTA RP)</span>
             </div>
             <h1 className="font-display text-2xl font-bold text-white tracking-tight">
               Gefahrgutdatenbank
             </h1>
             <p className="text-xs text-slate-400 max-w-2xl">
-              Suche nach <strong className="text-slate-200">UN-Nummer</strong>,{' '}
-              <strong className="text-slate-200">Stoffnamen / Synonym</strong> oder{' '}
-              <strong className="text-slate-200">ADR-Code (Gefahrnummer / Kemler-Zahl)</strong>,
-              um sofort Schutzmaßnahmen, Absperrradien, Löschmittel und Erste-Hilfe-Hinweise für
-              Einsatzkräfte und Bevölkerung abzurufen.
+              Vollständiges ADR-Verzeichnis auf Basis der{' '}
+              <a
+                href="https://www.dgg.bam.de/dgginfo/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-orange-300 hover:text-orange-200 underline underline-offset-2 font-semibold"
+              >
+                BAM Datenbank GEFAHRGUT (DGG-Info)
+              </a>
+              : Suche nach <strong className="text-slate-200">UN-Nummer</strong>,{' '}
+              <strong className="text-slate-200">Stoffnamen / Synonym</strong>,{' '}
+              <strong className="text-slate-200">CAS-Nummer</strong> oder{' '}
+              <strong className="text-slate-200">ADR-Code (Gefahrnummer)</strong> für sofortige
+              Schutz- und Einsatzmaßnahmen.
             </p>
           </div>
 
@@ -153,45 +343,60 @@ export const HazmatDatabaseView: React.FC = () => {
         </div>
 
         {/* Unter-Navigation */}
-        <div className="mt-4 pt-4 border-t border-slate-800 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab('search')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              subTab === 'search'
-                ? 'bg-orange-500 text-slate-950'
-                : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>Stoffsuche ({HAZMAT_SUBSTANCES.length} Stoffe)</span>
-          </button>
+        <div className="mt-4 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSubTab('search')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                subTab === 'search'
+                  ? 'bg-orange-500 text-slate-950'
+                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>
+                Stoffsuche ({substances.length.toLocaleString('de-DE')} UN-Stoffe)
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setSubTab('gams')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              subTab === 'gams'
-                ? 'bg-orange-500 text-slate-950'
-                : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>GAMS-Regel & Erstmaßnahmen</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('gams')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                subTab === 'gams'
+                  ? 'bg-orange-500 text-slate-950'
+                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>GAMS-Regel & Erstmaßnahmen</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setSubTab('adr_classes')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              subTab === 'adr_classes'
-                ? 'bg-orange-500 text-slate-950'
-                : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
-            }`}
+            <button
+              type="button"
+              onClick={() => setSubTab('adr_classes')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                subTab === 'adr_classes'
+                  ? 'bg-orange-500 text-slate-950'
+                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>ADR-Klassen & Warntafel-Decoder</span>
+            </button>
+          </div>
+
+          <a
+            href="https://www.dgg.bam.de/dgginfo/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:border-orange-500/60 hover:text-orange-300 text-[11px] font-medium text-slate-300 transition-colors"
           >
-            <Layers className="w-3.5 h-3.5" />
-            <span>ADR-Klassen & Warntafel-Decoder</span>
-          </button>
+            <Database className="w-3.5 h-3.5 text-orange-400" />
+            <span>BAM DGG-Info ({bamMeta?.regulation || 'ADR 2027'})</span>
+            <ExternalLink className="w-3 h-3 opacity-75" />
+          </a>
         </div>
       </section>
 
@@ -206,7 +411,7 @@ export const HazmatDatabaseView: React.FC = () => {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Suche nach UN-Nummer (z. B. 1203), Stoffname (z. B. Ammoniak, Diesel) oder ADR-Code (z. B. 33, 268, X423)..."
+                  placeholder="Suche nach UN-Nummer (z. B. 1017, 1203), Stoffname (z. B. Chlor, Aceton), CAS-Nr. oder ADR-Code (33, 268, X423)..."
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-10 pr-9 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500"
                 />
                 {query && (
@@ -227,7 +432,7 @@ export const HazmatDatabaseView: React.FC = () => {
                 aria-label="Nach ADR-Klasse filtern"
                 className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-medium text-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
               >
-                <option value="all">Alle ADR-Klassen</option>
+                <option value="all">Alle ADR-Klassen ({substances.length})</option>
                 {ADR_CLASSES.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label}: {c.shortTitle}
@@ -253,6 +458,64 @@ export const HazmatDatabaseView: React.FC = () => {
                 </button>
               ))}
             </div>
+
+            {/* Live BAM DGG-Info Vorschläge (inkl. CAS-Nummern & offizielle BAM-Synonyme) */}
+            {(bamSuggestLoading || bamSuggestions.length > 0) && query.trim().length >= 2 && (
+              <div className="rounded-lg border border-slate-800 bg-slate-950/90 px-3 py-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-sky-300 font-semibold">
+                    {bamSuggestLoading ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Database className="w-3 h-3" />
+                    )}
+                    <span>BAM DGG-Info Live-Treffer zu „{query.trim()}“</span>
+                  </span>
+                  <a
+                    href={buildBamSearchUrl(query)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-orange-300 hover:text-orange-200 underline underline-offset-2"
+                  >
+                    <span>Direkt in DGG-Info suchen</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+                {bamSuggestions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {bamSuggestions.slice(0, 8).map((s, idx) =>
+                      s.type === 'CAS' ? (
+                        <a
+                          key={`${s.type}-${s.value}-${idx}`}
+                          href={buildBamSearchUrl(s.value)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-slate-700 bg-slate-900 hover:border-sky-500/60 text-[11px] text-slate-200 transition-colors"
+                        >
+                          <span className="font-mono text-[10px] text-sky-400">CAS {s.value}</span>
+                          {s.name && <span className="truncate max-w-[180px]">{s.name}</span>}
+                          <ExternalLink className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                        </a>
+                      ) : (
+                        <button
+                          key={`${s.type}-${s.value}-${idx}`}
+                          type="button"
+                          onClick={() => handleBamSuggestionClick(s)}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-slate-700 bg-slate-900 hover:border-orange-500/60 text-[11px] text-slate-200 transition-colors text-left"
+                        >
+                          <span className="font-mono text-[10px] text-orange-400">
+                            {s.type === 'UN' ? `UN ${s.value}` : s.type}
+                          </span>
+                          <span className="truncate max-w-[200px]">
+                            {s.name || s.value}
+                          </span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Automatischer Live-Decoder, sobald ein gültiger ADR-Code (Kemler-Zahl) eingegeben wird */}
             {liveQueryDecoded && (
@@ -299,26 +562,41 @@ export const HazmatDatabaseView: React.FC = () => {
             {/* Linke Trefferliste */}
             <aside className="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between text-xs">
-                <span className="font-semibold text-white">
-                  Treffer ({filteredSubstances.length})
+                <span className="font-semibold text-white inline-flex items-center gap-2">
+                  <span>Treffer ({filteredSubstances.length.toLocaleString('de-DE')})</span>
+                  {loadingBamData && (
+                    <Loader2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
+                  )}
                 </span>
-                <span className="text-slate-500 font-mono">UN / ADR</span>
+                <span className="text-slate-500 font-mono">BAM · UN/ADR</span>
               </div>
 
               {filteredSubstances.length === 0 ? (
-                <div className="p-6 text-center space-y-2">
+                <div className="p-6 text-center space-y-3">
                   <div className="text-sm font-semibold text-slate-200">
-                    Kein direkter Stoffeintrag gefunden
+                    Kein direkter UN-Eintrag gefunden
                   </div>
                   <p className="text-xs text-slate-400">
-                    Gib oben eine gültige ADR-Gefahrnummer (z. B. <span className="font-mono text-orange-300">33</span>,{' '}
-                    <span className="font-mono text-orange-300">X80</span> oder{' '}
-                    <span className="font-mono text-orange-300">268</span>) ein, um den Code sofort zu entschlüsseln, oder wechsle in den Tab „ADR-Klassen & Warntafel-Decoder“.
+                    Prüfe die Schreibweise, gib eine ADR-Gefahrnummer (z. B.{' '}
+                    <span className="font-mono text-orange-300">33</span>,{' '}
+                    <span className="font-mono text-orange-300">X80</span>) ein oder suche den
+                    Begriff direkt in der BAM DGG-Info.
                   </p>
+                  {query.trim() && (
+                    <a
+                      href={buildBamSearchUrl(query)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-bold transition-colors"
+                    >
+                      <span>„{query.trim()}“ in BAM DGG-Info öffnen</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                 </div>
               ) : (
-                <div className="divide-y divide-slate-800/80 max-h-[680px] overflow-y-auto">
-                  {filteredSubstances.map((item) => {
+                <div className="divide-y divide-slate-800/80 max-h-[720px] overflow-y-auto">
+                  {visibleSubstances.map((item) => {
                     const isSelected = activeSubstance?.unNumber === item.unNumber;
                     return (
                       <button
@@ -341,26 +619,50 @@ export const HazmatDatabaseView: React.FC = () => {
                             {item.name}
                           </div>
                           <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                            Klasse {item.adrClass} · Code {item.classificationCode} · {item.state}
+                            Kl. {item.adrClassExact} · Code {item.classificationCode}
+                            {item.tunnelCode && item.tunnelCode !== '-'
+                              ? ` · Tunnel ${item.tunnelCode}`
+                              : ''}
                           </div>
-                          {item.waterReactive && (
-                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-red-600/25 border border-red-500/50 text-[10px] font-bold text-red-300">
-                              Reagiert mit Wasser (X)
-                            </span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            {item.waterReactive && (
+                              <span className="px-1.5 py-0.5 rounded bg-red-600/25 border border-red-500/50 text-[10px] font-bold text-red-300">
+                                KEIN WASSER (X)
+                              </span>
+                            )}
+                            {item.isCuratedDetailed && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-medium text-amber-300">
+                                Einsatz-Profil
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </button>
                     );
                   })}
+
+                  {filteredSubstances.length > visibleLimit && (
+                    <div className="p-3 bg-slate-950/60 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit((prev) => prev + 100)}
+                        className="w-full py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-orange-300 transition-colors"
+                      >
+                        Weitere 100 Treffer anzeigen ({visibleSubstances.length} von{' '}
+                        {filteredSubstances.length.toLocaleString('de-DE')})
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </aside>
 
-            {/* Rechte Detailansicht mit allen Einsatzmaßnahmen */}
+            {/* Rechte Detailansicht mit allen Einsatzmaßnahmen & BAM ADR-Daten */}
             <section className="lg:col-span-8 space-y-4">
               {!activeSubstance ? (
                 <div className="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
-                  Wähle links einen Gefahrstoff aus oder nutze oben die Suche nach UN-Nummer, Stoffname oder ADR-Code.
+                  Wähle links einen Gefahrstoff aus oder nutze oben die Suche nach UN-Nummer,
+                  Stoffname oder ADR-Code.
                 </div>
               ) : (
                 <>
@@ -379,7 +681,7 @@ export const HazmatDatabaseView: React.FC = () => {
                             <span
                               className={`px-2 py-0.5 rounded border text-xs font-medium ${activeClassInfo.badgeBg} ${activeClassInfo.badgeText}`}
                             >
-                              {activeClassInfo.label} · {activeClassInfo.shortTitle}
+                              Klasse {activeSubstance.adrClassExact} · {activeClassInfo.shortTitle}
                             </span>
                           )}
                         </div>
@@ -388,9 +690,22 @@ export const HazmatDatabaseView: React.FC = () => {
                         </h2>
                         {activeSubstance.synonyms.length > 0 && (
                           <p className="text-xs text-slate-400">
-                            Auch bekannt als: {activeSubstance.synonyms.join(', ')}
+                            Offizielle Bezeichnungen / Synonyme:{' '}
+                            {activeSubstance.synonyms.join(' · ')}
                           </p>
                         )}
+                        <div className="pt-1 flex flex-wrap items-center gap-2">
+                          <a
+                            href={activeSubstance.bamSearchUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 text-[11px] font-semibold text-orange-300 transition-colors"
+                          >
+                            <Database className="w-3 h-3" />
+                            <span>Vollständiges BAM DGG-Info Datenblatt öffnen</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
                       </div>
 
                       <AdrWarningPlate
@@ -400,7 +715,7 @@ export const HazmatDatabaseView: React.FC = () => {
                       />
                     </div>
 
-                    {/* Eckdaten-Leiste */}
+                    {/* Eckdaten-Leiste (BAM ADR 2027) */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-800 text-xs">
                       <div className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2">
                         <div className="text-[10px] text-slate-500 uppercase font-mono">
@@ -440,12 +755,79 @@ export const HazmatDatabaseView: React.FC = () => {
                       </div>
                     </div>
 
+                    {/* Offizielle BAM-Transportdaten (Gefahrzettel, Tunnel, LQ, Beförderungskategorie, Tank) */}
+                    {(activeSubstance.hazardLabels.length > 0 ||
+                      activeSubstance.tunnelCode ||
+                      activeSubstance.limitedQuantity ||
+                      activeSubstance.tankCode) && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                          <div className="text-[10px] text-slate-500 uppercase font-mono">
+                            Gefahrzettel (BAM)
+                          </div>
+                          <div className="font-semibold text-orange-300 mt-0.5 font-mono">
+                            {activeSubstance.hazardLabels.length > 0
+                              ? activeSubstance.hazardLabels.join(' + ')
+                              : '—'}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                          <div className="text-[10px] text-slate-500 uppercase font-mono">
+                            Tunnel-Code
+                          </div>
+                          <div
+                            className="font-semibold text-slate-100 mt-0.5 font-mono"
+                            title={tunnelDescription || undefined}
+                          >
+                            {activeSubstance.tunnelCode && activeSubstance.tunnelCode !== '-'
+                              ? activeSubstance.tunnelCode
+                              : 'Keine Beschränkung'}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                          <div className="text-[10px] text-slate-500 uppercase font-mono">
+                            Begrenzte Menge (LQ)
+                          </div>
+                          <div className="font-semibold text-slate-100 mt-0.5 font-mono">
+                            {activeSubstance.limitedQuantity || '—'}
+                            {activeSubstance.transportCategory
+                              ? ` · Kat. ${activeSubstance.transportCategory}`
+                              : ''}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                          <div className="text-[10px] text-slate-500 uppercase font-mono">
+                            Tank / Fahrzeug
+                          </div>
+                          <div className="font-semibold text-slate-100 mt-0.5 font-mono">
+                            {[activeSubstance.tankVehicle, activeSubstance.tankCode]
+                              .filter(Boolean)
+                              .join(' · ') || 'Stückgut / k. A.'}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {tunnelDescription && (
+                      <div className="text-[11px] text-slate-400">
+                        <strong className="text-slate-200">Tunnelbeschränkung ({activeSubstance.tunnelCode}):</strong>{' '}
+                        {tunnelDescription}
+                        {activeSubstance.hazardLabels.length > 0 && (
+                          <>
+                            {' · '}
+                            <strong className="text-slate-200">Gefahrzettel:</strong>{' '}
+                            {activeSubstance.hazardLabels.map(describeHazardLabel).join(', ')}
+                          </>
+                        )}
+                      </div>
+                    )}
+
                     {activeSubstance.waterReactive && (
                       <div className="rounded-lg border-2 border-red-500 bg-red-950/60 px-4 py-3 flex items-center gap-3 text-xs text-red-100 font-semibold">
                         <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
                         <span>
-                          ACHTUNG „X“ AUF DER WARNTAFEL: Dieser Stoff reagiert gefährlich mit
-                          Wasser! Kein Löschwasser und keinen Schaum einsetzen!
+                          ACHTUNG WASSERREAKTIV (X / KLASSE 4.3): Dieser Stoff reagiert gefährlich
+                          mit Wasser! Kein Löschwasser und keinen Schaum einsetzen!
                         </span>
                       </div>
                     )}
@@ -542,6 +924,48 @@ export const HazmatDatabaseView: React.FC = () => {
                       </p>
                     </div>
                   </div>
+
+                  {/* Offizielle BAM ADR-Varianten (z. B. verschiedene Verpackungsgruppen / Gefahrnummern) */}
+                  {activeSubstance.variants && activeSubstance.variants.length > 1 && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                        <Database className="w-4 h-4 text-orange-400 shrink-0" />
+                        <span>
+                          BAM ADR-Einträge / Verpackungsgruppen zu UN {activeSubstance.unNumber}
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-[11px] border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-800 text-slate-400 font-mono">
+                              <th className="py-1.5 pr-3">PG</th>
+                              <th className="py-1.5 pr-3">ADR-Code</th>
+                              <th className="py-1.5 pr-3">LQ</th>
+                              <th className="py-1.5 pr-3">Tunnel</th>
+                              <th className="py-1.5 pr-3">Tank</th>
+                              <th className="py-1.5">Spezifikation</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                            {activeSubstance.variants.map((v, idx) => (
+                              <tr key={idx}>
+                                <td className="py-1.5 pr-3 font-mono font-semibold">
+                                  {v.pg || '—'}
+                                </td>
+                                <td className="py-1.5 pr-3 font-mono text-orange-300 font-bold">
+                                  {v.kem || '—'}
+                                </td>
+                                <td className="py-1.5 pr-3 font-mono">{v.lq || '—'}</td>
+                                <td className="py-1.5 pr-3 font-mono">{v.tunnel || '—'}</td>
+                                <td className="py-1.5 pr-3 font-mono">{v.tankCode || '—'}</td>
+                                <td className="py-1.5 text-slate-400">{v.spec || 'Standard'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
             </section>
@@ -708,6 +1132,34 @@ export const HazmatDatabaseView: React.FC = () => {
           </div>
         </section>
       )}
+
+      {/* Offizielle BAM Open-Data Quellenangabe (Datenlizenz Deutschland – Namensnennung – Version 2.0) */}
+      <footer className="rounded-xl border border-slate-800/80 bg-slate-900/60 px-4 py-3 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          Quelle: Bundesanstalt für Materialforschung und -prüfung (BAM) – Datenbank GEFAHRGUT (
+          <a
+            href="https://tes.bam.de/datenbank-gefahrgut"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-300 hover:text-orange-300 underline underline-offset-2"
+          >
+            tes.bam.de/datenbank-gefahrgut
+          </a>
+          {' / '}
+          <a
+            href="https://www.dgg.bam.de/dgginfo/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-300 hover:text-orange-300 underline underline-offset-2"
+          >
+            dgg.bam.de/dgginfo
+          </a>
+          ) · Datenlizenz Deutschland – Namensnennung – Version 2.0.
+        </span>
+        <span className="font-mono text-slate-500">
+          {substances.length.toLocaleString('de-DE')} UN-Nummern · {bamMeta?.regulation || 'ADR 2027'}
+        </span>
+      </footer>
     </div>
   );
 };

@@ -2712,6 +2712,84 @@ async function startServer() {
     res.status(502).json({ error: 'Nachrichten von welt.de aktuell nicht erreichbar.' });
   });
 
+  // --- BAM DGG-INFO LIVE AUTOCOMPLETE PROXY (READ-ONLY) ---
+  interface BamSuggestItem {
+    name: string | null;
+    type: string;
+    value: string;
+  }
+  const bamSuggestCache = new Map<string, { items: BamSuggestItem[]; fetchedAtMs: number }>();
+  const BAM_SUGGEST_TTL_MS = 10 * 60 * 1000;
+  const BAM_SUGGEST_MAX_CACHE = 250;
+
+  app.get('/api/hazmat/bam-suggest', async (req: Request, res: Response) => {
+    const rawTerm = typeof req.query.term === 'string' ? req.query.term.trim() : '';
+    const sanitizedTerm = rawTerm.replace(/[\x00-\x1f\x7f]/g, '').slice(0, 60);
+
+    if (sanitizedTerm.length < 2) {
+      res.json({ suggestions: [], source: 'BAM DGG-Info' });
+      return;
+    }
+
+    if (!/^[\p{L}\p{N}\s.,+\-/()]+$/u.test(sanitizedTerm)) {
+      res.status(400).json({ error: 'Ungültige Zeichen im Suchbegriff.' });
+      return;
+    }
+
+    const cacheKey = sanitizedTerm.toLowerCase();
+    const now = Date.now();
+    const cached = bamSuggestCache.get(cacheKey);
+    if (cached && now - cached.fetchedAtMs < BAM_SUGGEST_TTL_MS) {
+      res.json({ suggestions: cached.items, cached: true, source: 'BAM DGG-Info' });
+      return;
+    }
+
+    try {
+      // Fixed trusted BAM origin — never user-controllable (prevents SSRF)
+      const upstreamUrl = new URL('https://www.dgg.bam.de/dgginfo/search/autocomplete');
+      upstreamUrl.searchParams.set('term', sanitizedTerm);
+
+      const upstream = await fetch(upstreamUrl.toString(), {
+        headers: {
+          Accept: 'application/json, text/plain;q=0.9',
+          'User-Agent': 'BF-Koeln-ASU-Gefahrgut/1.0',
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (!upstream.ok) {
+        res.json({ suggestions: [], offline: true, source: 'BAM DGG-Info' });
+        return;
+      }
+
+      const rawJson = (await upstream.json()) as unknown;
+      const items: BamSuggestItem[] = Array.isArray(rawJson)
+        ? rawJson
+            .filter(
+              (entry): entry is Record<string, unknown> =>
+                Boolean(entry) && typeof entry === 'object'
+            )
+            .slice(0, 12)
+            .map((entry) => ({
+              name: typeof entry.name === 'string' ? entry.name.slice(0, 180) : null,
+              type: typeof entry.type === 'string' ? entry.type.slice(0, 24) : 'INFO',
+              value: typeof entry.value === 'string' ? entry.value.slice(0, 120) : '',
+            }))
+            .filter((entry) => entry.value.length > 0)
+        : [];
+
+      if (bamSuggestCache.size >= BAM_SUGGEST_MAX_CACHE) {
+        const oldestKey = bamSuggestCache.keys().next().value;
+        if (oldestKey) bamSuggestCache.delete(oldestKey);
+      }
+      bamSuggestCache.set(cacheKey, { items, fetchedAtMs: now });
+
+      res.json({ suggestions: items, cached: false, source: 'BAM DGG-Info' });
+    } catch {
+      res.json({ suggestions: [], offline: true, source: 'BAM DGG-Info' });
+    }
+  });
+
   // --- WATCH ROSTER (WACHEINTEILUNG) ---
 
   app.get('/api/watch-roster', requireRpAuth, async (_req: AuthedRequest, res: Response) => {

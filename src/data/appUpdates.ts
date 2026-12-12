@@ -17,11 +17,11 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
-    id: 'gefahrgutdatenbank-un-adr',
+    id: 'gefahrgutdatenbank-bam-dgg',
     accent: 'amber',
-    title: 'Gefahrgutdatenbank (UN & ADR):',
+    title: 'Gefahrgutdatenbank (BAM DGG-Info · 2.350 UN-Stoffe):',
     description:
-      'Neue Seite in der Taskleiste & Schnellzugriff unter dem Uniklinik-Button: Suche nach UN-Nummer, Stoffname oder ADR-Code inkl. GAMS-Regel, Warntafel-Decoder & Schutzmaßnahmen',
+      'Vollständiger BAM ADR-2027-Datensatz mit 2.350 UN-Nummern, Live-Suche nach UN/Stoff/CAS/ADR-Code, Tunnelcodes, Gefahrzetteln & FwDV-500-Schutzmaßnahmen',
   },
   {
     id: 'discord-button-start-login',
