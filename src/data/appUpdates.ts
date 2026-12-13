@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'urkundengenerator-feuerwehrschule',
+    accent: 'emerald',
+    title: 'Urkundengenerator (Feuerwehrschule):',
+    description:
+      'Neue Seite in der Taskleiste mit offizieller Blanko-Vorlage der BF Domstadt Köln, Eingabe für Name, Lehrgangsname & Datum sowie direktem PDF- und PNG-Download',
+  },
+  {
     id: 'shared-live-asu-einsaetze',
     accent: 'amber',
     title: 'Gemeinsame Live-Atemschutztafel:',

@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   Archive,
+  Award,
   BellRing,
   Building2,
   CheckCircle2,
@@ -37,6 +38,7 @@ import {
 import { AddSquadModal } from './components/AddSquadModal';
 import { AdminUsersView } from './components/AdminUsersView';
 import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView';
+import { CertificateGeneratorView } from './components/CertificateGeneratorView';
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
@@ -152,6 +154,7 @@ type ActiveTab =
   | 'logs'
   | 'personnel'
   | 'organigramm'
+  | 'urkundengenerator'
   | 'vehicles'
   | 'watch_roster'
   | 'duty_times'
@@ -173,6 +176,7 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
   { key: 'organigramm', label: 'Organigramm', icon: GitFork },
+  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
   { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
@@ -195,6 +199,7 @@ const UKK_NAV_ITEMS: {
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users },
   { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork },
+  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
@@ -3603,6 +3608,13 @@ export default function App() {
                 />
               )}
 
+              {ukkTab === 'ukk_urkundengenerator' && (
+                <CertificateGeneratorView
+                  registeredUsers={registeredUsers}
+                  firefighters={firefighters}
+                />
+              )}
+
               {ukkTab === 'ukk_notruf' && <UkkNotrufabfrageView />}
 
               {ukkTab === 'ukk_gefahrgut' && <HazmatDatabaseView />}
@@ -4271,6 +4283,13 @@ export default function App() {
               onResetOrganigramm={
                 rpUser?.role === 'admin' ? handleResetOrganigramm : undefined
               }
+            />
+          )}
+
+          {activeTab === 'urkundengenerator' && (
+            <CertificateGeneratorView
+              registeredUsers={registeredUsers}
+              firefighters={firefighters}
             />
           )}
 
