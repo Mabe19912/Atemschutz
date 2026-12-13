@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'shared-live-asu-einsaetze',
+    accent: 'amber',
+    title: 'Gemeinsame Live-Atemschutztafel:',
+    description:
+      'Alle angelegten offenen Atemschutzeinsätze (inkl. Trupps, Zeiten, Druckabfragen & Mayday) werden jetzt sofort live für alle Kollegen auf der Tafel und Startseite synchronisiert',
+  },
+  {
     id: 'organigramm-kacheln-kontakte',
     accent: 'rose',
     title: 'Organigramm & Ansprechpartner:',
@@ -25,23 +32,16 @@ export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   },
   {
     id: 'gefahrgutdatenbank-bam-dgg',
-    accent: 'amber',
+    accent: 'sky',
     title: 'Gefahrgutdatenbank (BAM DGG-Info · 2.350 UN-Stoffe):',
     description:
       'Vollständiger BAM ADR-2027-Datensatz mit 2.350 UN-Nummern, Live-Suche nach UN/Stoff/CAS/ADR-Code, Tunnelcodes, Gefahrzetteln & FwDV-500-Schutzmaßnahmen',
   },
   {
     id: 'discord-button-start-login',
-    accent: 'sky',
-    title: 'Discord-Button integriert:',
-    description:
-      'Direkter Zugang zum Discord-Server jetzt auf der Anmeldeseite sowie auf den Startseiten von BF Köln & UKK Köln',
-  },
-  {
-    id: 'admin-dienstzeit-beenden',
     accent: 'emerald',
-    title: 'Dienstzeit beenden & Admin-Abmeldung:',
+    title: 'Discord-Button & Dienstzeit-Steuerung:',
     description:
-      'Jeder Admin kann vergessene Schichten direkt unter Benutzerverwaltung, auf den Startseiten (BF & UKK) sowie in Dienstzeiten beenden',
+      'Direkter Discord-Zugang auf Anmelde- und Startseiten sowie Admin-Funktion zum Beenden vergessener Dienstzeiten',
   },
 ];

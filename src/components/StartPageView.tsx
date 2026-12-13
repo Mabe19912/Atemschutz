@@ -32,6 +32,7 @@ import type {
   ArchivedIncidentRecord,
   Firefighter,
   Incident,
+  OpenIncidentSession,
   Squad,
 } from '../types/asu';
 import { DiscordButton } from './DiscordButton';
@@ -57,6 +58,7 @@ interface KoelnWeatherData {
 interface StartPageViewProps {
   nowMs: number;
   incident: Incident | null;
+  openIncidents?: OpenIncidentSession[];
   squads: Squad[];
   firefighters: Firefighter[];
   vehicles: VehicleRecord[];
@@ -112,6 +114,7 @@ interface StartPageViewProps {
       | 'archive'
       | 'admin'
   ) => void;
+  onSelectOpenIncident?: (incidentId: string) => void;
   onOpenNewIncident: () => void;
   onLoadDemoIncident: () => void;
   onOpenLogin: () => void;
@@ -120,6 +123,7 @@ interface StartPageViewProps {
 export const StartPageView: React.FC<StartPageViewProps> = ({
   nowMs,
   incident,
+  openIncidents = [],
   squads,
   firefighters,
   vehicles,
@@ -143,6 +147,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
   onAssignVehicleCrew,
   onRemoveVehicleCrew,
   onNavigate,
+  onSelectOpenIncident,
   onOpenNewIncident,
   onLoadDemoIncident,
   onOpenLogin,
@@ -428,6 +433,74 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
           <DiscordButton label="Discord" />
         </div>
+
+        {/* Offene Atemschutzeinsätze (Live für alle Kollegen sichtbar) */}
+        {openIncidents.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="inline-flex items-center gap-2 font-semibold text-amber-300">
+                <Activity className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Offene Atemschutzeinsätze ({openIncidents.length})</span>
+              </div>
+              <span className="text-[11px] text-slate-400">
+                Für alle angemeldeten Kollegen live sichtbar
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {openIncidents.map((item) => {
+                const activeCount = item.squads.filter(
+                  (s) => s.status !== 'finished' && s.status !== 'ready'
+                ).length;
+                const hasItemMayday = item.squads.some((s) => s.status === 'mayday');
+                return (
+                  <div
+                    key={item.incident.id}
+                    className={`rounded-lg border px-3.5 py-2.5 flex items-center justify-between gap-3 ${
+                      hasItemMayday
+                        ? 'border-red-500/80 bg-red-950/35'
+                        : 'border-amber-500/35 bg-slate-950/90'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="font-mono font-semibold text-amber-400">
+                          {item.incident.incidentNumber}
+                        </span>
+                        <span className="text-slate-500">·</span>
+                        <span
+                          className={`font-mono tabular-nums ${
+                            hasItemMayday ? 'text-red-400 font-bold' : 'text-slate-300'
+                          }`}
+                        >
+                          {hasItemMayday
+                            ? 'MAYDAY AKTIV'
+                            : `${activeCount} aktive Trupps (${item.squads.length} ges.)`}
+                        </span>
+                      </div>
+                      <div className="text-xs font-semibold text-white truncate mt-0.5">
+                        {item.incident.keyword}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        {item.incident.location} · ASÜ: {item.incident.supervisor}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSelectOpenIncident
+                          ? onSelectOpenIncident(item.incident.id)
+                          : onNavigate('monitor')
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Zur Tafel
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Aktuell im Dienst – für Admins mit direktem „Dienstzeit beenden“-Button */}
         {rpUser && (

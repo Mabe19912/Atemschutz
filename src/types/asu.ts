@@ -99,3 +99,19 @@ export interface ArchivedIncidentRecord {
   squads: Squad[];
   logs: IncidentLog[];
 }
+
+export interface OpenIncidentSession {
+  incident: Incident;
+  squads: Squad[];
+  logs: IncidentLog[];
+  updatedAtIso: string;
+  updatedBy: string;
+}
+
+export interface SharedAsuState {
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  openIncidents: OpenIncidentSession[];
+  archive: ArchivedIncidentRecord[];
+}

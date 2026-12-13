@@ -121,7 +121,9 @@ import type {
   Incident,
   IncidentLog,
   LogCategory,
+  OpenIncidentSession,
   ScbaType,
+  SharedAsuState,
   Squad,
   SquadMember,
   SquadRole,
@@ -247,10 +249,13 @@ export default function App() {
 
   const [firefighters, setFirefighters] = useState<Firefighter[]>(() => loadLocalFirefighters() ?? []);
 
+  const [openIncidents, setOpenIncidents] = useState<OpenIncidentSession[]>([]);
   const [incident, setIncident] = useState<Incident | null>(null);
   const [squads, setSquads] = useState<Squad[]>([]);
   const [logs, setLogs] = useState<IncidentLog[]>([]);
   const [archive, setArchive] = useState<ArchivedIncidentRecord[]>([]);
+  const selectedIncidentIdRef = useRef<string | null>(null);
+  const lastSyncedIncidentSigRef = useRef<string>('');
 
   // Modals
   const [showNewIncidentModal, setShowNewIncidentModal] = useState(false);
@@ -1117,6 +1122,100 @@ export default function App() {
     }
   };
 
+  const buildIncidentSig = (inc: Incident, sqs: Squad[], lgs: IncidentLog[]) =>
+    `${inc.id}::${JSON.stringify({ incident: inc, squads: sqs, logs: lgs })}`;
+
+  const applySharedAsuState = (shared: SharedAsuState) => {
+    const serverOpen = Array.isArray(shared.openIncidents) ? shared.openIncidents : [];
+    const serverArchive = Array.isArray(shared.archive) ? shared.archive : [];
+    setOpenIncidents(serverOpen);
+    setArchive(serverArchive);
+
+    const curId = selectedIncidentIdRef.current;
+    const matched = curId ? serverOpen.find((item) => item.incident.id === curId) : undefined;
+    const target = matched || serverOpen[0] || null;
+
+    if (target) {
+      const incomingSig = buildIncidentSig(target.incident, target.squads, target.logs);
+      if (incomingSig !== lastSyncedIncidentSigRef.current || curId !== target.incident.id) {
+        lastSyncedIncidentSigRef.current = incomingSig;
+        selectedIncidentIdRef.current = target.incident.id;
+        setIncident(target.incident);
+        setSquads(target.squads);
+        setLogs(target.logs);
+      }
+    } else if (curId !== null) {
+      lastSyncedIncidentSigRef.current = '';
+      selectedIncidentIdRef.current = null;
+      setIncident(null);
+      setSquads([]);
+      setLogs([]);
+    }
+  };
+
+  const refreshSharedAsuState = async (token: string, silent = false) => {
+    if (!silent) setSyncLoading(true);
+    try {
+      const res = await fetch('/api/asu/shared', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { state?: SharedAsuState };
+      if (data.state) {
+        applySharedAsuState(data.state);
+      }
+    } catch {
+      // keep existing state on transient error
+    } finally {
+      if (!silent) setSyncLoading(false);
+    }
+  };
+
+  const pushSharedIncident = async (
+    token: string,
+    inc: Incident,
+    sqs: Squad[],
+    lgs: IncidentLog[]
+  ) => {
+    const sig = buildIncidentSig(inc, sqs, lgs);
+    lastSyncedIncidentSigRef.current = sig;
+    selectedIncidentIdRef.current = inc.id;
+    try {
+      const res = await fetch('/api/asu/shared/incident', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ incident: inc, squads: sqs, logs: lgs }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { state?: SharedAsuState };
+      if (data.state) {
+        setOpenIncidents(data.state.openIncidents);
+        setArchive(data.state.archive);
+      }
+    } catch {
+      // keep optimistic state
+    }
+  };
+
+  const handleSelectOpenIncident = (incidentId: string) => {
+    const target = openIncidents.find((item) => item.incident.id === incidentId);
+    if (!target) return;
+    lastSyncedIncidentSigRef.current = buildIncidentSig(
+      target.incident,
+      target.squads,
+      target.logs
+    );
+    selectedIncidentIdRef.current = target.incident.id;
+    setIncident(target.incident);
+    setSquads(target.squads);
+    setLogs(target.logs);
+    setMonitorViewMode('board');
+    selectTab('monitor');
+  };
+
   const handleRealtimeEvent = (
     eventType:
       | 'users:updated'
@@ -1129,6 +1228,7 @@ export default function App() {
       | 'ukk_roster:updated'
       | 'ukk_documents:updated'
       | 'organigramm:updated'
+      | 'asu_state:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -1155,6 +1255,8 @@ export default function App() {
       void refreshUkkDocuments(rpToken, true);
     } else if (eventType === 'organigramm:updated') {
       void refreshOrganigramm(rpToken, true);
+    } else if (eventType === 'asu_state:updated') {
+      void refreshSharedAsuState(rpToken, true);
     }
   };
 
@@ -1172,6 +1274,7 @@ export default function App() {
     void refreshRdRoster(rpToken, false);
     void refreshUkkDocuments(rpToken, false);
     void refreshOrganigramm(rpToken, false);
+    void refreshSharedAsuState(rpToken, false);
     const id = window.setInterval(() => {
       void refreshCurrentRpUser(rpToken);
       void refreshClockedInUsers(rpToken);
@@ -1181,14 +1284,20 @@ export default function App() {
       void refreshWeeklyDuty(rpToken, true);
       void refreshWatchRoster(rpToken, true);
       void refreshRdRoster(rpToken, true);
+      void refreshSharedAsuState(rpToken, true);
     }, 15000);
     // Schneller 3-Sekunden-Backup-Abruf für FME-Alarme, falls WebSocket kurz unterbrochen ist
     const dispatchPollId = window.setInterval(() => {
       void refreshDispatchAlarms(rpToken, true);
     }, 3000);
+    // Schneller 5-Sekunden-Backup-Abruf für offene ASÜ-Einsätze auf der Tafel
+    const asuPollId = window.setInterval(() => {
+      void refreshSharedAsuState(rpToken, true);
+    }, 5000);
     return () => {
       window.clearInterval(id);
       window.clearInterval(dispatchPollId);
+      window.clearInterval(asuPollId);
     };
   }, [rpToken]);
 
@@ -1249,25 +1358,17 @@ export default function App() {
     saveLocalArchive(archive);
   }, [archive, isAuthenticated, isCloudMode, rpUser]);
 
-  // Debounced sync to server-side SQLite store when signed in via RP-Login
+  // Fast live sync of the active open Atemschutzeinsatz to shared multi-user server state
   useEffect(() => {
-    if (!rpToken || !rpUser || !rpHydratedRef.current || isCloudMode) return;
+    if (!rpToken || !rpUser || !rpHydratedRef.current || isCloudMode || !incident) return;
+    const sig = buildIncidentSig(incident, squads, logs);
+    if (sig === lastSyncedIncidentSigRef.current) return;
+
     const handle = window.setTimeout(() => {
-      void fetch('/api/rp-state', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${rpToken}`,
-        },
-        body: JSON.stringify({
-          state: { firefighters, incident, squads, logs, archive },
-        }),
-      }).catch(() => {
-        // ignore transient network error
-      });
-    }, 1000);
+      void pushSharedIncident(rpToken, incident, squads, logs);
+    }, 250);
     return () => window.clearTimeout(handle);
-  }, [rpToken, rpUser, isCloudMode, firefighters, incident, squads, logs, archive]);
+  }, [rpToken, rpUser, isCloudMode, incident, squads, logs]);
 
   useEffect(() => {
     if (!isAuthenticated || !soundEnabled) return;
@@ -1445,26 +1546,18 @@ export default function App() {
       setActiveTab('home');
     }
     rpHydratedRef.current = false;
+    selectedIncidentIdRef.current = null;
+    lastSyncedIncidentSigRef.current = '';
     try {
-      const res = await fetch('/api/rp-state', {
+      const res = await fetch('/api/asu/shared', {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
-        const data = (await res.json()) as {
-          state?: {
-            firefighters?: Firefighter[];
-            incident?: Incident | null;
-            squads?: Squad[];
-            logs?: IncidentLog[];
-            archive?: ArchivedIncidentRecord[];
-          } | null;
-        };
+        const data = (await res.json()) as { state?: SharedAsuState };
         if (data.state) {
-          setIncident(data.state.incident ?? null);
-          setSquads(Array.isArray(data.state.squads) ? data.state.squads : []);
-          setLogs(Array.isArray(data.state.logs) ? data.state.logs : []);
-          setArchive(Array.isArray(data.state.archive) ? data.state.archive : []);
+          applySharedAsuState(data.state);
         } else {
+          setOpenIncidents([]);
           setIncident(null);
           setSquads([]);
           setLogs([]);
@@ -1472,6 +1565,7 @@ export default function App() {
         }
       }
     } catch {
+      setOpenIncidents([]);
       setIncident(null);
       setSquads([]);
       setLogs([]);
@@ -1614,9 +1708,12 @@ export default function App() {
   };
 
   const resetSessionWorkspace = () => {
+    selectedIncidentIdRef.current = null;
+    lastSyncedIncidentSigRef.current = '';
     setIncident(null);
     setSquads([]);
     setLogs([]);
+    setOpenIncidents([]);
     setArchive([]);
     setClockedInUsers([]);
     setRegisteredUsers([]);
@@ -1689,22 +1786,40 @@ export default function App() {
       maydayOccurred: false,
       notes: '',
     };
+    const initialLog: IncidentLog = {
+      id: safeId('log'),
+      ownerId: user?.uid || 'local',
+      incidentId: inc.id,
+      timestampIso: new Date().toISOString(),
+      elapsedLabel: '00:00',
+      category: 'system',
+      squadCallsign: '',
+      message: `ASÜ eröffnet: ${inc.keyword} · ${inc.location} (Leitung: ${inc.supervisor})`,
+    };
+    selectedIncidentIdRef.current = inc.id;
     setIncident(inc);
     setSquads([]);
-    setLogs([]);
+    setLogs([initialLog]);
+    setOpenIncidents((prev) => [
+      {
+        incident: inc,
+        squads: [],
+        logs: [initialLog],
+        updatedAtIso: new Date().toISOString(),
+        updatedBy: rpUser?.rpName || inc.supervisor,
+      },
+      ...prev.filter((item) => item.incident.id !== inc.id),
+    ]);
     setShowNewIncidentModal(false);
     setMonitorViewMode('board');
     setActiveTab('monitor');
 
-    if (isCloudMode && user) {
+    if (rpToken && !isCloudMode) {
+      await pushSharedIncident(rpToken, inc, [], [initialLog]);
+    } else if (isCloudMode && user) {
       await createCloudIncident(user.uid, inc);
+      await createCloudLog(user.uid, initialLog);
     }
-    await appendLog(
-      inc,
-      'system',
-      '',
-      `ASÜ eröffnet: ${inc.keyword} · ${inc.location} (Leitung: ${inc.supervisor})`
-    );
   };
 
   const handleLoadDemoIncident = async () => {
@@ -1805,13 +1920,26 @@ export default function App() {
       },
     ];
 
+    selectedIncidentIdRef.current = inc.id;
     setIncident(inc);
     setSquads([sq1, sq2]);
     setLogs(demoLogs);
+    setOpenIncidents((prev) => [
+      {
+        incident: inc,
+        squads: [sq1, sq2],
+        logs: demoLogs,
+        updatedAtIso: new Date().toISOString(),
+        updatedBy: rpUser?.rpName || inc.supervisor,
+      },
+      ...prev.filter((item) => item.incident.id !== inc.id),
+    ]);
     setMonitorViewMode('board');
     setActiveTab('monitor');
 
-    if (isCloudMode && user) {
+    if (rpToken && !isCloudMode) {
+      await pushSharedIncident(rpToken, inc, [sq1, sq2], demoLogs);
+    } else if (isCloudMode && user) {
       await createCloudIncident(user.uid, inc);
       await Promise.all([
         createCloudSquad(user.uid, sq1),
@@ -2255,19 +2383,60 @@ export default function App() {
       message: `Einsatz abgeschlossen & archiviert.${closingNotes.trim() ? ` Bemerkung: ${closingNotes.trim()}` : ''}`,
     };
 
-    if (isCloudMode) {
-      await archiveCloudIncident(
-        incident.id,
-        endedIso,
-        closingNotes.trim(),
-        incident.maydayOccurred
-      );
+    const archivedRecord: ArchivedIncidentRecord = {
+      incident: archivedInc,
+      squads,
+      logs: [closingLog, ...logs],
+    };
+
+    if (rpToken && !isCloudMode) {
+      try {
+        const res = await fetch(
+          `/api/asu/shared/incident/${encodeURIComponent(incident.id)}/archive`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${rpToken}`,
+            },
+            body: JSON.stringify({ archivedRecord }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { state?: SharedAsuState };
+          if (data.state) {
+            selectedIncidentIdRef.current = null;
+            lastSyncedIncidentSigRef.current = '';
+            applySharedAsuState(data.state);
+          }
+        }
+      } catch {
+        setArchive((prev) => [archivedRecord, ...prev]);
+        setOpenIncidents((prev) => prev.filter((item) => item.incident.id !== incident.id));
+        selectedIncidentIdRef.current = null;
+        lastSyncedIncidentSigRef.current = '';
+        setIncident(null);
+        setSquads([]);
+        setLogs([]);
+      }
+    } else {
+      if (isCloudMode) {
+        await archiveCloudIncident(
+          incident.id,
+          endedIso,
+          closingNotes.trim(),
+          incident.maydayOccurred
+        );
+      }
+      setArchive((prev) => [archivedRecord, ...prev]);
+      setOpenIncidents((prev) => prev.filter((item) => item.incident.id !== incident.id));
+      selectedIncidentIdRef.current = null;
+      lastSyncedIncidentSigRef.current = '';
+      setIncident(null);
+      setSquads([]);
+      setLogs([]);
     }
 
-    setArchive((prev) => [{ incident: archivedInc, squads, logs: [closingLog, ...logs] }, ...prev]);
-    setIncident(null);
-    setSquads([]);
-    setLogs([]);
     setClosingNotes('');
     setShowCloseIncidentModal(false);
     setActiveTab('archive');
@@ -3497,6 +3666,7 @@ export default function App() {
             <StartPageView
               nowMs={nowMs}
               incident={incident}
+              openIncidents={openIncidents}
               squads={squads}
               firefighters={bfFirefighters}
               vehicles={vehicles}
@@ -3524,6 +3694,7 @@ export default function App() {
               onAssignVehicleCrew={handleAssignVehicleCrew}
               onRemoveVehicleCrew={handleRemoveVehicleCrew}
               onNavigate={(tab) => selectTab(tab)}
+              onSelectOpenIncident={handleSelectOpenIncident}
               onOpenNewIncident={() => setShowNewIncidentModal(true)}
               onLoadDemoIncident={() => void handleLoadDemoIncident()}
               onOpenLogin={() => setShowLoginModal(true)}
@@ -3602,6 +3773,72 @@ export default function App() {
 
           {activeTab === 'monitor' && (
             <div className="space-y-6">
+              {openIncidents.length > 0 && (
+                <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                      <Activity className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>
+                        Offene Atemschutzeinsätze ({openIncidents.length}) · Live für alle Kollegen
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewIncidentModal(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/50 bg-amber-950/30 hover:bg-amber-900/40 text-xs font-semibold text-amber-200 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Weiteren Einsatz anlegen</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {openIncidents.map((item) => {
+                      const isCurrent = incident?.id === item.incident.id;
+                      const runningCount = item.squads.filter(
+                        (s) => s.status !== 'finished' && s.status !== 'ready'
+                      ).length;
+                      const hasItemMayday = item.squads.some((s) => s.status === 'mayday');
+                      return (
+                        <button
+                          key={item.incident.id}
+                          type="button"
+                          onClick={() => handleSelectOpenIncident(item.incident.id)}
+                          className={`text-left rounded-lg border px-3.5 py-2.5 transition-colors ${
+                            hasItemMayday
+                              ? 'border-red-500 bg-red-950/40 hover:bg-red-950/60'
+                              : isCurrent
+                              ? 'border-amber-500/80 bg-amber-950/25'
+                              : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-mono font-semibold text-amber-400 truncate">
+                              {item.incident.incidentNumber}
+                            </span>
+                            <span
+                              className={`font-mono tabular-nums shrink-0 ${
+                                hasItemMayday ? 'text-red-400 font-bold' : 'text-slate-400'
+                              }`}
+                            >
+                              {hasItemMayday
+                                ? 'MAYDAY'
+                                : `${runningCount}/${item.squads.length} Trupps`}
+                            </span>
+                          </div>
+                          <div className="text-xs font-semibold text-white truncate mt-0.5">
+                            {item.incident.keyword}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {item.incident.location} · ASÜ: {item.incident.supervisor}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
               {!incident ? (
                 <section className="rounded-xl border border-slate-800 bg-slate-900 p-8 md:p-10 space-y-4">
                   <div className="text-xs font-mono text-amber-400">
