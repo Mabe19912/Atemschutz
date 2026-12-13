@@ -52,6 +52,7 @@ export type UkkTab =
   | 'ukk_lagekarte_rd'
   | 'ukk_roster'
   | 'ukk_personnel'
+  | 'ukk_organigramm'
   | 'ukk_notruf'
   | 'ukk_gefahrgut'
   | 'ukk_todesfeststellung'

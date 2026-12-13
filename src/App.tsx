@@ -12,6 +12,7 @@ import {
   FileCheck2,
   FolderOpen,
   FolderPlus,
+  GitFork,
   HeartPulse,
   Home,
   Lock,
@@ -55,6 +56,7 @@ import { LiveEinsatzTickerBox } from './components/LiveEinsatzTickerBox';
 import { MiniChatWidget } from './components/MiniChatWidget';
 import { NewIncidentModal } from './components/NewIncidentModal';
 import { NotrufabfrageView, type TriageTransferPayload } from './components/NotrufabfrageView';
+import { OrganigrammView } from './components/OrganigrammView';
 import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
 import { SquadCard } from './components/SquadCard';
@@ -79,6 +81,11 @@ import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
 import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
 import { APP_UPDATES_META, APP_UPDATE_ITEMS, type AppUpdateEntry } from './data/appUpdates';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
+import {
+  createDefaultOrganigrammState,
+  type OrganigrammState,
+  type OrgContactInfo,
+} from './data/organigrammData';
 import {
   DEFAULT_RD_ROSTER_STATE,
   type RdRosterState,
@@ -142,6 +149,7 @@ type ActiveTab =
   | 'monitor'
   | 'logs'
   | 'personnel'
+  | 'organigramm'
   | 'vehicles'
   | 'watch_roster'
   | 'duty_times'
@@ -162,6 +170,7 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'monitor', label: 'Überwachung', icon: Activity },
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
+  { key: 'organigramm', label: 'Organigramm', icon: GitFork },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
   { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
@@ -183,6 +192,7 @@ const UKK_NAV_ITEMS: {
   { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users },
+  { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
@@ -263,6 +273,10 @@ export default function App() {
   const [rdRosterLoading, setRdRosterLoading] = useState(false);
   const [ukkDocuments, setUkkDocuments] = useState<UkkDocumentRecord[]>([]);
   const [ukkDocumentsLoading, setUkkDocumentsLoading] = useState(false);
+  const [organigramm, setOrganigramm] = useState<OrganigrammState>(() =>
+    createDefaultOrganigrammState()
+  );
+  const [organigrammLoading, setOrganigrammLoading] = useState(false);
   const [tacticalMapFw, setTacticalMapFw] = useState<TacticalMapState>(() =>
     createEmptyTacticalMap('fw')
   );
@@ -1038,6 +1052,71 @@ export default function App() {
     }
   };
 
+  const refreshOrganigramm = async (token: string, silent = false) => {
+    if (!silent) setOrganigrammLoading(true);
+    try {
+      const res = await fetch('/api/organigramm', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { organigramm?: OrganigrammState };
+      if (data.organigramm) setOrganigramm(data.organigramm);
+    } catch {
+      // keep current state
+    } finally {
+      if (!silent) setOrganigrammLoading(false);
+    }
+  };
+
+  const handleUpdateOrganigrammSlot = async (
+    slotId: string,
+    payload: {
+      roleTitle: string;
+      name: string;
+      vacant: boolean;
+      contact: OrgContactInfo;
+      syncSameName: boolean;
+    }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!rpToken) return { ok: false, error: 'Nicht angemeldet.' };
+    try {
+      const res = await fetch(`/api/organigramm/slot/${encodeURIComponent(slotId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { organigramm?: OrganigrammState; error?: string };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Änderungen konnten nicht gespeichert werden.' };
+      }
+      if (data.organigramm) setOrganigramm(data.organigramm);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Netzwerkfehler beim Speichern.' };
+    }
+  };
+
+  const handleResetOrganigramm = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!rpToken) return { ok: false, error: 'Nicht angemeldet.' };
+    try {
+      const res = await fetch('/api/organigramm/reset', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as { organigramm?: OrganigrammState; error?: string };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Zurücksetzen fehlgeschlagen.' };
+      }
+      if (data.organigramm) setOrganigramm(data.organigramm);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Netzwerkfehler beim Zurücksetzen.' };
+    }
+  };
+
   const handleRealtimeEvent = (
     eventType:
       | 'users:updated'
@@ -1049,6 +1128,7 @@ export default function App() {
       | 'tactical_map:rd:updated'
       | 'ukk_roster:updated'
       | 'ukk_documents:updated'
+      | 'organigramm:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -1073,6 +1153,8 @@ export default function App() {
       void refreshRdRoster(rpToken, true);
     } else if (eventType === 'ukk_documents:updated') {
       void refreshUkkDocuments(rpToken, true);
+    } else if (eventType === 'organigramm:updated') {
+      void refreshOrganigramm(rpToken, true);
     }
   };
 
@@ -1089,6 +1171,7 @@ export default function App() {
     void refreshTacticalMap(rpToken, 'rd', false);
     void refreshRdRoster(rpToken, false);
     void refreshUkkDocuments(rpToken, false);
+    void refreshOrganigramm(rpToken, false);
     const id = window.setInterval(() => {
       void refreshCurrentRpUser(rpToken);
       void refreshClockedInUsers(rpToken);
@@ -3339,6 +3422,18 @@ export default function App() {
                 />
               )}
 
+              {ukkTab === 'ukk_organigramm' && (
+                <OrganigrammView
+                  organigramm={organigramm}
+                  loading={organigrammLoading}
+                  rpUser={rpUser}
+                  onUpdateSlot={handleUpdateOrganigrammSlot}
+                  onResetOrganigramm={
+                    rpUser?.role === 'admin' ? handleResetOrganigramm : undefined
+                  }
+                />
+              )}
+
               {ukkTab === 'ukk_notruf' && <UkkNotrufabfrageView />}
 
               {ukkTab === 'ukk_gefahrgut' && <HazmatDatabaseView />}
@@ -3927,6 +4022,18 @@ export default function App() {
               onAddVehicle={handleAddVehicle}
               onNavigateToVehicles={() => selectTab('vehicles')}
               onNavigateToAdmin={() => selectTab('admin')}
+            />
+          )}
+
+          {activeTab === 'organigramm' && (
+            <OrganigrammView
+              organigramm={organigramm}
+              loading={organigrammLoading}
+              rpUser={rpUser}
+              onUpdateSlot={handleUpdateOrganigrammSlot}
+              onResetOrganigramm={
+                rpUser?.role === 'admin' ? handleResetOrganigramm : undefined
+              }
             />
           )}
 

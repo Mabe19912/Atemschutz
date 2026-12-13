@@ -16,6 +16,12 @@ import type {
   VehicleRow,
 } from './src/db/types.ts';
 import { verifyFirebaseBearerToken } from './src/middleware/auth.ts';
+import {
+  createDefaultOrganigrammState,
+  EMPTY_ORG_CONTACT,
+  type OrganigrammState,
+  type OrgContactInfo,
+} from './src/data/organigrammData.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -3939,6 +3945,197 @@ async function startServer() {
       res.status(500).json({ error: 'Dokument konnte nicht gelöscht werden.' });
     }
   });
+
+  // --- ORGANIGRAMM (BF KÖLN & SACHGEBIETE MIT KONTAKTDATEN) ---
+  const loadOrganigramm = async (): Promise<OrganigrammState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta('bf_organigramm');
+    if (raw === null) {
+      const defaults = createDefaultOrganigrammState();
+      await store.setMeta('bf_organigramm', JSON.stringify(defaults));
+      return defaults;
+    }
+    try {
+      const parsed = JSON.parse(raw) as Partial<OrganigrammState>;
+      if (
+        parsed &&
+        Array.isArray(parsed.hierarchyLevels) &&
+        Array.isArray(parsed.departments)
+      ) {
+        return {
+          organizationTitle:
+            typeof parsed.organizationTitle === 'string' && parsed.organizationTitle.trim()
+              ? parsed.organizationTitle
+              : 'Berufsfeuerwehr Domstadt Köln',
+          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+          updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : '',
+          hierarchyLevels: parsed.hierarchyLevels,
+          departments: parsed.departments,
+        };
+      }
+    } catch {
+      // fall back to default state
+    }
+    const defaults = createDefaultOrganigrammState();
+    await store.setMeta('bf_organigramm', JSON.stringify(defaults));
+    return defaults;
+  };
+
+  const sanitizeOrgText = (val: unknown, maxLen: number): string =>
+    typeof val === 'string'
+      ? val.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen)
+      : '';
+
+  app.get('/api/organigramm', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const organigramm = await loadOrganigramm();
+      res.json({ organigramm });
+    } catch (error) {
+      console.error('Organigramm load error:', error);
+      res.status(500).json({ error: 'Organigramm konnte nicht geladen werden.' });
+    }
+  });
+
+  app.put(
+    '/api/organigramm/slot/:id',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const slotId = String(req.params.id || '').trim();
+        if (!slotId || slotId.length > 64) {
+          res.status(400).json({ error: 'Ungültige Positions-ID.' });
+          return;
+        }
+
+        const body = (req.body || {}) as Record<string, unknown>;
+        const rawContact =
+          body.contact && typeof body.contact === 'object'
+            ? (body.contact as Record<string, unknown>)
+            : {};
+
+        const vacant = Boolean(body.vacant);
+        const nextName = vacant
+          ? 'Aktuell Unbesetzt'
+          : sanitizeOrgText(body.name, 96);
+        const nextRoleTitle = sanitizeOrgText(body.roleTitle, 96);
+        const syncSameName = Boolean(body.syncSameName);
+
+        if (!vacant && nextName.length < 2) {
+          res.status(400).json({
+            error: 'Bitte einen Namen (mind. 2 Zeichen) angeben oder Position als unbesetzt markieren.',
+          });
+          return;
+        }
+
+        const nextContact: OrgContactInfo = vacant
+          ? { ...EMPTY_ORG_CONTACT }
+          : {
+              phone: sanitizeOrgText(rawContact.phone, 48),
+              radioCallsign: sanitizeOrgText(rawContact.radioCallsign, 64),
+              discord: sanitizeOrgText(rawContact.discord, 64),
+              email: sanitizeOrgText(rawContact.email, 96),
+              office: sanitizeOrgText(rawContact.office, 96),
+              note: sanitizeOrgText(rawContact.note, 240),
+            };
+
+        const current = await loadOrganigramm();
+        let found = false;
+        let previousName = '';
+
+        const updateSlotList = (slots: typeof current.hierarchyLevels[number]['slots']) =>
+          slots.map((s) => {
+            if (s.id === slotId) {
+              found = true;
+              previousName = s.name;
+              return {
+                ...s,
+                roleTitle: nextRoleTitle || s.roleTitle,
+                name: nextName,
+                vacant,
+                contact: nextContact,
+              };
+            }
+            return s;
+          });
+
+        let nextHierarchy = current.hierarchyLevels.map((lvl) => ({
+          ...lvl,
+          slots: updateSlotList(lvl.slots),
+        }));
+        let nextDepartments = current.departments.map((dept) => ({
+          ...dept,
+          slots: updateSlotList(dept.slots),
+        }));
+
+        if (!found) {
+          res.status(404).json({ error: 'Position im Organigramm nicht gefunden.' });
+          return;
+        }
+
+        // Optional: Kontaktdaten für dieselbe Person (z. B. Branddirektor + Leitung SG1) synchronisieren
+        if (syncSameName && !vacant && nextName.length >= 2) {
+          const matchNames = new Set(
+            [nextName.toLowerCase(), previousName.toLowerCase()].filter(
+              (n) => n && n !== 'aktuell unbesetzt'
+            )
+          );
+          const syncList = (slots: typeof current.hierarchyLevels[number]['slots']) =>
+            slots.map((s) => {
+              if (s.id === slotId || s.vacant) return s;
+              if (matchNames.has(s.name.trim().toLowerCase())) {
+                return {
+                  ...s,
+                  name: nextName,
+                  contact: { ...nextContact },
+                };
+              }
+              return s;
+            });
+          nextHierarchy = nextHierarchy.map((lvl) => ({ ...lvl, slots: syncList(lvl.slots) }));
+          nextDepartments = nextDepartments.map((dept) => ({ ...dept, slots: syncList(dept.slots) }));
+        }
+
+        const updated: OrganigrammState = {
+          ...current,
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+          hierarchyLevels: nextHierarchy,
+          departments: nextDepartments,
+        };
+
+        const store = await ensureStore();
+        await store.setMeta('bf_organigramm', JSON.stringify(updated));
+        broadcastEvent({ type: 'organigramm:updated' });
+        res.json({ organigramm: updated });
+      } catch (error) {
+        console.error('Organigramm update error:', error);
+        res.status(500).json({ error: 'Organigramm konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/organigramm/reset',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const defaults: OrganigrammState = {
+          ...createDefaultOrganigrammState(),
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+        };
+        const store = await ensureStore();
+        await store.setMeta('bf_organigramm', JSON.stringify(defaults));
+        broadcastEvent({ type: 'organigramm:updated' });
+        res.json({ organigramm: defaults });
+      } catch (error) {
+        console.error('Organigramm reset error:', error);
+        res.status(500).json({ error: 'Organigramm konnte nicht zurückgesetzt werden.' });
+      }
+    }
+  );
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden' });

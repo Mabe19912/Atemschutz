@@ -7,7 +7,7 @@ export interface AppUpdateEntry {
 }
 
 export const APP_UPDATES_META = {
-  version: 'Update 12.12.2026',
+  version: 'Update 13.12.2026',
   label: 'BF Köln & Unfallklinikum Köln',
 };
 
@@ -16,6 +16,13 @@ export const APP_UPDATES_META = {
  * Wird bei jedem App-Update automatisch mitgepflegt und oben angezeigt.
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
+  {
+    id: 'organigramm-kacheln-kontakte',
+    accent: 'rose',
+    title: 'Organigramm & Ansprechpartner:',
+    description:
+      'Neue Kachel-Übersicht für Amtsleitung, Höheren Dienst & Sachgebiete (SG1–SG3) inkl. Suche & zentraler Kontaktpflege durch Admins',
+  },
   {
     id: 'gefahrgutdatenbank-bam-dgg',
     accent: 'amber',
@@ -32,16 +39,9 @@ export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   },
   {
     id: 'admin-dienstzeit-beenden',
-    accent: 'rose',
+    accent: 'emerald',
     title: 'Dienstzeit beenden & Admin-Abmeldung:',
     description:
       'Jeder Admin kann vergessene Schichten direkt unter Benutzerverwaltung, auf den Startseiten (BF & UKK) sowie in Dienstzeiten beenden',
-  },
-  {
-    id: 'ukk-rd-ausbildungen',
-    accent: 'emerald',
-    title: 'UKK Rettungsdienst-Ausbildungen & Zuweisung:',
-    description:
-      'Eigene RD-Qualifikationen (RH, RS, NotSan, NA, LNA, OrgL, ITW, MANV u. v. m.) sowie BF/UKK-Trennung & Vollbearbeitung durch Admins',
   },
 ];
