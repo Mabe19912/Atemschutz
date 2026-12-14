@@ -36,6 +36,183 @@
   animation-play-state: paused;
 }
 
+@keyframes blaulicht-doppelblitz {
+  0%, 100% {
+    opacity: 0.1;
+    transform: translate(-50%, -50%) scale(0.72);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.26);
+  }
+  16% {
+    opacity: 0.16;
+    transform: translate(-50%, -50%) scale(0.84);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.36);
+  }
+  38% {
+    opacity: 0.08;
+    transform: translate(-50%, -50%) scale(0.72);
+  }
+}
+
+/* Klassische Halogen-Drehspiegelrundumleuchte: weicher, kontinuierlicher Umlaufblitz */
+@keyframes blaulicht-drehspiegel {
+  0% {
+    opacity: 0.18;
+    transform: translate(-50%, -50%) scaleX(0.65) scaleY(0.82);
+  }
+  22% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scaleX(1.15) scaleY(0.95);
+  }
+  38% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scaleX(1.55) scaleY(1.18);
+  }
+  52% {
+    opacity: 0.62;
+    transform: translate(-50%, -50%) scaleX(1.15) scaleY(0.96);
+  }
+  72% {
+    opacity: 0.2;
+    transform: translate(-50%, -50%) scaleX(0.72) scaleY(0.84);
+  }
+  100% {
+    opacity: 0.18;
+    transform: translate(-50%, -50%) scaleX(0.65) scaleY(0.82);
+  }
+}
+
+/* Sehr langsamer Doppelblitz für die Frontblitzer am Löschfahrzeug */
+@keyframes frontblitzer-lf-slow {
+  0%, 100% {
+    opacity: 0.04;
+    transform: translate(-50%, -50%) scale(0.65);
+  }
+  6% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.28);
+  }
+  11% {
+    opacity: 0.08;
+    transform: translate(-50%, -50%) scale(0.72);
+  }
+  19% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.34);
+  }
+  26% {
+    opacity: 0.04;
+    transform: translate(-50%, -50%) scale(0.65);
+  }
+}
+
+@keyframes blaulicht-road-glow {
+  0%, 100% {
+    opacity: 0.08;
+  }
+  8%, 25% {
+    opacity: 0.65;
+  }
+  16%, 38% {
+    opacity: 0.12;
+  }
+}
+
+@keyframes blaulicht-drehspiegel-spill {
+  0%, 100% {
+    opacity: 0.12;
+  }
+  38% {
+    opacity: 0.62;
+  }
+  72% {
+    opacity: 0.16;
+  }
+}
+
+.blaulicht-flash {
+  animation: blaulicht-doppelblitz 0.88s linear infinite;
+  will-change: transform, opacity;
+}
+
+.blaulicht-flash-alt {
+  animation: blaulicht-doppelblitz 0.94s linear infinite;
+  animation-delay: -0.44s;
+  will-change: transform, opacity;
+}
+
+.blaulicht-flash-rtw {
+  animation: blaulicht-doppelblitz 0.82s linear infinite;
+  animation-delay: -0.22s;
+  will-change: transform, opacity;
+}
+
+.blaulicht-flash-rtw-alt {
+  animation: blaulicht-doppelblitz 0.86s linear infinite;
+  animation-delay: -0.61s;
+  will-change: transform, opacity;
+}
+
+.blaulicht-drehspiegel-front {
+  animation: blaulicht-drehspiegel 0.56s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.blaulicht-drehspiegel-rear {
+  animation: blaulicht-drehspiegel 0.63s ease-in-out infinite;
+  animation-delay: -0.27s;
+  will-change: transform, opacity;
+}
+
+.frontblitzer-lf-slow {
+  animation: frontblitzer-lf-slow 1.95s linear infinite;
+  will-change: transform, opacity;
+}
+
+.frontblitzer-led {
+  animation: blaulicht-doppelblitz 0.92s linear infinite;
+  animation-delay: -0.32s;
+  will-change: transform, opacity;
+}
+
+.blaulicht-spill {
+  animation: blaulicht-road-glow 0.88s linear infinite;
+  will-change: opacity;
+}
+
+.blaulicht-spill-rtw {
+  animation: blaulicht-road-glow 0.82s linear infinite;
+  animation-delay: -0.22s;
+  will-change: opacity;
+}
+
+.blaulicht-spill-drehspiegel {
+  animation: blaulicht-drehspiegel-spill 0.56s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-marquee-track,
+  .blaulicht-flash,
+  .blaulicht-flash-alt,
+  .blaulicht-flash-rtw,
+  .blaulicht-flash-rtw-alt,
+  .blaulicht-drehspiegel-front,
+  .blaulicht-drehspiegel-rear,
+  .frontblitzer-lf-slow,
+  .frontblitzer-led,
+  .blaulicht-spill,
+  .blaulicht-spill-rtw,
+  .blaulicht-spill-drehspiegel {
+    animation: none;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

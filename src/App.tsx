@@ -3219,7 +3219,7 @@ export default function App() {
       <FestiveTickerBanner />
       <div className="flex-1 flex min-w-0">
       {/* Left Vertical Sidebar: Einsatzdienst (links) */}
-      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-9 h-[calc(100vh-2.25rem)]">
+      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-20 h-[calc(100vh-5rem)]">
         <div className="px-5 h-16 flex items-center justify-between border-b border-slate-800">
           {activePortal === 'bf' ? (
             <button
@@ -3483,9 +3483,9 @@ export default function App() {
       )}
 
       {/* Right Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-[calc(100vh-2.25rem)]">
+      <div className="flex-1 min-w-0 flex flex-col min-h-[calc(100vh-5rem)]">
         {/* Minimal Contextual Top Bar */}
-        <header className="no-print border-b border-slate-800 bg-slate-950/95 sticky top-9 z-30">
+        <header className="no-print border-b border-slate-800 bg-slate-950/95 sticky top-20 z-30">
           <div className="max-w-[1200px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -4654,7 +4654,7 @@ export default function App() {
       </div>
 
       {/* Right Vertical Sidebar: Verwaltung (rechts) */}
-      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-l border-slate-800 bg-slate-950 sticky top-9 h-[calc(100vh-2.25rem)]">
+      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-l border-slate-800 bg-slate-950 sticky top-20 h-[calc(100vh-5rem)]">
         <div className="px-5 h-16 flex flex-col justify-center border-b border-slate-800">
           <div className="font-display text-base font-bold tracking-tight text-white leading-tight">
             Verwaltung
