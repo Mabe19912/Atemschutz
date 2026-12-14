@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Clock,
   FileCheck2,
+  FileSignature,
   FolderOpen,
   FolderPlus,
   GitFork,
@@ -44,6 +45,7 @@ import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView'
 import { CertificateGeneratorView } from './components/CertificateGeneratorView';
 import { PromotionCertificateView } from './components/PromotionCertificateView';
 import { MeritCertificateView } from './components/MeritCertificateView';
+import { AdmissionCertificateView } from './components/AdmissionCertificateView';
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
@@ -171,6 +173,7 @@ type ActiveTab =
   | 'urkundengenerator'
   | 'befoerderungsurkunden'
   | 'verdienstabzeichen'
+  | 'zulassungen'
   | 'vehicles'
   | 'watch_roster'
   | 'duty_times'
@@ -204,6 +207,7 @@ const NAV_ITEMS: {
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, sg2Only: true },
+  { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, sg2Only: true },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
   { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
@@ -233,6 +237,7 @@ const UKK_NAV_ITEMS: {
   { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
   { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
   { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, sg2Only: true },
+  { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, sg2Only: true },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
@@ -3008,7 +3013,9 @@ export default function App() {
       return;
     }
     if (
-      (tab === 'befoerderungsurkunden' || tab === 'verdienstabzeichen') &&
+      (tab === 'befoerderungsurkunden' ||
+        tab === 'verdienstabzeichen' ||
+        tab === 'zulassungen') &&
       !hasSg2Access(rpUser?.role)
     ) {
       return;
@@ -3029,7 +3036,9 @@ export default function App() {
       return;
     }
     if (
-      (tab === 'ukk_befoerderungsurkunden' || tab === 'ukk_verdienstabzeichen') &&
+      (tab === 'ukk_befoerderungsurkunden' ||
+        tab === 'ukk_verdienstabzeichen' ||
+        tab === 'ukk_zulassungen') &&
       !hasSg2Access(rpUser?.role)
     ) {
       return;
@@ -3761,6 +3770,15 @@ export default function App() {
                   />
                 )}
 
+              {ukkTab === 'ukk_zulassungen' && hasSg2Access(rpUser?.role) && (
+                <AdmissionCertificateView
+                  currentUserName={rpUser?.rpName}
+                  currentUserRank={rpUser?.rank}
+                  registeredUsers={registeredUsers}
+                  firefighters={firefighters}
+                />
+              )}
+
               {ukkTab === 'ukk_notruf' && <UkkNotrufabfrageView />}
 
               {ukkTab === 'ukk_gefahrgut' && <HazmatDatabaseView />}
@@ -4481,6 +4499,15 @@ export default function App() {
                 firefighters={firefighters}
               />
             )}
+
+          {activeTab === 'zulassungen' && hasSg2Access(rpUser?.role) && (
+            <AdmissionCertificateView
+              currentUserName={rpUser?.rpName}
+              currentUserRank={rpUser?.rank}
+              registeredUsers={registeredUsers}
+              firefighters={firefighters}
+            />
+          )}
 
           {activeTab === 'gefahrgut' && <HazmatDatabaseView />}
 

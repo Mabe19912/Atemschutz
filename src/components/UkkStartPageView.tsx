@@ -59,6 +59,7 @@ export type UkkTab =
   | 'ukk_urkundengenerator'
   | 'ukk_befoerderungsurkunden'
   | 'ukk_verdienstabzeichen'
+  | 'ukk_zulassungen'
   | 'ukk_notruf'
   | 'ukk_gefahrgut'
   | 'ukk_todesfeststellung'

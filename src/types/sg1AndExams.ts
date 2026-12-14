@@ -24,7 +24,7 @@ export const USER_ROLE_OPTIONS: UserRoleOption[] = [
     value: 'sg2',
     label: 'Mitarbeiter SG 2',
     shortLabel: 'Mitarbeiter SG 2',
-    description: 'Sachgebiet 2 · Verwaltung · Zugriff auf Beförderungsurkunden & Verdienstabzeichen',
+    description: 'Sachgebiet 2 · Verwaltung · Beförderungsurkunden, Verdienstabzeichen & Zulassungen',
   },
   {
     value: 'sg3',

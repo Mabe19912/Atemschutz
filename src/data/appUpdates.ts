@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'zulassungsbescheinigung-generator-sg2',
+    accent: 'rose',
+    title: 'Zulassungsbescheinigung (SG 2 & Admins):',
+    description:
+      'Neuer Generator für offizielle Zulassungsbescheinigungen (Sachgebiet 2) mit frei ankreuzbaren Qualifikationen (LNA, OrgL, NA, B3–B5, Sonstige), Textvorlagen, handschriftlichem Unterschriftsfeld & DIN-A4-PDF-/PNG-Export',
+  },
+  {
     id: 'verdienstabzeichen-generator-sg2',
     accent: 'amber',
     title: 'Verdienstabzeichen-Generator (Bronze, Silber & Gold):',
