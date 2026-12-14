@@ -12,12 +12,14 @@ import {
 } from 'lucide-react';
 import type { Squad } from '../types/asu';
 
+import type { UserRole } from '../types/sg1AndExams';
+
 export interface WeeklyDutyEntry {
   id: string;
   rpName: string;
   rank: string;
   station: string;
-  role: 'admin' | 'user';
+  role: UserRole;
   org?: 'bf' | 'ukk';
   clockedIn: boolean;
   clockedInAt: string;

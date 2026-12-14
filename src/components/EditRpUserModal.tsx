@@ -4,6 +4,11 @@ import {
   DEFAULT_UKK_TRAINING_VALID_UNTIL,
   getDefaultLastRdTrainingDate,
 } from '../data/ukkQualifications';
+import {
+  normalizeUserRole,
+  USER_ROLE_OPTIONS,
+  type UserRole,
+} from '../types/sg1AndExams';
 import type { DutyUser, UserOrg } from './RpLoginModal';
 import { UkkQualificationsEditor } from './UkkQualificationsEditor';
 
@@ -33,7 +38,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
   const [org, setOrg] = useState<UserOrg>(user.org === 'ukk' ? 'ukk' : 'bf');
   const [rank, setRank] = useState(user.rank || '');
   const [station, setStation] = useState(user.station || '');
-  const [role, setRole] = useState<'user' | 'admin'>(user.role === 'admin' ? 'admin' : 'user');
+  const [role, setRole] = useState<UserRole>(normalizeUserRole(user.role));
   const [password, setPassword] = useState('');
 
   // UKK Rettungsdienstliche Ausbildungen
@@ -292,11 +297,14 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
               <select
                 value={role}
                 disabled={isSelf}
-                onChange={(e) => setRole(e.target.value === 'admin' ? 'admin' : 'user')}
+                onChange={(e) => setRole(normalizeUserRole(e.target.value))}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-sky-500"
               >
-                <option value="user">Einsatzkraft</option>
-                <option value="admin">Administrator</option>
+                {USER_ROLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>

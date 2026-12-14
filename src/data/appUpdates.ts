@@ -17,11 +17,18 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'pruefungen-sg1-dateiablage-rollen',
+    accent: 'sky',
+    title: 'Prüfungen, Dateiablage SG 1 & Sachgebiets-Rollen (SG 1–3):',
+    description:
+      'Neue Rollen Mitarbeiter SG 1, SG 2 & SG 3 in der Benutzerverwaltung, geschützte Dateiablage SG 1 (3 Ordner für PDFs & Google-Links) sowie neues Prüfungsportal inkl. BF-B4 Zugführer-Prüfung & Auswertung für Admins/SG 1',
+  },
+  {
     id: 'urkundengenerator-feuerwehrschule',
     accent: 'emerald',
-    title: 'Urkundengenerator (Feuerwehrschule):',
+    title: 'Urkundengenerator (nur für Admins):',
     description:
-      'Neue Seite in der Taskleiste mit offizieller Blanko-Vorlage der BF Domstadt Köln, Eingabe für Name, Lehrgangsname & Datum sowie direktem PDF- und PNG-Download',
+      'Geschützte Feuerwehrschul-Funktion für Administratoren mit offizieller Blanko-Vorlage, Eingabe für Name, Lehrgangsname & Datum sowie PDF-/PNG-Download',
   },
   {
     id: 'shared-live-asu-einsaetze',

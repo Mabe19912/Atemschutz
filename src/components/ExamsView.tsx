@@ -1,0 +1,1763 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  FileCheck2,
+  GraduationCap,
+  Play,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Send,
+  ShieldCheck,
+  Trash2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  hasSg1Access,
+  type ExamDefinition,
+  type ExamQuestion,
+  type ExamQuestionType,
+  type ExamSubmission,
+  type ExamSubmissionStatus,
+} from '../types/sg1AndExams';
+import type { RpUser } from './RpLoginModal';
+
+interface ExamsViewProps {
+  rpToken: string;
+  rpUser: RpUser;
+  refreshSignal?: number;
+}
+
+type ExamSubTab = 'take' | 'my_results' | 'evaluate' | 'manage';
+
+function formatTimer(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatDurationLabel(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins} Min. ${secs} Sek.`;
+}
+
+function getStatusLabel(status: ExamSubmissionStatus): string {
+  if (status === 'passed') return 'Bestanden';
+  if (status === 'failed') return 'Nicht bestanden';
+  return 'In Korrektur';
+}
+
+export const ExamsView: React.FC<ExamsViewProps> = ({
+  rpToken,
+  rpUser,
+  refreshSignal = 0,
+}) => {
+  const canEvaluate = hasSg1Access(rpUser.role);
+
+  const [subTab, setSubTab] = useState<ExamSubTab>('take');
+  const [exams, setExams] = useState<ExamDefinition[]>([]);
+  const [mySubmissions, setMySubmissions] = useState<ExamSubmission[]>([]);
+  const [allSubmissions, setAllSubmissions] = useState<ExamSubmission[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Active exam taking state
+  const [activeExam, setActiveExam] = useState<ExamDefinition | null>(null);
+  const [examStartedAtMs, setExamStartedAtMs] = useState<number>(0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
+  const [choiceAnswers, setChoiceAnswers] = useState<Record<string, number | null>>({});
+  const [submittingExam, setSubmittingExam] = useState(false);
+  const [justSubmittedExamTitle, setJustSubmittedExamTitle] = useState<string | null>(null);
+  const autoSubmittedRef = useRef(false);
+
+  // Evaluation (Admin & SG 1 only)
+  const [evalSearch, setEvalSearch] = useState('');
+  const [evalStatusFilter, setEvalStatusFilter] = useState<'all' | ExamSubmissionStatus>('all');
+  const [gradingSubmission, setGradingSubmission] = useState<ExamSubmission | null>(null);
+  const [gradePointsMap, setGradePointsMap] = useState<Record<string, string>>({});
+  const [gradeNotesMap, setGradeNotesMap] = useState<Record<string, string>>({});
+  const [gradeOverallComment, setGradeOverallComment] = useState('');
+  const [savingGrade, setSavingGrade] = useState(false);
+  const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<string | null>(null);
+
+  // Create new exam modal (Admin & SG 1 only)
+  const [showCreateExamModal, setShowCreateExamModal] = useState(false);
+  const [newExamTitle, setNewExamTitle] = useState('');
+  const [newExamSubtitle, setNewExamSubtitle] = useState('');
+  const [newExamDescription, setNewExamDescription] = useState('');
+  const [newExamDuration, setNewExamDuration] = useState(45);
+  const [newExamPassPct, setNewExamPassPct] = useState(50);
+  const [newExamQuestions, setNewExamQuestions] = useState<ExamQuestion[]>([
+    {
+      id: 'new_q_id',
+      prompt: 'Dienstnummer und Name',
+      type: 'short_text',
+      required: true,
+      maxPoints: 0,
+      isIdentifierField: true,
+    },
+    {
+      id: 'new_q_1',
+      prompt: '',
+      type: 'single_choice',
+      required: true,
+      maxPoints: 2,
+      options: ['Antwort A', 'Antwort B', 'Antwort C'],
+      correctOptionIndex: 0,
+      sampleAnswer: '',
+    },
+  ]);
+  const [savingExam, setSavingExam] = useState(false);
+
+  const loadAllData = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const requests: Promise<Response>[] = [
+          fetch('/api/exams', { headers: { Authorization: `Bearer ${rpToken}` } }),
+          fetch('/api/exams/my-submissions', { headers: { Authorization: `Bearer ${rpToken}` } }),
+        ];
+        if (canEvaluate) {
+          requests.push(
+            fetch('/api/exams/submissions/all', {
+              headers: { Authorization: `Bearer ${rpToken}` },
+            })
+          );
+        }
+        const responses = await Promise.all(requests);
+        const examsData = (await responses[0].json()) as {
+          exams?: ExamDefinition[];
+          error?: string;
+        };
+        const myData = (await responses[1].json()) as {
+          submissions?: ExamSubmission[];
+          error?: string;
+        };
+        if (responses[0].ok && Array.isArray(examsData.exams)) {
+          setExams(examsData.exams);
+        } else {
+          setError(examsData.error || 'Prüfungen konnten nicht geladen werden.');
+        }
+        if (responses[1].ok && Array.isArray(myData.submissions)) {
+          setMySubmissions(myData.submissions);
+        }
+        if (canEvaluate && responses[2]) {
+          const allData = (await responses[2].json()) as {
+            submissions?: ExamSubmission[];
+          };
+          if (responses[2].ok && Array.isArray(allData.submissions)) {
+            setAllSubmissions(allData.submissions);
+          }
+        }
+      } catch {
+        setError('Verbindung zum Server fehlgeschlagen.');
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [rpToken, canEvaluate]
+  );
+
+  useEffect(() => {
+    void loadAllData(false);
+  }, [loadAllData]);
+
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      void loadAllData(true);
+    }
+  }, [refreshSignal, loadAllData]);
+
+  // Guard evaluation tabs if role changes
+  useEffect(() => {
+    if (!canEvaluate && (subTab === 'evaluate' || subTab === 'manage')) {
+      setSubTab('take');
+    }
+  }, [canEvaluate, subTab]);
+
+  const startExam = (exam: ExamDefinition) => {
+    const initialTexts: Record<string, string> = {};
+    const initialChoices: Record<string, number | null> = {};
+    for (const q of exam.questions) {
+      if (q.type === 'single_choice') {
+        initialChoices[q.id] = null;
+      } else if (q.isIdentifierField) {
+        initialTexts[q.id] = [rpUser.rank, rpUser.rpName].filter(Boolean).join(' ').trim();
+      } else {
+        initialTexts[q.id] = '';
+      }
+    }
+    setTextAnswers(initialTexts);
+    setChoiceAnswers(initialChoices);
+    setExamStartedAtMs(Date.now());
+    setRemainingSeconds(exam.durationMinutes * 60);
+    autoSubmittedRef.current = false;
+    setJustSubmittedExamTitle(null);
+    setError(null);
+    setActiveExam(exam);
+  };
+
+  const handleSubmitExam = useCallback(
+    async (isAutoExpire = false) => {
+      if (!activeExam || submittingExam) return;
+      setError(null);
+
+      if (!isAutoExpire) {
+        for (let i = 0; i < activeExam.questions.length; i += 1) {
+          const q = activeExam.questions[i];
+          if (!q.required) continue;
+          if (q.type === 'single_choice') {
+            if (choiceAnswers[q.id] === null || choiceAnswers[q.id] === undefined) {
+              setError(`Bitte beantworte Frage ${i + 1}: „${q.prompt}“`);
+              return;
+            }
+          } else if (!(textAnswers[q.id] || '').trim()) {
+            setError(`Bitte fülle Frage ${i + 1} aus: „${q.prompt}“`);
+            return;
+          }
+        }
+      }
+
+      setSubmittingExam(true);
+      try {
+        const elapsedSeconds = Math.max(1, Math.round((Date.now() - examStartedAtMs) / 1000));
+        const answers = activeExam.questions.map((q) =>
+          q.type === 'single_choice'
+            ? { questionId: q.id, selectedOptionIndex: choiceAnswers[q.id] ?? null }
+            : { questionId: q.id, textAnswer: (textAnswers[q.id] || '').trim() }
+        );
+
+        const res = await fetch(`/api/exams/${encodeURIComponent(activeExam.id)}/submit`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${rpToken}`,
+          },
+          body: JSON.stringify({
+            startedAt: new Date(examStartedAtMs).toISOString(),
+            elapsedSeconds,
+            answers,
+          }),
+        });
+        const data = (await res.json()) as {
+          submission?: ExamSubmission;
+          error?: string;
+        };
+        if (!res.ok || !data.submission) {
+          setError(data.error || 'Prüfung konnte nicht abgegeben werden.');
+          return;
+        }
+        setJustSubmittedExamTitle(activeExam.title);
+        setActiveExam(null);
+        await loadAllData(true);
+        setSubTab('my_results');
+      } catch {
+        setError('Netzwerkfehler bei der Prüfungsabgabe.');
+      } finally {
+        setSubmittingExam(false);
+      }
+    },
+    [activeExam, submittingExam, choiceAnswers, textAnswers, examStartedAtMs, rpToken, loadAllData]
+  );
+
+  // Live countdown timer during active exam
+  useEffect(() => {
+    if (!activeExam) return;
+    const interval = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - examStartedAtMs) / 1000);
+      const nextRem = Math.max(0, activeExam.durationMinutes * 60 - elapsed);
+      setRemainingSeconds(nextRem);
+      if (nextRem === 0 && !autoSubmittedRef.current) {
+        autoSubmittedRef.current = true;
+        void handleSubmitExam(true);
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [activeExam, examStartedAtMs, handleSubmitExam]);
+
+  const answeredCount = useMemo(() => {
+    if (!activeExam) return 0;
+    return activeExam.questions.filter((q) =>
+      q.type === 'single_choice'
+        ? choiceAnswers[q.id] !== null && choiceAnswers[q.id] !== undefined
+        : Boolean((textAnswers[q.id] || '').trim())
+    ).length;
+  }, [activeExam, choiceAnswers, textAnswers]);
+
+  const openGradingDrawer = (sub: ExamSubmission) => {
+    const ptsMap: Record<string, string> = {};
+    const notesMap: Record<string, string> = {};
+    for (const ans of sub.answers) {
+      ptsMap[ans.questionId] =
+        ans.awardedPoints === null || ans.awardedPoints === undefined
+          ? ''
+          : String(ans.awardedPoints);
+      notesMap[ans.questionId] = ans.graderNote || '';
+    }
+    setGradePointsMap(ptsMap);
+    setGradeNotesMap(notesMap);
+    setGradeOverallComment(sub.graderComment || '');
+    setGradingSubmission(sub);
+    setError(null);
+  };
+
+  const gradingExamDef = useMemo(() => {
+    if (!gradingSubmission) return null;
+    return exams.find((e) => e.id === gradingSubmission.examId) || null;
+  }, [gradingSubmission, exams]);
+
+  const liveGradingTotals = useMemo(() => {
+    if (!gradingSubmission) return { total: 0, max: 0, pct: 0, ungradedCount: 0 };
+    const qMap = new Map<string, ExamQuestion>(
+      (gradingExamDef?.questions || []).map((q) => [q.id, q])
+    );
+    let total = 0;
+    let max = 0;
+    let ungradedCount = 0;
+    for (const ans of gradingSubmission.answers) {
+      const q = qMap.get(ans.questionId);
+      const qMax = q ? q.maxPoints : 0;
+      max += qMax;
+      const raw = (gradePointsMap[ans.questionId] || '').trim();
+      if (qMax > 0 && raw === '') {
+        ungradedCount += 1;
+      }
+      const num = Number(raw.replace(',', '.'));
+      if (raw !== '' && Number.isFinite(num)) {
+        total += Math.max(0, Math.min(qMax, num));
+      }
+    }
+    const pct = max > 0 ? Math.round((total / max) * 1000) / 10 : 0;
+    return { total: Math.round(total * 2) / 2, max, pct, ungradedCount };
+  }, [gradingSubmission, gradingExamDef, gradePointsMap]);
+
+  const handleSaveGrade = async (mode: 'draft' | 'finalize' | 'passed' | 'failed') => {
+    if (!gradingSubmission) return;
+    setSavingGrade(true);
+    setError(null);
+    try {
+      const grades = gradingSubmission.answers.map((ans) => {
+        const raw = (gradePointsMap[ans.questionId] || '').trim();
+        const parsed = raw === '' ? null : Number(raw.replace(',', '.'));
+        return {
+          questionId: ans.questionId,
+          awardedPoints: parsed !== null && Number.isFinite(parsed) ? parsed : null,
+          graderNote: (gradeNotesMap[ans.questionId] || '').trim(),
+        };
+      });
+
+      const payload: Record<string, unknown> = {
+        grades,
+        graderComment: gradeOverallComment.trim(),
+      };
+      if (mode === 'finalize') {
+        payload.finalize = true;
+      } else if (mode === 'passed' || mode === 'failed') {
+        payload.status = mode;
+      }
+
+      const res = await fetch(
+        `/api/exams/submissions/${encodeURIComponent(gradingSubmission.id)}/grade`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${rpToken}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = (await res.json()) as {
+        submission?: ExamSubmission;
+        error?: string;
+      };
+      if (!res.ok || !data.submission) {
+        setError(data.error || 'Auswertung konnte nicht gespeichert werden.');
+        return;
+      }
+      setGradingSubmission(data.submission);
+      setAllSubmissions((prev) =>
+        prev.map((s) => (s.id === data.submission!.id ? data.submission! : s))
+      );
+      setNotice(
+        `Auswertung für „${data.submission.candidateIdentifier || data.submission.rpName}“ gespeichert (${getStatusLabel(data.submission.status)} · ${data.submission.percentage}%).`
+      );
+      window.setTimeout(() => setNotice(null), 3500);
+      void loadAllData(true);
+    } catch {
+      setError('Netzwerkfehler beim Speichern der Auswertung.');
+    } finally {
+      setSavingGrade(false);
+    }
+  };
+
+  const handleDeleteSubmission = async (subId: string) => {
+    setError(null);
+    try {
+      const res = await fetch(`/api/exams/submissions/${encodeURIComponent(subId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(data.error || 'Abgabe konnte nicht gelöscht werden.');
+        return;
+      }
+      setAllSubmissions((prev) => prev.filter((s) => s.id !== subId));
+      if (gradingSubmission?.id === subId) setGradingSubmission(null);
+      setConfirmDeleteSubId(null);
+      void loadAllData(true);
+    } catch {
+      setError('Netzwerkfehler beim Löschen der Abgabe.');
+    }
+  };
+
+  const handleToggleExamActive = async (exam: ExamDefinition) => {
+    setError(null);
+    try {
+      const res = await fetch(`/api/exams/${encodeURIComponent(exam.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({ isActive: !exam.isActive }),
+      });
+      const data = (await res.json()) as { exams?: ExamDefinition[]; error?: string };
+      if (!res.ok || !data.exams) {
+        setError(data.error || 'Status konnte nicht geändert werden.');
+        return;
+      }
+      setExams(data.exams);
+    } catch {
+      setError('Netzwerkfehler beim Aktualisieren der Prüfung.');
+    }
+  };
+
+  const handleCreateNewExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const cleanedQuestions = newExamQuestions.filter((q) => q.prompt.trim().length > 0);
+    if (newExamTitle.trim().length < 3 || cleanedQuestions.length === 0) {
+      setError('Bitte Prüfungstitel und mindestens eine ausgefüllte Frage angeben.');
+      return;
+    }
+    setSavingExam(true);
+    try {
+      const res = await fetch('/api/exams', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({
+          title: newExamTitle.trim(),
+          subtitle: newExamSubtitle.trim(),
+          description: newExamDescription.trim(),
+          durationMinutes: newExamDuration,
+          passPercentage: newExamPassPct,
+          isActive: true,
+          questions: cleanedQuestions,
+        }),
+      });
+      const data = (await res.json()) as { exams?: ExamDefinition[]; error?: string };
+      if (!res.ok || !data.exams) {
+        setError(data.error || 'Prüfung konnte nicht angelegt werden.');
+        return;
+      }
+      setExams(data.exams);
+      setShowCreateExamModal(false);
+      setNewExamTitle('');
+      setNewExamSubtitle('');
+      setNewExamDescription('');
+      setNotice('Neue Prüfung wurde erfolgreich angelegt und freigeschaltet.');
+      window.setTimeout(() => setNotice(null), 3500);
+    } catch {
+      setError('Netzwerkfehler beim Anlegen der Prüfung.');
+    } finally {
+      setSavingExam(false);
+    }
+  };
+
+  const pendingEvalCount = useMemo(
+    () => allSubmissions.filter((s) => s.status === 'submitted').length,
+    [allSubmissions]
+  );
+
+  const filteredAllSubmissions = useMemo(() => {
+    const q = evalSearch.trim().toLowerCase();
+    return allSubmissions.filter((s) => {
+      if (evalStatusFilter !== 'all' && s.status !== evalStatusFilter) return false;
+      if (!q) return true;
+      return (
+        s.rpName.toLowerCase().includes(q) ||
+        s.candidateIdentifier.toLowerCase().includes(q) ||
+        s.examTitle.toLowerCase().includes(q) ||
+        s.rank.toLowerCase().includes(q)
+      );
+    });
+  }, [allSubmissions, evalSearch, evalStatusFilter]);
+
+  const activeExamsList = useMemo(() => exams.filter((e) => e.isActive), [exams]);
+
+  // ============================================================
+  // AKTIVER PRÜFUNGSBOGEN (Vollansicht während Prüfung läuft)
+  // ============================================================
+  if (activeExam) {
+    const totalPointsPossible = activeExam.questions.reduce((acc, q) => acc + q.maxPoints, 0);
+    const isLowTime = remainingSeconds <= 5 * 60;
+    const isWarnTime = remainingSeconds <= 10 * 60 && !isLowTime;
+
+    return (
+      <div className="space-y-5">
+        {/* Fixierte Prüfungs-Statusleiste */}
+        <div className="sticky top-16 z-20 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-xl backdrop-blur">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-amber-400">
+                {activeExam.subtitle || 'Theorieprüfung Feuerwehrschule Köln'}
+              </div>
+              <h2 className="font-['Outfit'] text-lg font-bold text-white truncate">
+                {activeExam.title}
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-sm font-bold tabular-nums ${
+                  isLowTime
+                    ? 'border-red-600/70 bg-red-950/70 text-red-200'
+                    : isWarnTime
+                    ? 'border-amber-600/70 bg-amber-950/70 text-amber-200'
+                    : 'border-slate-700 bg-slate-950 text-slate-100'
+                }`}
+              >
+                <Clock className="h-4 w-4" />
+                <span>{formatTimer(remainingSeconds)}</span>
+              </div>
+
+              <span className="font-mono text-xs tabular-nums text-slate-300">
+                {answeredCount} / {activeExam.questions.length} beantwortet
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setActiveExam(null)}
+                className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700 hover:text-white whitespace-nowrap shrink-0"
+              >
+                Abbrechen
+              </button>
+
+              <button
+                type="button"
+                disabled={submittingExam}
+                onClick={() => void handleSubmitExam(false)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {submittingExam ? 'Wird abgegeben…' : 'Prüfung abgeben'}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="mt-3 rounded-lg border border-red-800/70 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+              {error}
+            </div>
+          )}
+        </div>
+
+        {/* Prüfungs-Hinweisblock */}
+        <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 space-y-2">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+            <span>Prüfungsdauer: {activeExam.durationMinutes} Minuten</span>
+            <span aria-hidden="true">·</span>
+            <span>Bestehensgrenze: mind. {activeExam.passPercentage} %</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              Gesamtpunktzahl: {totalPointsPossible} Punkte
+            </span>
+          </div>
+          {activeExam.description && (
+            <p className="text-sm text-slate-300 leading-relaxed">{activeExam.description}</p>
+          )}
+        </section>
+
+        {/* Alle Prüfungsfragen */}
+        <div className="space-y-4">
+          {activeExam.questions.map((q, idx) => (
+            <section
+              key={q.id}
+              className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-xs text-slate-400">
+                    <span className="font-mono tabular-nums text-amber-400">
+                      Frage {idx + 1}
+                    </span>
+                    {q.required && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-red-400">Pflichtfeld</span>
+                      </>
+                    )}
+                    {q.maxPoints > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          {q.maxPoints} {q.maxPoints === 1 ? 'Punkt' : 'Punkte'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-semibold text-white sm:text-base">{q.prompt}</h3>
+                </div>
+              </div>
+
+              {q.type === 'single_choice' && Array.isArray(q.options) ? (
+                <div className="space-y-2 pt-1">
+                  {q.options.map((opt, optIdx) => {
+                    const selected = choiceAnswers[q.id] === optIdx;
+                    return (
+                      <label
+                        key={`${q.id}_opt_${optIdx}`}
+                        className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm transition-colors ${
+                          selected
+                            ? 'border-amber-500/70 bg-amber-500/10 text-white'
+                            : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:text-white'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={q.id}
+                          checked={selected}
+                          onChange={() =>
+                            setChoiceAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                          }
+                          className="h-4 w-4 accent-amber-500"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : q.type === 'long_text' ? (
+                <textarea
+                  rows={4}
+                  value={textAnswers[q.id] || ''}
+                  onChange={(e) =>
+                    setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                  }
+                  placeholder="Deine ausführliche Antwort…"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                />
+              ) : (
+                <input
+                  type="text"
+                  value={textAnswers[q.id] || ''}
+                  onChange={(e) =>
+                    setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                  }
+                  placeholder={
+                    q.isIdentifierField
+                      ? 'z. B. 1042 · Max Mustermann'
+                      : 'Deine Antwort…'
+                  }
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                />
+              )}
+            </section>
+          ))}
+        </div>
+
+        {/* Untere Abgabe-Leiste */}
+        <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-xs text-slate-400">
+            Nach der Abgabe wird deine Prüfung automatisch an die Prüfer (Admins & Sachgebiet 1) zur Auswertung übermittelt.
+          </div>
+          <button
+            type="button"
+            disabled={submittingExam}
+            onClick={() => void handleSubmitExam(false)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Send className="h-4 w-4" />
+            {submittingExam ? 'Wird eingereicht…' : 'Prüfung jetzt verbindlich abgeben'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================
+  // HAUPTANSICHT PRÜFUNGEN (Übersicht, Eigene Abgaben, Auswertung SG1/Admin)
+  // ============================================================
+  return (
+    <div className="space-y-6">
+      {/* Kopfzeile + Reiter */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <GraduationCap className="h-5 w-5 shrink-0 text-amber-400" />
+              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-white sm:text-2xl">
+                Prüfungen · Feuerwehrschule Köln
+              </h2>
+            </div>
+            <p className="mt-1 text-sm text-slate-400">
+              Theorieprüfungen online ablegen · Zentrale Auswertung durch Administratoren und Sachgebiet 1
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadAllData(false)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Aktualisieren
+            </button>
+
+            {canEvaluate && (
+              <button
+                type="button"
+                onClick={() => setShowCreateExamModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Neue Prüfung anlegen
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Sub-Navigation */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-4">
+          <button
+            type="button"
+            onClick={() => setSubTab('take')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'take'
+                ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <Play className="h-3.5 w-3.5" />
+            Prüfungen ablegen ({activeExamsList.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('my_results')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'my_results'
+                ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <FileCheck2 className="h-3.5 w-3.5" />
+            Meine Abgaben ({mySubmissions.length})
+          </button>
+
+          {canEvaluate && (
+            <>
+              <button
+                type="button"
+                onClick={() => setSubTab('evaluate')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  subTab === 'evaluate'
+                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
+                    : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                Auswertung SG 1 / Admin ({pendingEvalCount} offen)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSubTab('manage')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  subTab === 'manage'
+                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
+                    : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Prüfungen verwalten ({exams.length})
+              </button>
+            </>
+          )}
+        </div>
+
+        {error && (
+          <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
+            {notice}
+          </div>
+        )}
+        {justSubmittedExamTitle && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-emerald-700/60 bg-emerald-950/40 px-4 py-3 text-xs text-emerald-100">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <div>
+              <div className="font-semibold">
+                Prüfung „{justSubmittedExamTitle}“ erfolgreich eingereicht!
+              </div>
+              <p className="mt-0.5 text-emerald-200/80">
+                Deine Antworten liegen nun den Prüfern (Admins & Sachgebiet 1) vor. Sobald die Korrektur abgeschlossen ist, erscheint dein Ergebnis unten in der Übersicht.
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* TAB 1: Prüfungen ablegen */}
+      {subTab === 'take' && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {loading ? (
+            <div className="col-span-full py-10 text-center text-sm text-slate-400">
+              Prüfungen werden geladen…
+            </div>
+          ) : activeExamsList.length === 0 ? (
+            <div className="col-span-full rounded-xl border border-slate-800 bg-slate-900/70 p-10 text-center">
+              <GraduationCap className="mx-auto mb-3 h-9 w-9 text-slate-600" />
+              <p className="text-sm font-semibold text-white">
+                Aktuell sind keine Prüfungen freigeschaltet
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Das Sachgebiet 1 schaltet die nächsten Prüfungstermine hier frei.
+              </p>
+            </div>
+          ) : (
+            activeExamsList.map((exam) => {
+              const totalPts = exam.questions.reduce((acc, q) => acc + q.maxPoints, 0);
+              return (
+                <article
+                  key={exam.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/90 p-5 space-y-4"
+                >
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-medium text-amber-400">
+                      {exam.subtitle || 'Theorieprüfung BF Köln'}
+                    </div>
+                    <h3 className="font-['Outfit'] text-lg font-bold text-white">
+                      {exam.title}
+                    </h3>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {exam.description}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-400 font-mono tabular-nums">
+                      <span>{exam.questions.length} Fragen</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{exam.durationMinutes} Minuten</span>
+                      <span aria-hidden="true">·</span>
+                      <span>ab {exam.passPercentage}% bestanden</span>
+                      {totalPts > 0 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{totalPts} Punkte</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-800 pt-4">
+                    <span className="text-[11px] text-slate-500">
+                      Erstellt von {exam.createdByName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => startExam(exam)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap shrink-0"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Prüfung starten
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: Meine Abgaben */}
+      {subTab === 'my_results' && (
+        <section className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-4">
+          <h3 className="font-['Outfit'] text-base font-semibold text-white">
+            Deine eingereichten Prüfungen
+          </h3>
+          {mySubmissions.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-400">
+              Du hast noch keine Prüfung eingereicht.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-800">
+              {mySubmissions.map((sub) => {
+                const isGraded = sub.status !== 'submitted';
+                return (
+                  <div
+                    key={sub.id}
+                    className="flex flex-col gap-3 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-1">
+                      <div className="text-sm font-semibold text-white">{sub.examTitle}</div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                        <span>
+                          Eingereicht am{' '}
+                          {new Date(sub.submittedAt).toLocaleString('de-DE', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          Dauer: {formatDurationLabel(sub.elapsedSeconds)}
+                        </span>
+                      </div>
+                      {isGraded && sub.graderComment && (
+                        <p className="mt-1.5 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
+                          Prüfer-Rückmeldung ({sub.gradedByName || 'SG 1'}): {sub.graderComment}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      {isGraded && (
+                        <div className="text-right font-mono tabular-nums">
+                          <div className="text-sm font-bold text-white">
+                            {sub.totalPoints} / {sub.maxPoints} Pkt.
+                          </div>
+                          <div className="text-xs text-slate-400">{sub.percentage} %</div>
+                        </div>
+                      )}
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                          sub.status === 'passed'
+                            ? 'text-emerald-400'
+                            : sub.status === 'failed'
+                            ? 'text-red-400'
+                            : 'text-amber-300'
+                        }`}
+                      >
+                        {sub.status === 'passed' ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : sub.status === 'failed' ? (
+                          <XCircle className="h-4 w-4" />
+                        ) : (
+                          <AlertCircle className="h-4 w-4" />
+                        )}
+                        {getStatusLabel(sub.status)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 3: Auswertung & Korrektur (STRICTLY Admin & Mitarbeiter SG 1) */}
+      {subTab === 'evaluate' && canEvaluate && (
+        <section className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-5">
+          <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="font-['Outfit'] text-base font-semibold text-white">
+                Prüfungsauswertung (Admins & Sachgebiet 1)
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Multiple-Choice-Fragen sind automatisch vorgepunktet · Freitextfragen manuell bewerten und abschließen
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  value={evalSearch}
+                  onChange={(e) => setEvalSearch(e.target.value)}
+                  placeholder="Teilnehmer oder Prüfung…"
+                  className="w-52 rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                {(['all', 'submitted', 'passed', 'failed'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setEvalStatusFilter(st)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      evalStatusFilter === st
+                        ? 'bg-slate-800 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {st === 'all'
+                      ? 'Alle'
+                      : st === 'submitted'
+                      ? 'Offen'
+                      : st === 'passed'
+                      ? 'Bestanden'
+                      : 'Nicht best.'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {filteredAllSubmissions.length === 0 ? (
+            <div className="py-10 text-center text-sm text-slate-400">
+              Keine Prüfungsabgaben für den aktuellen Filter vorhanden.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-800 text-slate-400">
+                  <tr>
+                    <th className="py-2.5 pr-4 font-medium">Teilnehmer</th>
+                    <th className="py-2.5 pr-4 font-medium">Prüfung</th>
+                    <th className="py-2.5 pr-4 font-medium">Abgabe</th>
+                    <th className="py-2.5 pr-4 font-medium text-right">Punkte / %</th>
+                    <th className="py-2.5 pr-4 font-medium">Status</th>
+                    <th className="py-2.5 text-right font-medium">Aktionen</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {filteredAllSubmissions.map((sub) => {
+                    const isConfirmDel = confirmDeleteSubId === sub.id;
+                    return (
+                      <tr key={sub.id} className="hover:bg-slate-800/30">
+                        <td className="py-3 pr-4">
+                          <div className="font-semibold text-white">
+                            {sub.candidateIdentifier || sub.rpName}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Konto: {sub.rpName}
+                            {sub.rank ? ` · ${sub.rank}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 text-slate-200">{sub.examTitle}</td>
+                        <td className="py-3 pr-4 font-mono tabular-nums text-slate-400">
+                          <div>
+                            {new Date(sub.submittedAt).toLocaleString('de-DE', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {formatDurationLabel(sub.elapsedSeconds)}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">
+                          <div className="font-semibold text-white">
+                            {sub.totalPoints} / {sub.maxPoints}
+                          </div>
+                          <div className="text-[11px] text-slate-400">{sub.percentage} %</div>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span
+                            className={`font-semibold ${
+                              sub.status === 'passed'
+                                ? 'text-emerald-400'
+                                : sub.status === 'failed'
+                                ? 'text-red-400'
+                                : 'text-amber-300'
+                            }`}
+                          >
+                            {getStatusLabel(sub.status)}
+                          </span>
+                          {sub.gradedByName && (
+                            <div className="text-[11px] text-slate-500">
+                              Prüfer: {sub.gradedByName}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openGradingDrawer(sub)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700/60 bg-emerald-950/50 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
+                            >
+                              <ClipboardCheck className="h-3.5 w-3.5" />
+                              Auswerten
+                            </button>
+
+                            {isConfirmDel ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteSubmission(sub.id)}
+                                  className="rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                                >
+                                  Löschen
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteSubId(null)}
+                                  className="rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-300"
+                                >
+                                  Nein
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteSubId(sub.id)}
+                                aria-label="Prüfungsabgabe löschen"
+                                className="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:border-red-800/60 hover:bg-red-950/40 hover:text-red-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 4: Prüfungen verwalten (STRICTLY Admin & Mitarbeiter SG 1) */}
+      {subTab === 'manage' && canEvaluate && (
+        <section className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div>
+              <h3 className="font-['Outfit'] text-base font-semibold text-white">
+                Prüfungsbögen verwalten
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Prüfungen für Mitarbeiter freischalten, sperren oder neue Prüfungen erstellen
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreateExamModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Neue Prüfung
+            </button>
+          </div>
+
+          <div className="divide-y divide-slate-800">
+            {exams.map((exam) => (
+              <div
+                key={exam.id}
+                className="flex flex-col gap-3 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-white">{exam.title}</span>
+                    {exam.subtitle && (
+                      <span className="text-xs text-slate-400">· {exam.subtitle}</span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-400 font-mono tabular-nums">
+                    {exam.questions.length} Fragen · {exam.durationMinutes} Min. · ab{' '}
+                    {exam.passPercentage}% bestanden · Status:{' '}
+                    <span className={exam.isActive ? 'text-emerald-400' : 'text-slate-500'}>
+                      {exam.isActive ? 'Freigeschaltet' : 'Gesperrt'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleExamActive(exam)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      exam.isActive
+                        ? 'border-amber-700/60 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50'
+                        : 'border-emerald-700/60 bg-emerald-950/40 text-emerald-200 hover:bg-emerald-900/50'
+                    }`}
+                  >
+                    {exam.isActive ? 'Prüfung sperren' : 'Prüfung freischalten'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* MODAL: Korrektur- & Auswertungsbogen (Admin & SG 1) */}
+      {gradingSubmission && canEvaluate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-6 py-4">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-emerald-400">
+                  Prüfungsauswertung · {gradingSubmission.examTitle}
+                </div>
+                <h3 className="font-['Outfit'] text-lg font-bold text-white mt-0.5">
+                  {gradingSubmission.candidateIdentifier || gradingSubmission.rpName}
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                  <span>Konto: {gradingSubmission.rpName}</span>
+                  {gradingSubmission.rank && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{gradingSubmission.rank}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    Bearbeitungszeit: {formatDurationLabel(gradingSubmission.elapsedSeconds)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="text-right font-mono tabular-nums">
+                  <div className="text-base font-bold text-white">
+                    {liveGradingTotals.total} / {liveGradingTotals.max} Pkt.
+                  </div>
+                  <div
+                    className={`text-xs font-semibold ${
+                      liveGradingTotals.pct >= gradingSubmission.passPercentage
+                        ? 'text-emerald-400'
+                        : 'text-red-400'
+                    }`}
+                  >
+                    {liveGradingTotals.pct} % (Grenze: {gradingSubmission.passPercentage} %)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGradingSubmission(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {gradingSubmission.answers.map((ans, idx) => {
+                const q = gradingExamDef?.questions.find((item) => item.id === ans.questionId);
+                const maxPts = q?.maxPoints ?? 0;
+                const isChoice = q?.type === 'single_choice';
+                const chosenLabel =
+                  isChoice &&
+                  typeof ans.selectedOptionIndex === 'number' &&
+                  q?.options?.[ans.selectedOptionIndex]
+                    ? q.options[ans.selectedOptionIndex]
+                    : null;
+                const correctLabel =
+                  isChoice &&
+                  typeof q?.correctOptionIndex === 'number' &&
+                  q?.options?.[q.correctOptionIndex]
+                    ? q.options[q.correctOptionIndex]
+                    : null;
+                const isChoiceCorrect =
+                  isChoice &&
+                  typeof q?.correctOptionIndex === 'number' &&
+                  ans.selectedOptionIndex === q.correctOptionIndex;
+
+                return (
+                  <div
+                    key={ans.questionId}
+                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-[11px] text-amber-400">
+                          Frage {idx + 1}
+                        </span>
+                        <h4 className="text-sm font-semibold text-white">
+                          {q?.prompt || ans.questionId}
+                        </h4>
+                      </div>
+                      {maxPts > 0 && (
+                        <span className="font-mono text-xs tabular-nums text-slate-400">
+                          max. {maxPts} Pkt.
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Antwort des Teilnehmers */}
+                    <div className="rounded-lg border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100">
+                      <div className="mb-1 text-[11px] text-slate-400">Antwort des Prüflings:</div>
+                      {isChoice ? (
+                        <div className="flex items-center gap-2">
+                          {typeof q?.correctOptionIndex === 'number' &&
+                            (isChoiceCorrect ? (
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                            ) : (
+                              <XCircle className="h-4 w-4 shrink-0 text-red-400" />
+                            ))}
+                          <span>{chosenLabel ?? 'Keine Antwort gewählt'}</span>
+                        </div>
+                      ) : (
+                        <p className="whitespace-pre-wrap">
+                          {ans.textAnswer?.trim() || 'Keine Antwort eingetragen'}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Musterlösung / Hinweis für SG 1 & Admin */}
+                    {(correctLabel || q?.sampleAnswer) && (
+                      <div className="rounded-lg border border-emerald-900/50 bg-emerald-950/25 px-3.5 py-2 text-xs text-emerald-200">
+                        <span className="font-semibold">Musterlösung / Hinweis: </span>
+                        {q?.sampleAnswer || correctLabel}
+                      </div>
+                    )}
+
+                    {/* Punktevergabe & Notiz */}
+                    {maxPts > 0 && (
+                      <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <label className="text-xs font-medium text-slate-300">Punkte:</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={maxPts}
+                            step={0.5}
+                            value={gradePointsMap[ans.questionId] ?? ''}
+                            onChange={(e) =>
+                              setGradePointsMap((prev) => ({
+                                ...prev,
+                                [ans.questionId]: e.target.value,
+                              }))
+                            }
+                            className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs tabular-nums text-white focus:border-emerald-500 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGradePointsMap((prev) => ({
+                                ...prev,
+                                [ans.questionId]: String(maxPts),
+                              }))
+                            }
+                            className="rounded border border-emerald-800/60 bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-900/60"
+                          >
+                            Voll ({maxPts})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGradePointsMap((prev) => ({
+                                ...prev,
+                                [ans.questionId]: '0',
+                              }))
+                            }
+                            className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                          >
+                            0
+                          </button>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={gradeNotesMap[ans.questionId] || ''}
+                          onChange={(e) =>
+                            setGradeNotesMap((prev) => ({
+                              ...prev,
+                              [ans.questionId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Optionaler Prüfer-Hinweis zu dieser Frage…"
+                          className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Gesamtkommentar */}
+              <div className="space-y-1.5 pt-2">
+                <label className="block text-xs font-semibold text-slate-200">
+                  Gesamtkommentar / Rückmeldung an den Prüfling
+                </label>
+                <textarea
+                  rows={3}
+                  value={gradeOverallComment}
+                  onChange={(e) => setGradeOverallComment(e.target.value)}
+                  placeholder="z. B. Sehr gute taktische Begründung beim MELDEN-Schema. Herzlichen Glückwunsch!"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950/70 px-6 py-4">
+              <div className="text-xs text-slate-400">
+                {liveGradingTotals.ungradedCount > 0
+                  ? `${liveGradingTotals.ungradedCount} Freitextfrage(n) noch ohne Punkte`
+                  : 'Alle bewertbaren Fragen sind ausgepunktet'}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingGrade}
+                  onClick={() => void handleSaveGrade('draft')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  Zwischenspeichern
+                </button>
+                <button
+                  type="button"
+                  disabled={savingGrade}
+                  onClick={() => void handleSaveGrade('failed')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-700/60 bg-red-950/60 px-3.5 py-2 text-xs font-semibold text-red-200 hover:bg-red-900/70 disabled:opacity-50"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  Nicht bestanden
+                </button>
+                <button
+                  type="button"
+                  disabled={savingGrade}
+                  onClick={() => void handleSaveGrade('passed')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Bestanden freigeben
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Neue Prüfung anlegen (Admin & SG 1) */}
+      {showCreateExamModal && canEvaluate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
+          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+              <div>
+                <h3 className="font-['Outfit'] text-lg font-bold text-white">
+                  Neue Prüfung erstellen (SG 1 / Admin)
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Lege Titel, Zeitlimit, Bestehensgrenze und Prüfungsfragen fest
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateExamModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateNewExam(e)}
+              className="flex-1 overflow-y-auto px-6 py-5 space-y-4"
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Prüfungstitel
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    value={newExamTitle}
+                    onChange={(e) => setNewExamTitle(e.target.value)}
+                    placeholder="z. B. Prüfung Gruppenführer (B3)"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Untertitel / Lehrgang
+                  </label>
+                  <input
+                    type="text"
+                    value={newExamSubtitle}
+                    onChange={(e) => setNewExamSubtitle(e.target.value)}
+                    placeholder="z. B. BF-B3 Theorieprüfung"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Prüfungsdauer (Minuten)
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={180}
+                    value={newExamDuration}
+                    onChange={(e) => setNewExamDuration(Number(e.target.value) || 45)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Bestehensgrenze (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={100}
+                    value={newExamPassPct}
+                    onChange={(e) => setNewExamPassPct(Number(e.target.value) || 50)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">
+                  Hinweistext für Prüflinge
+                </label>
+                <textarea
+                  rows={2}
+                  value={newExamDescription}
+                  onChange={(e) => setNewExamDescription(e.target.value)}
+                  placeholder="Hinweise zu Ablauf, Zeitlimit und Bewertung…"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-3 border-t border-slate-800 pt-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-200">
+                    Prüfungsfragen ({newExamQuestions.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewExamQuestions((prev) => [
+                        ...prev,
+                        {
+                          id: `new_q_${Date.now()}_${prev.length}`,
+                          prompt: '',
+                          type: 'short_text',
+                          required: true,
+                          maxPoints: 2,
+                          sampleAnswer: '',
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Frage hinzufügen
+                  </button>
+                </div>
+
+                {newExamQuestions.map((q, idx) => (
+                  <div
+                    key={q.id}
+                    className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs text-amber-400">Frage {idx + 1}</span>
+                      {newExamQuestions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewExamQuestions((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="text-xs text-slate-500 hover:text-red-400"
+                        >
+                          Entfernen
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      required
+                      value={q.prompt}
+                      onChange={(e) =>
+                        setNewExamQuestions((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, prompt: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder="Fragetext eingeben…"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                    />
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <select
+                        value={q.type}
+                        onChange={(e) => {
+                          const nextType = e.target.value as ExamQuestionType;
+                          setNewExamQuestions((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    type: nextType,
+                                    options:
+                                      nextType === 'single_choice'
+                                        ? item.options?.length
+                                          ? item.options
+                                          : ['Option A', 'Option B', 'Option C']
+                                        : undefined,
+                                    correctOptionIndex:
+                                      nextType === 'single_choice' ? 0 : undefined,
+                                  }
+                                : item
+                            )
+                          );
+                        }}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                      >
+                        <option value="short_text">Kurzantwort (Freitext)</option>
+                        <option value="long_text">Langtext (Freitext)</option>
+                        <option value="single_choice">Multiple-Choice (Auswahl)</option>
+                      </select>
+
+                      <input
+                        type="number"
+                        min={0}
+                        max={50}
+                        step={0.5}
+                        value={q.maxPoints}
+                        onChange={(e) =>
+                          setNewExamQuestions((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, maxPoints: Number(e.target.value) || 0 } : item
+                            )
+                          )
+                        }
+                        placeholder="Punkte"
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white"
+                      />
+
+                      <input
+                        type="text"
+                        value={q.sampleAnswer || ''}
+                        onChange={(e) =>
+                          setNewExamQuestions((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, sampleAnswer: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Musterlösung (für SG 1)"
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                      />
+                    </div>
+
+                    {q.type === 'single_choice' && (
+                      <div className="space-y-1.5 pt-1">
+                        <div className="text-[11px] text-slate-400">
+                          Antwortoptionen (richtige Antwort markieren):
+                        </div>
+                        {(q.options || []).map((opt, optIdx) => (
+                          <div key={optIdx} className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`correct_${q.id}`}
+                              checked={q.correctOptionIndex === optIdx}
+                              onChange={() =>
+                                setNewExamQuestions((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, correctOptionIndex: optIdx } : item
+                                  )
+                                )
+                              }
+                              className="accent-emerald-500"
+                            />
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) =>
+                                setNewExamQuestions((prev) =>
+                                  prev.map((item, i) => {
+                                    if (i !== idx) return item;
+                                    const nextOpts = [...(item.options || [])];
+                                    nextOpts[optIdx] = e.target.value;
+                                    return { ...item, options: nextOpts };
+                                  })
+                                )
+                              }
+                              className="flex-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
+                            />
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewExamQuestions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? {
+                                      ...item,
+                                      options: [
+                                        ...(item.options || []),
+                                        `Option ${(item.options?.length || 0) + 1}`,
+                                      ],
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                          className="text-[11px] text-amber-400 hover:text-amber-300"
+                        >
+                          + Weitere Antwortoption
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateExamModal(false)}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingExam}
+                  className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                >
+                  {savingExam ? 'Speichert…' : 'Prüfung speichern & freischalten'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

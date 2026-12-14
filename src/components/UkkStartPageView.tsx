@@ -29,6 +29,7 @@ import {
   RD_LEVEL_4_RTW_UNITS,
   type RdRosterState,
 } from '../data/rdRosterStructure';
+import { getUserRoleLabel } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
 
@@ -53,6 +54,8 @@ export type UkkTab =
   | 'ukk_roster'
   | 'ukk_personnel'
   | 'ukk_organigramm'
+  | 'ukk_sg1_ablage'
+  | 'ukk_pruefungen'
   | 'ukk_urkundengenerator'
   | 'ukk_notruf'
   | 'ukk_gefahrgut'
@@ -241,7 +244,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
               <div className="text-xs text-slate-400 truncate">
                 {rpUser
                   ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}${
-                      rpUser.role === 'admin' ? ' · Administrator' : ''
+                      rpUser.role !== 'user' ? ` · ${getUserRoleLabel(rpUser.role)}` : ''
                     }`
                   : isCloudMode
                   ? `Cloud-Sync (${userEmail})`

@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -30,12 +31,30 @@ import type {
   SharedAsuState,
   Squad,
 } from './src/types/asu.ts';
+import {
+  createDefaultExams,
+  createDefaultSg1Repository,
+  hasSg1Access,
+  normalizeUserRole,
+  type ExamAnswerRecord,
+  type ExamDefinition,
+  type ExamQuestion,
+  type ExamSubmission,
+  type ExamSubmissionStatus,
+  type Sg1FileItem,
+  type Sg1Folder,
+  type Sg1RepositoryState,
+  type UserRole,
+} from './src/types/sg1AndExams.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 const ROOT_DIR = import.meta.dirname;
+const SG1_FILES_DIR = path.resolve(ROOT_DIR, 'server-assets', 'sg1-files');
+const SG1_REPO_META_KEY = 'sg1_file_repository';
+const EXAMS_DEF_META_KEY = 'bf_exams_definitions';
+const EXAMS_SUBMISSIONS_META_KEY = 'bf_exams_submissions';
 
-type UserRole = 'admin' | 'user';
 type UserOrg = 'bf' | 'ukk';
 type VehicleStatus = 'einsatzbereit' | 'im_einsatz' | 'ausser_dienst';
 
@@ -323,7 +342,7 @@ function isDesignatedAdminName(name: string): boolean {
 }
 
 function normalizeRole(raw: string | undefined | null): UserRole {
-  return raw === 'admin' ? 'admin' : 'user';
+  return normalizeUserRole(raw);
 }
 
 function normalizeVehicleStatus(raw: string | undefined | null): VehicleStatus {
@@ -744,6 +763,16 @@ async function requireRpAuth(req: AuthedRequest, res: Response, next: NextFuncti
 function requireRpAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!req.rpUser || req.rpUser.role !== 'admin') {
     res.status(403).json({ error: 'Nur Administratoren dürfen diese Aktion ausführen.' });
+    return;
+  }
+  next();
+}
+
+function requireRpAdminOrSg1(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.rpUser || !hasSg1Access(req.rpUser.role)) {
+    res.status(403).json({
+      error: 'Zugriff nur für Administratoren und Mitarbeiter des Sachgebietes 1.',
+    });
     return;
   }
   next();
@@ -2199,7 +2228,7 @@ async function startServer() {
       const password = typeof body.password === 'string' ? body.password : '';
       const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
       const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
-      const role: UserRole = body.role === 'admin' ? 'admin' : 'user';
+      const role: UserRole = normalizeUserRole(body.role);
       const org: UserOrg = normalizeUserOrg(body.org);
 
       if (rpName.length < 2 || rpName.length > 64) {
@@ -2357,7 +2386,13 @@ async function startServer() {
       }
 
       let nextRole: UserRole = normalizeRole(target.role);
-      if (body.role === 'admin' || body.role === 'user') {
+      if (
+        body.role === 'admin' ||
+        body.role === 'sg1' ||
+        body.role === 'sg2' ||
+        body.role === 'sg3' ||
+        body.role === 'user'
+      ) {
         nextRole = body.role;
       }
       if (isDesignatedAdminName(nextRpName) && nextRole !== 'admin') {
@@ -2438,7 +2473,7 @@ async function startServer() {
       const store = await ensureStore();
       const targetId = String(req.params.id || '');
       const body = (req.body || {}) as Record<string, unknown>;
-      const nextRole: UserRole = body.role === 'admin' ? 'admin' : 'user';
+      const nextRole: UserRole = normalizeUserRole(body.role);
 
       const target = await store.getUserById(targetId);
       if (!target || target.deletedAt) {
@@ -2700,8 +2735,9 @@ async function startServer() {
         const rpNameLower = rpName.toLowerCase();
         const rank = typeof item.rank === 'string' ? item.rank.trim().slice(0, 48) : '';
         const station = typeof item.station === 'string' ? item.station.trim().slice(0, 64) : '';
-        const role: UserRole =
-          isDesignatedAdminName(rpName) || item.role === 'admin' ? 'admin' : 'user';
+        const role: UserRole = isDesignatedAdminName(rpName)
+          ? 'admin'
+          : normalizeUserRole(item.role);
         const org: UserOrg = normalizeUserOrg(item.org);
         const createdAt =
           typeof item.created_at === 'string' && item.created_at.trim()
@@ -4421,8 +4457,924 @@ async function startServer() {
     }
   );
 
+  app.get(
+    '/api/admin/certificate-template',
+    requireRpAuth,
+    requireRpAdmin,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const templatePath = path.resolve(ROOT_DIR, 'server-assets', 'urkunde_blanko.png');
+        const pngBytes = await fs.readFile(templatePath);
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+        res.send(pngBytes);
+      } catch (error) {
+        console.error('Certificate template load error:', error);
+        res.status(404).json({ error: 'Urkundenvorlage nicht gefunden.' });
+      }
+    }
+  );
+
+  // ============================================================
+  // Dateiablage Sachgebiet 1 (nur Admins & Mitarbeiter SG 1)
+  // ============================================================
+
+  const loadSg1Repository = async (): Promise<Sg1RepositoryState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(SG1_REPO_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<Sg1RepositoryState>;
+        if (Array.isArray(parsed.folders) && parsed.folders.length > 0 && Array.isArray(parsed.items)) {
+          return {
+            folders: parsed.folders,
+            items: parsed.items,
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+          };
+        }
+      } catch {
+        // fall through to defaults
+      }
+    }
+    const defaults = createDefaultSg1Repository();
+    await store.setMeta(SG1_REPO_META_KEY, JSON.stringify(defaults));
+    return defaults;
+  };
+
+  const saveSg1Repository = async (repo: Sg1RepositoryState) => {
+    const store = await ensureStore();
+    repo.updatedAt = new Date().toISOString();
+    await store.setMeta(SG1_REPO_META_KEY, JSON.stringify(repo));
+    broadcastEvent({ type: 'sg1_files:updated' });
+  };
+
+  const sanitizeSg1RepoForClient = (repo: Sg1RepositoryState): Sg1RepositoryState => ({
+    ...repo,
+    items: repo.items.map((item) => {
+      const { storedFileName: _hidden, ...publicItem } = item;
+      return publicItem;
+    }),
+  });
+
+  const isSafeExternalHttpUrl = (raw: string): boolean => {
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  };
+
+  app.get(
+    '/api/sg1-files',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const repo = await loadSg1Repository();
+        res.json({ repository: sanitizeSg1RepoForClient(repo) });
+      } catch (error) {
+        console.error('SG1 files load error:', error);
+        res.status(500).json({ error: 'Dateiablage SG 1 konnte nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/sg1-files/folders',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+        const description =
+          typeof body.description === 'string' ? body.description.trim().slice(0, 240) : '';
+        if (name.length < 2) {
+          res.status(400).json({ error: 'Ordnername muss mindestens 2 Zeichen lang sein.' });
+          return;
+        }
+        const repo = await loadSg1Repository();
+        if (repo.folders.length >= 30) {
+          res.status(400).json({ error: 'Maximale Ordneranzahl erreicht (30).' });
+          return;
+        }
+        const folder: Sg1Folder = {
+          id: `sg1_dir_${crypto.randomBytes(6).toString('hex')}`,
+          name,
+          description,
+          createdAt: new Date().toISOString(),
+        };
+        repo.folders.push(folder);
+        await saveSg1Repository(repo);
+        res.status(201).json({ folder, repository: sanitizeSg1RepoForClient(repo) });
+      } catch (error) {
+        console.error('SG1 create folder error:', error);
+        res.status(500).json({ error: 'Ordner konnte nicht erstellt werden.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/sg1-files/folders/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const folderId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+        const description =
+          typeof body.description === 'string' ? body.description.trim().slice(0, 240) : undefined;
+        if (name.length < 2) {
+          res.status(400).json({ error: 'Ordnername muss mindestens 2 Zeichen lang sein.' });
+          return;
+        }
+        const repo = await loadSg1Repository();
+        const folder = repo.folders.find((f) => f.id === folderId);
+        if (!folder) {
+          res.status(404).json({ error: 'Ordner nicht gefunden.' });
+          return;
+        }
+        folder.name = name;
+        if (description !== undefined) folder.description = description;
+        await saveSg1Repository(repo);
+        res.json({ folder, repository: sanitizeSg1RepoForClient(repo) });
+      } catch (error) {
+        console.error('SG1 rename folder error:', error);
+        res.status(500).json({ error: 'Ordner konnte nicht aktualisiert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/sg1-files/folders/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const folderId = String(req.params.id || '').trim();
+        const repo = await loadSg1Repository();
+        if (repo.folders.length <= 1) {
+          res.status(400).json({ error: 'Es muss mindestens ein Ordner bestehen bleiben.' });
+          return;
+        }
+        const idx = repo.folders.findIndex((f) => f.id === folderId);
+        if (idx === -1) {
+          res.status(404).json({ error: 'Ordner nicht gefunden.' });
+          return;
+        }
+        // Remove stored PDF files belonging to this folder
+        const removedItems = repo.items.filter((it) => it.folderId === folderId);
+        for (const it of removedItems) {
+          if (it.storedFileName) {
+            const fullPath = path.resolve(SG1_FILES_DIR, it.storedFileName);
+            if (fullPath.startsWith(SG1_FILES_DIR + path.sep)) {
+              await fs.unlink(fullPath).catch(() => {});
+            }
+          }
+        }
+        repo.folders.splice(idx, 1);
+        repo.items = repo.items.filter((it) => it.folderId !== folderId);
+        await saveSg1Repository(repo);
+        res.json({ ok: true, repository: sanitizeSg1RepoForClient(repo) });
+      } catch (error) {
+        console.error('SG1 delete folder error:', error);
+        res.status(500).json({ error: 'Ordner konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/sg1-files/items',
+    express.json({ limit: '8mb' }),
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const folderId = typeof body.folderId === 'string' ? body.folderId.trim() : '';
+        const type = body.type === 'pdf' ? 'pdf' : body.type === 'google_link' ? 'google_link' : null;
+        const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
+        const description =
+          typeof body.description === 'string' ? body.description.trim().slice(0, 400) : '';
+
+        if (!type) {
+          res.status(400).json({ error: 'Ungültiger Dateityp (erlaubt: pdf oder google_link).' });
+          return;
+        }
+        if (title.length < 2) {
+          res.status(400).json({ error: 'Bitte einen Titel (mindestens 2 Zeichen) angeben.' });
+          return;
+        }
+
+        const repo = await loadSg1Repository();
+        const folderExists = repo.folders.some((f) => f.id === folderId);
+        if (!folderExists) {
+          res.status(404).json({ error: 'Zielordner nicht gefunden.' });
+          return;
+        }
+        if (repo.items.length >= 250) {
+          res.status(400).json({ error: 'Maximale Anzahl an Einträgen in der Ablage erreicht.' });
+          return;
+        }
+
+        const newId = `sg1_item_${crypto.randomBytes(8).toString('hex')}`;
+        const nowIso = new Date().toISOString();
+
+        if (type === 'google_link') {
+          const externalUrl =
+            typeof body.externalUrl === 'string' ? body.externalUrl.trim().slice(0, 1200) : '';
+          if (!externalUrl || !isSafeExternalHttpUrl(externalUrl)) {
+            res.status(400).json({
+              error: 'Bitte einen gültigen Google-/Web-Link mit https:// angeben.',
+            });
+            return;
+          }
+          const item: Sg1FileItem = {
+            id: newId,
+            folderId,
+            type: 'google_link',
+            title,
+            description,
+            externalUrl,
+            createdById: req.rpUser!.id,
+            createdByName: req.rpUser!.rpName,
+            createdAt: nowIso,
+          };
+          repo.items.unshift(item);
+          await saveSg1Repository(repo);
+          res.status(201).json({ item, repository: sanitizeSg1RepoForClient(repo) });
+          return;
+        }
+
+        // PDF upload
+        const rawFileName =
+          typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 140) : 'Dokument.pdf';
+        const safeOriginalName =
+          rawFileName.replace(/[^a-zA-Z0-9äöüÄÖÜß._ -]/g, '_').replace(/\.pdf$/i, '') + '.pdf';
+        const fileBase64 = typeof body.fileDataBase64 === 'string' ? body.fileDataBase64.trim() : '';
+        if (!fileBase64) {
+          res.status(400).json({ error: 'Bitte eine PDF-Datei auswählen.' });
+          return;
+        }
+
+        const cleanBase64 = fileBase64.includes(',') ? fileBase64.split(',').pop() || '' : fileBase64;
+        const pdfBuffer = Buffer.from(cleanBase64, 'base64');
+        const MAX_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
+        if (pdfBuffer.length < 8 || pdfBuffer.length > MAX_PDF_BYTES) {
+          res.status(400).json({ error: 'PDF-Datei darf maximal 5 MB groß sein.' });
+          return;
+        }
+        // Verify PDF magic header (%PDF-)
+        if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+          res.status(400).json({ error: 'Die hochgeladene Datei ist kein gültiges PDF-Dokument.' });
+          return;
+        }
+
+        await fs.mkdir(SG1_FILES_DIR, { recursive: true });
+        const storedFileName = `${newId}.pdf`;
+        const targetPath = path.resolve(SG1_FILES_DIR, storedFileName);
+        if (!targetPath.startsWith(SG1_FILES_DIR + path.sep)) {
+          res.status(400).json({ error: 'Ungültiger Speicherpfad.' });
+          return;
+        }
+        await fs.writeFile(targetPath, pdfBuffer);
+
+        const item: Sg1FileItem = {
+          id: newId,
+          folderId,
+          type: 'pdf',
+          title,
+          description,
+          fileName: safeOriginalName,
+          fileSizeBytes: pdfBuffer.length,
+          storedFileName,
+          createdById: req.rpUser!.id,
+          createdByName: req.rpUser!.rpName,
+          createdAt: nowIso,
+        };
+        repo.items.unshift(item);
+        await saveSg1Repository(repo);
+        const { storedFileName: _hidden, ...publicItem } = item;
+        res.status(201).json({ item: publicItem, repository: sanitizeSg1RepoForClient(repo) });
+      } catch (error) {
+        console.error('SG1 create item error:', error);
+        res.status(500).json({ error: 'Eintrag konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.get(
+    '/api/sg1-files/items/:id/download',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const itemId = String(req.params.id || '').trim();
+        const repo = await loadSg1Repository();
+        const item = repo.items.find((it) => it.id === itemId && it.type === 'pdf');
+        if (!item || !item.storedFileName) {
+          res.status(404).json({ error: 'PDF-Datei nicht gefunden.' });
+          return;
+        }
+        const resolvedPath = path.resolve(SG1_FILES_DIR, item.storedFileName);
+        if (!resolvedPath.startsWith(SG1_FILES_DIR + path.sep)) {
+          res.status(403).json({ error: 'Ungültiger Dateipfad.' });
+          return;
+        }
+        const bytes = await fs.readFile(resolvedPath);
+        const downloadName = (item.fileName || 'Dokument.pdf').replace(/["\r\n]/g, '');
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+        res.setHeader('Content-Disposition', `inline; filename="${downloadName}"`);
+        res.send(bytes);
+      } catch (error) {
+        console.error('SG1 download error:', error);
+        res.status(404).json({ error: 'PDF-Datei konnte nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/sg1-files/items/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const itemId = String(req.params.id || '').trim();
+        const repo = await loadSg1Repository();
+        const idx = repo.items.findIndex((it) => it.id === itemId);
+        if (idx === -1) {
+          res.status(404).json({ error: 'Eintrag nicht gefunden.' });
+          return;
+        }
+        const [removed] = repo.items.splice(idx, 1);
+        if (removed.storedFileName) {
+          const fullPath = path.resolve(SG1_FILES_DIR, removed.storedFileName);
+          if (fullPath.startsWith(SG1_FILES_DIR + path.sep)) {
+            await fs.unlink(fullPath).catch(() => {});
+          }
+        }
+        await saveSg1Repository(repo);
+        res.json({ ok: true, repository: sanitizeSg1RepoForClient(repo) });
+      } catch (error) {
+        console.error('SG1 delete item error:', error);
+        res.status(500).json({ error: 'Eintrag konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
+  // ============================================================
+  // Prüfungen & Auswertung (Abnahme für alle, Auswertung nur Admin & SG 1)
+  // ============================================================
+
+  const loadExams = async (): Promise<ExamDefinition[]> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(EXAMS_DEF_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as ExamDefinition[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      } catch {
+        // fall through
+      }
+    }
+    const defaults = createDefaultExams();
+    await store.setMeta(EXAMS_DEF_META_KEY, JSON.stringify(defaults));
+    return defaults;
+  };
+
+  const saveExams = async (exams: ExamDefinition[]) => {
+    const store = await ensureStore();
+    await store.setMeta(EXAMS_DEF_META_KEY, JSON.stringify(exams));
+    broadcastEvent({ type: 'exams:updated' });
+  };
+
+  const loadExamSubmissions = async (): Promise<ExamSubmission[]> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(EXAMS_SUBMISSIONS_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as ExamSubmission[];
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        // fall through
+      }
+    }
+    return [];
+  };
+
+  const saveExamSubmissions = async (subs: ExamSubmission[]) => {
+    const store = await ensureStore();
+    await store.setMeta(EXAMS_SUBMISSIONS_META_KEY, JSON.stringify(subs.slice(0, 500)));
+    broadcastEvent({ type: 'exams:updated' });
+  };
+
+  const stripAnswerKeys = (exam: ExamDefinition): ExamDefinition => ({
+    ...exam,
+    questions: exam.questions.map((q) => {
+      const { correctOptionIndex: _c, sampleAnswer: _s, ...publicQ } = q;
+      return publicQ;
+    }),
+  });
+
+  const sanitizeExamQuestions = (rawQuestions: unknown): ExamQuestion[] => {
+    if (!Array.isArray(rawQuestions)) return [];
+    const result: ExamQuestion[] = [];
+    for (const raw of rawQuestions.slice(0, 60)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const q = raw as Record<string, unknown>;
+      const prompt = typeof q.prompt === 'string' ? q.prompt.trim().slice(0, 400) : '';
+      if (!prompt) continue;
+      const type =
+        q.type === 'single_choice' || q.type === 'long_text' || q.type === 'short_text'
+          ? q.type
+          : 'short_text';
+      const maxPointsRaw = Number(q.maxPoints);
+      const maxPoints = Number.isFinite(maxPointsRaw)
+        ? Math.max(0, Math.min(50, Math.round(maxPointsRaw * 2) / 2))
+        : 2;
+      const options =
+        type === 'single_choice' && Array.isArray(q.options)
+          ? q.options
+              .map((o) => (typeof o === 'string' ? o.trim().slice(0, 200) : ''))
+              .filter(Boolean)
+              .slice(0, 8)
+          : undefined;
+      const rawCorrectIdx = Number(q.correctOptionIndex);
+      const correctOptionIndex =
+        type === 'single_choice' &&
+        options &&
+        Number.isInteger(rawCorrectIdx) &&
+        rawCorrectIdx >= 0 &&
+        rawCorrectIdx < options.length
+          ? rawCorrectIdx
+          : undefined;
+
+      result.push({
+        id:
+          typeof q.id === 'string' && q.id.trim()
+            ? q.id.trim().slice(0, 64)
+            : `q_${crypto.randomBytes(5).toString('hex')}`,
+        prompt,
+        type,
+        required: q.required !== false,
+        maxPoints,
+        options,
+        correctOptionIndex,
+        sampleAnswer:
+          typeof q.sampleAnswer === 'string' ? q.sampleAnswer.trim().slice(0, 600) : undefined,
+        isIdentifierField: Boolean(q.isIdentifierField),
+      });
+    }
+    return result;
+  };
+
+  app.get('/api/exams', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const exams = await loadExams();
+      const canManage = hasSg1Access(req.rpUser!.role);
+      const visible = canManage
+        ? exams
+        : exams.filter((e) => e.isActive).map(stripAnswerKeys);
+      res.json({ exams: visible });
+    } catch (error) {
+      console.error('Exams load error:', error);
+      res.status(500).json({ error: 'Prüfungen konnten nicht geladen werden.' });
+    }
+  });
+
+  app.post(
+    '/api/exams',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
+        const subtitle = typeof body.subtitle === 'string' ? body.subtitle.trim().slice(0, 120) : '';
+        const description =
+          typeof body.description === 'string' ? body.description.trim().slice(0, 1000) : '';
+        const durationRaw = Number(body.durationMinutes);
+        const durationMinutes = Number.isFinite(durationRaw)
+          ? Math.max(5, Math.min(180, Math.round(durationRaw)))
+          : 45;
+        const passRaw = Number(body.passPercentage);
+        const passPercentage = Number.isFinite(passRaw)
+          ? Math.max(10, Math.min(100, Math.round(passRaw)))
+          : 50;
+        const questions = sanitizeExamQuestions(body.questions);
+
+        if (title.length < 3) {
+          res.status(400).json({ error: 'Prüfungstitel muss mindestens 3 Zeichen lang sein.' });
+          return;
+        }
+        if (questions.length === 0) {
+          res.status(400).json({ error: 'Mindestens eine Prüfungsfrage ist erforderlich.' });
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const exam: ExamDefinition = {
+          id: `exam_${crypto.randomBytes(6).toString('hex')}`,
+          title,
+          subtitle,
+          description,
+          durationMinutes,
+          passPercentage,
+          isActive: body.isActive !== false,
+          questions,
+          createdByName: req.rpUser!.rpName,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        const exams = await loadExams();
+        exams.unshift(exam);
+        await saveExams(exams);
+        res.status(201).json({ exam, exams });
+      } catch (error) {
+        console.error('Create exam error:', error);
+        res.status(500).json({ error: 'Prüfung konnte nicht angelegt werden.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/exams/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const examId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const exams = await loadExams();
+        const exam = exams.find((e) => e.id === examId);
+        if (!exam) {
+          res.status(404).json({ error: 'Prüfung nicht gefunden.' });
+          return;
+        }
+        if (typeof body.title === 'string' && body.title.trim().length >= 3) {
+          exam.title = body.title.trim().slice(0, 120);
+        }
+        if (typeof body.subtitle === 'string') {
+          exam.subtitle = body.subtitle.trim().slice(0, 120);
+        }
+        if (typeof body.description === 'string') {
+          exam.description = body.description.trim().slice(0, 1000);
+        }
+        if (body.durationMinutes !== undefined) {
+          const d = Number(body.durationMinutes);
+          if (Number.isFinite(d)) exam.durationMinutes = Math.max(5, Math.min(180, Math.round(d)));
+        }
+        if (body.passPercentage !== undefined) {
+          const p = Number(body.passPercentage);
+          if (Number.isFinite(p)) exam.passPercentage = Math.max(10, Math.min(100, Math.round(p)));
+        }
+        if (typeof body.isActive === 'boolean') {
+          exam.isActive = body.isActive;
+        }
+        if (Array.isArray(body.questions)) {
+          const sanitized = sanitizeExamQuestions(body.questions);
+          if (sanitized.length > 0) exam.questions = sanitized;
+        }
+        exam.updatedAt = new Date().toISOString();
+        await saveExams(exams);
+        res.json({ exam, exams });
+      } catch (error) {
+        console.error('Update exam error:', error);
+        res.status(500).json({ error: 'Prüfung konnte nicht aktualisiert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/exams/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const examId = String(req.params.id || '').trim();
+        const exams = await loadExams();
+        const idx = exams.findIndex((e) => e.id === examId);
+        if (idx === -1) {
+          res.status(404).json({ error: 'Prüfung nicht gefunden.' });
+          return;
+        }
+        exams.splice(idx, 1);
+        await saveExams(exams);
+        res.json({ ok: true, exams });
+      } catch (error) {
+        console.error('Delete exam error:', error);
+        res.status(500).json({ error: 'Prüfung konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
+  app.post('/api/exams/:id/submit', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const examId = String(req.params.id || '').trim();
+      const body = (req.body || {}) as Record<string, unknown>;
+      const exams = await loadExams();
+      const exam = exams.find((e) => e.id === examId);
+      if (!exam || (!exam.isActive && !hasSg1Access(req.rpUser!.role))) {
+        res.status(404).json({ error: 'Prüfung ist nicht verfügbar oder geschlossen.' });
+        return;
+      }
+
+      const rawAnswers = Array.isArray(body.answers) ? body.answers : [];
+      const answerMap = new Map<string, Record<string, unknown>>();
+      for (const a of rawAnswers) {
+        if (a && typeof a === 'object') {
+          const obj = a as Record<string, unknown>;
+          if (typeof obj.questionId === 'string') {
+            answerMap.set(obj.questionId, obj);
+          }
+        }
+      }
+
+      const storedAnswers: ExamAnswerRecord[] = [];
+      let autoPoints = 0;
+      let maxPoints = 0;
+      let candidateIdentifier = req.rpUser!.rpName;
+
+      for (const q of exam.questions) {
+        maxPoints += q.maxPoints;
+        const incoming = answerMap.get(q.id);
+        if (q.type === 'single_choice') {
+          const selRaw = incoming?.selectedOptionIndex;
+          const sel =
+            typeof selRaw === 'number' &&
+            Number.isInteger(selRaw) &&
+            q.options &&
+            selRaw >= 0 &&
+            selRaw < q.options.length
+              ? selRaw
+              : null;
+          let awarded: number | null = null;
+          if (typeof q.correctOptionIndex === 'number') {
+            awarded = sel === q.correctOptionIndex ? q.maxPoints : 0;
+            autoPoints += awarded;
+          }
+          storedAnswers.push({
+            questionId: q.id,
+            selectedOptionIndex: sel,
+            awardedPoints: awarded,
+          });
+        } else {
+          const textAnswer =
+            typeof incoming?.textAnswer === 'string'
+              ? incoming.textAnswer.trim().slice(0, 3000)
+              : '';
+          if (q.isIdentifierField && textAnswer) {
+            candidateIdentifier = textAnswer.slice(0, 120);
+          }
+          storedAnswers.push({
+            questionId: q.id,
+            textAnswer,
+            awardedPoints: q.maxPoints === 0 ? 0 : null,
+          });
+        }
+      }
+
+      const elapsedRaw = Number(body.elapsedSeconds);
+      const elapsedSeconds = Number.isFinite(elapsedRaw)
+        ? Math.max(0, Math.min(24 * 3600, Math.round(elapsedRaw)))
+        : 0;
+      const startedAt =
+        typeof body.startedAt === 'string' && body.startedAt.trim()
+          ? body.startedAt.trim().slice(0, 40)
+          : new Date(Date.now() - elapsedSeconds * 1000).toISOString();
+
+      const submission: ExamSubmission = {
+        id: `sub_${crypto.randomBytes(8).toString('hex')}`,
+        examId: exam.id,
+        examTitle: exam.title,
+        userId: req.rpUser!.id,
+        rpName: req.rpUser!.rpName,
+        rank: req.rpUser!.rank,
+        station: req.rpUser!.station,
+        candidateIdentifier,
+        startedAt,
+        submittedAt: new Date().toISOString(),
+        elapsedSeconds,
+        status: 'submitted',
+        answers: storedAnswers,
+        autoPoints,
+        totalPoints: autoPoints,
+        maxPoints,
+        percentage: maxPoints > 0 ? Math.round((autoPoints / maxPoints) * 1000) / 10 : 0,
+        passPercentage: exam.passPercentage,
+        graderComment: '',
+      };
+
+      const submissions = await loadExamSubmissions();
+      submissions.unshift(submission);
+      await saveExamSubmissions(submissions);
+
+      // Return candidate-safe summary (without leaking hidden MC scores before grading)
+      res.status(201).json({
+        submission: hasSg1Access(req.rpUser!.role)
+          ? submission
+          : {
+              ...submission,
+              autoPoints: 0,
+              totalPoints: 0,
+              percentage: 0,
+              answers: submission.answers.map((a) => ({
+                questionId: a.questionId,
+                textAnswer: a.textAnswer,
+                selectedOptionIndex: a.selectedOptionIndex,
+              })),
+            },
+      });
+    } catch (error) {
+      console.error('Submit exam error:', error);
+      res.status(500).json({ error: 'Prüfung konnte nicht eingereicht werden.' });
+    }
+  });
+
+  app.get('/api/exams/my-submissions', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const submissions = await loadExamSubmissions();
+      const canSeeKeys = hasSg1Access(req.rpUser!.role);
+      const own = submissions
+        .filter((s) => s.userId === req.rpUser!.id)
+        .map((s) => {
+          if (canSeeKeys || s.status !== 'submitted') return s;
+          return {
+            ...s,
+            autoPoints: 0,
+            totalPoints: 0,
+            percentage: 0,
+            answers: s.answers.map((a) => ({
+              questionId: a.questionId,
+              textAnswer: a.textAnswer,
+              selectedOptionIndex: a.selectedOptionIndex,
+            })),
+          };
+        });
+      res.json({ submissions: own });
+    } catch (error) {
+      console.error('My submissions load error:', error);
+      res.status(500).json({ error: 'Eigene Prüfungen konnten nicht geladen werden.' });
+    }
+  });
+
+  app.get(
+    '/api/exams/submissions/all',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const submissions = await loadExamSubmissions();
+        res.json({ submissions });
+      } catch (error) {
+        console.error('All submissions load error:', error);
+        res.status(500).json({ error: 'Prüfungsabgaben konnten nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/exams/submissions/:id/grade',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const subId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const submissions = await loadExamSubmissions();
+        const submission = submissions.find((s) => s.id === subId);
+        if (!submission) {
+          res.status(404).json({ error: 'Prüfungsabgabe nicht gefunden.' });
+          return;
+        }
+        const exams = await loadExams();
+        const exam = exams.find((e) => e.id === submission.examId);
+        const questionMap = new Map<string, ExamQuestion>(
+          (exam?.questions || []).map((q) => [q.id, q])
+        );
+
+        const incomingGrades = Array.isArray(body.grades) ? body.grades : [];
+        const gradeMap = new Map<string, { awardedPoints?: number | null; graderNote?: string }>();
+        for (const g of incomingGrades) {
+          if (g && typeof g === 'object') {
+            const obj = g as Record<string, unknown>;
+            if (typeof obj.questionId === 'string') {
+              const pts =
+                obj.awardedPoints === null || obj.awardedPoints === ''
+                  ? null
+                  : Number(obj.awardedPoints);
+              gradeMap.set(obj.questionId, {
+                awardedPoints: pts !== null && Number.isFinite(pts) ? pts : null,
+                graderNote:
+                  typeof obj.graderNote === 'string' ? obj.graderNote.trim().slice(0, 400) : undefined,
+              });
+            }
+          }
+        }
+
+        let totalPoints = 0;
+        let maxPoints = 0;
+        for (const ans of submission.answers) {
+          const q = questionMap.get(ans.questionId);
+          const qMax = q ? q.maxPoints : 10;
+          maxPoints += qMax;
+          const patch = gradeMap.get(ans.questionId);
+          if (patch) {
+            if (patch.awardedPoints !== undefined) {
+              ans.awardedPoints =
+                patch.awardedPoints === null
+                  ? null
+                  : Math.max(0, Math.min(qMax, Math.round(patch.awardedPoints * 2) / 2));
+            }
+            if (patch.graderNote !== undefined) {
+              ans.graderNote = patch.graderNote;
+            }
+          }
+          if (typeof ans.awardedPoints === 'number' && Number.isFinite(ans.awardedPoints)) {
+            totalPoints += ans.awardedPoints;
+          }
+        }
+
+        if (maxPoints > 0) {
+          submission.maxPoints = maxPoints;
+        }
+        submission.totalPoints = Math.round(totalPoints * 2) / 2;
+        submission.percentage =
+          submission.maxPoints > 0
+            ? Math.round((submission.totalPoints / submission.maxPoints) * 1000) / 10
+            : 0;
+        if (typeof body.graderComment === 'string') {
+          submission.graderComment = body.graderComment.trim().slice(0, 1200);
+        }
+
+        const requestedStatus = body.status;
+        if (
+          requestedStatus === 'passed' ||
+          requestedStatus === 'failed' ||
+          requestedStatus === 'submitted'
+        ) {
+          submission.status = requestedStatus as ExamSubmissionStatus;
+        } else if (body.finalize === true) {
+          submission.status =
+            submission.percentage >= submission.passPercentage ? 'passed' : 'failed';
+        }
+
+        submission.gradedById = req.rpUser!.id;
+        submission.gradedByName = req.rpUser!.rpName;
+        submission.gradedAt = new Date().toISOString();
+
+        await saveExamSubmissions(submissions);
+        res.json({ submission });
+      } catch (error) {
+        console.error('Grade submission error:', error);
+        res.status(500).json({ error: 'Auswertung konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/exams/submissions/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const subId = String(req.params.id || '').trim();
+        const submissions = await loadExamSubmissions();
+        const idx = submissions.findIndex((s) => s.id === subId);
+        if (idx === -1) {
+          res.status(404).json({ error: 'Prüfungsabgabe nicht gefunden.' });
+          return;
+        }
+        submissions.splice(idx, 1);
+        await saveExamSubmissions(submissions);
+        res.json({ ok: true });
+      } catch (error) {
+        console.error('Delete submission error:', error);
+        res.status(500).json({ error: 'Prüfungsabgabe konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden' });
+  });
+
+  // Block direct unauthenticated static access to official certificate templates/PDFs
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const reqPath = (req.path || '').toLowerCase();
+    if (
+      reqPath.includes('b1-zertifikat-neu_') ||
+      reqPath.includes('urkunde_blanko')
+    ) {
+      res.status(403).json({ error: 'Zugriff nur für Administratoren.' });
+      return;
+    }
+    next();
   });
 
   if (!IS_PROD) {

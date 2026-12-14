@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { Building2, HeartPulse, Lock, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { DiscordButton } from './DiscordButton';
 
+import type { UserRole } from '../types/sg1AndExams';
+
+export type { UserRole };
 export type UserOrg = 'bf' | 'ukk';
 
 export interface RpUser {
@@ -9,7 +12,7 @@ export interface RpUser {
   rpName: string;
   rank: string;
   station: string;
-  role: 'admin' | 'user';
+  role: UserRole;
   org?: UserOrg;
   clockedIn?: boolean;
   clockedInAt?: string;

@@ -20,6 +20,11 @@ import {
 import type { Firefighter, FirefighterStatus, ScbaType } from '../types/asu';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
+import {
+  normalizeUserRole,
+  USER_ROLE_OPTIONS,
+  type UserRole,
+} from '../types/sg1AndExams';
 import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
 import { UkkQualificationsEditor } from './UkkQualificationsEditor';
 import type { VehicleRecord, VehicleStatus } from './VehiclesView';
@@ -91,7 +96,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const [uOrg, setUOrg] = useState<'bf' | 'ukk'>('bf');
   const [uRank, setURank] = useState('Brandmeister');
   const [uStation, setUStation] = useState('Feuerwache 2');
-  const [uRole, setURole] = useState<'user' | 'admin'>('user');
+  const [uRole, setURole] = useState<UserRole>('user');
   const [uRdPrimary, setURdPrimary] = useState('Notfallsanitäter (NotSan)');
   const [uRdQuals, setURdQuals] = useState<string[]>(['PHTLS / ITLS', 'ACLS / ALS']);
   const [uRdValidUntil, setURdValidUntil] = useState(DEFAULT_UKK_TRAINING_VALID_UNTIL);
@@ -532,11 +537,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   </label>
                   <select
                     value={uRole}
-                    onChange={(e) => setURole(e.target.value as 'user' | 'admin')}
+                    onChange={(e) => setURole(normalizeUserRole(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    <option value="user">Benutzer</option>
-                    <option value="admin">Administrator</option>
+                    {USER_ROLE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

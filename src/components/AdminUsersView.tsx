@@ -20,6 +20,12 @@ import {
   DEFAULT_UKK_TRAINING_VALID_UNTIL,
   getDefaultLastRdTrainingDate,
 } from '../data/ukkQualifications';
+import {
+  getUserRoleLabel,
+  normalizeUserRole,
+  USER_ROLE_OPTIONS,
+  type UserRole,
+} from '../types/sg1AndExams';
 import { EditRpUserModal } from './EditRpUserModal';
 import type { RpUser, UserOrg } from './RpLoginModal';
 import { UkkQualificationsEditor } from './UkkQualificationsEditor';
@@ -60,7 +66,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const [org, setOrg] = useState<UserOrg>(currentUser.org === 'ukk' ? 'ukk' : 'bf');
   const [rank, setRank] = useState('');
   const [station, setStation] = useState('');
-  const [role, setRole] = useState<'user' | 'admin'>('user');
+  const [role, setRole] = useState<UserRole>('user');
   const [createRdPrimary, setCreateRdPrimary] = useState('Notfallsanitäter (NotSan)');
   const [createRdQuals, setCreateRdQuals] = useState<string[]>(['PHTLS / ITLS', 'ACLS / ALS']);
   const [createRdValidUntil, setCreateRdValidUntil] = useState(DEFAULT_UKK_TRAINING_VALID_UNTIL);
@@ -405,10 +411,10 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     }
   };
 
-  const handleToggleRole = async (target: AdminUserRow) => {
+  const handleChangeRole = async (target: AdminUserRow, nextRole: UserRole) => {
+    if (nextRole === target.role) return;
     setError(null);
     setNotice(null);
-    const nextRole = target.role === 'admin' ? 'user' : 'admin';
     try {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}/role`, {
         method: 'PATCH',
@@ -426,6 +432,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setUsers((prev) =>
         prev.map((u) => (u.id === target.id ? { ...u, role: nextRole } : u))
       );
+      setNotice(`Rolle von „${target.rpName}“ auf ${getUserRoleLabel(nextRole)} geändert.`);
       onUsersChanged?.();
     } catch {
       setError('Verbindung zum Server fehlgeschlagen.');
@@ -717,11 +724,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             <label className="block text-[11px] text-slate-400 mb-1">Rolle</label>
             <select
               value={role}
-              onChange={(e) => setRole(e.target.value === 'admin' ? 'admin' : 'user')}
+              onChange={(e) => setRole(normalizeUserRole(e.target.value))}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
-              <option value="user">Einsatzkraft</option>
-              <option value="admin">Administrator</option>
+              {USER_ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -917,10 +927,16 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
                             u.role === 'admin'
                               ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              : u.role === 'sg1'
+                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              : u.role === 'sg2'
+                              ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                              : u.role === 'sg3'
+                              ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
                               : 'bg-slate-800 text-slate-300'
                           }`}
                         >
-                          {u.role === 'admin' ? 'Administrator' : 'Einsatzkraft'}
+                          {getUserRoleLabel(u.role)}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-400">
@@ -966,14 +982,21 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleRole(u)}
+                        <select
+                          aria-label={`Rolle für ${u.rpName} ändern`}
+                          value={normalizeUserRole(u.role)}
                           disabled={isSelf}
-                          className="px-2.5 py-1 rounded border border-slate-700 bg-slate-950 hover:bg-slate-800 disabled:opacity-40 text-[11px] text-slate-200 transition-colors"
+                          onChange={(e) =>
+                            void handleChangeRole(u, normalizeUserRole(e.target.value))
+                          }
+                          className="px-2 py-1 rounded border border-slate-700 bg-slate-950 hover:border-slate-600 disabled:opacity-40 text-[11px] text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
                         >
-                          {u.role === 'admin' ? 'Zu Einsatzkraft' : 'Zum Admin'}
-                        </button>
+                          {USER_ROLE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.shortLabel}
+                            </option>
+                          ))}
+                        </select>
 
                         {isConfirming ? (
                           <span className="inline-flex items-center gap-1.5">
@@ -1119,7 +1142,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             const normalized: AdminUserRow = {
               ...editingUser,
               ...updated,
-              role: updated.role === 'admin' ? 'admin' : 'user',
+              role: normalizeUserRole(updated.role),
               org: updated.org === 'ukk' ? 'ukk' : 'bf',
             };
             setUsers((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));

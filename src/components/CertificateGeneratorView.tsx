@@ -13,11 +13,12 @@ import {
 import type { Firefighter } from '../types/asu';
 
 interface CertificateGeneratorViewProps {
+  rpToken: string;
   registeredUsers?: { rpName: string; rank?: string }[];
   firefighters?: Firefighter[];
 }
 
-const TEMPLATE_SRC = '/assets/aistudio/urkunde_blanko.png';
+const ADMIN_TEMPLATE_ENDPOINT = '/api/admin/certificate-template';
 const CANVAS_WIDTH = 1700;
 const CANVAS_HEIGHT = 2200;
 
@@ -35,7 +36,7 @@ const COURSE_PRESETS = [
   'Notfallsanitäter (NotSan)',
 ];
 
-type CourseFontStyle = 'script' | 'classic';
+type CourseFontStyle = 'serif' | 'italic' | 'modern';
 type TextScalePreset = 'compact' | 'normal' | 'large';
 
 function getTodayIsoDate(): string {
@@ -172,13 +173,14 @@ function drawFittedText(
 }
 
 export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> = ({
+  rpToken,
   registeredUsers = [],
   firefighters = [],
 }) => {
   const [participantName, setParticipantName] = useState('');
   const [courseName, setCourseName] = useState('B1 - Grundausbildung BF');
   const [completionDateIso, setCompletionDateIso] = useState<string>(() => getTodayIsoDate());
-  const [courseFontStyle, setCourseFontStyle] = useState<CourseFontStyle>('script');
+  const [courseFontStyle, setCourseFontStyle] = useState<CourseFontStyle>('serif');
   const [textScale, setTextScale] = useState<TextScalePreset>('normal');
 
   const [templateImg, setTemplateImg] = useState<HTMLImageElement | null>(null);
@@ -221,27 +223,59 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
     return list.sort((a, b) => a.label.localeCompare(b.label, 'de'));
   }, [registeredUsers, firefighters]);
 
-  // Load blank certificate template image
+  // Load blank certificate template exclusively through the admin-protected API
   useEffect(() => {
     let active = true;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (active) {
-        setTemplateImg(img);
-        setTemplateError(null);
+    let objectUrl: string | null = null;
+    const controller = new AbortController();
+
+    const loadAdminTemplate = async () => {
+      try {
+        const res = await fetch(ADMIN_TEMPLATE_ENDPOINT, {
+          headers: { Authorization: `Bearer ${rpToken}` },
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error(
+            res.status === 403 || res.status === 401
+              ? 'Zugriff auf die Urkundenvorlage nur für Administratoren.'
+              : 'Blanko-Urkundenvorlage konnte nicht geladen werden.'
+          );
+        }
+        const blob = await res.blob();
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          if (active) {
+            setTemplateImg(img);
+            setTemplateError(null);
+          }
+        };
+        img.onerror = () => {
+          if (active) {
+            setTemplateError('Blanko-Urkundenvorlage konnte nicht dekodiert werden.');
+          }
+        };
+        img.src = objectUrl;
+      } catch (err) {
+        if (!active || controller.signal.aborted) return;
+        setTemplateError(
+          err instanceof Error
+            ? err.message
+            : 'Blanko-Urkundenvorlage konnte nicht geladen werden.'
+        );
       }
     };
-    img.onerror = () => {
-      if (active) {
-        setTemplateError('Blanko-Urkundenvorlage konnte nicht geladen werden.');
-      }
-    };
-    img.src = TEMPLATE_SRC;
+
+    void loadAdminTemplate();
+
     return () => {
       active = false;
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, []);
+  }, [rpToken]);
 
   // Ensure certificate fonts are ready before drawing
   useEffect(() => {
@@ -251,7 +285,8 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
         if ('fonts' in document) {
           await Promise.allSettled([
             document.fonts.load('700 64px "Outfit"'),
-            document.fonts.load('700 68px "Dancing Script"'),
+            document.fonts.load('700 56px "Playfair Display"'),
+            document.fonts.load('italic 700 56px "Playfair Display"'),
             document.fonts.load('600 38px "Public Sans"'),
           ]);
           await document.fonts.ready;
@@ -309,16 +344,27 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
       const trimmedCourse = courseName.trim();
       if (trimmedCourse) {
         ctx.fillStyle = '#111111';
-        if (courseFontStyle === 'script') {
+        if (courseFontStyle === 'serif') {
           drawFittedText(
             ctx,
             trimmedCourse,
             centerX,
-            1360,
+            1356,
             1020,
-            (size) => `700 ${size}px "Dancing Script", Georgia, cursive`,
-            Math.round(68 * scaleFactor),
-            34
+            (size) => `700 ${size}px "Playfair Display", Georgia, serif`,
+            Math.round(54 * scaleFactor),
+            30
+          );
+        } else if (courseFontStyle === 'italic') {
+          drawFittedText(
+            ctx,
+            trimmedCourse,
+            centerX,
+            1356,
+            1020,
+            (size) => `italic 700 ${size}px "Playfair Display", Georgia, serif`,
+            Math.round(54 * scaleFactor),
+            30
           );
         } else {
           drawFittedText(
@@ -454,7 +500,7 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
     setParticipantName('');
     setCourseName('B1 - Grundausbildung BF');
     setCompletionDateIso(getTodayIsoDate());
-    setCourseFontStyle('script');
+    setCourseFontStyle('serif');
     setTextScale('normal');
   };
 
@@ -645,25 +691,36 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
             <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
               <button
                 type="button"
-                onClick={() => setCourseFontStyle('script')}
+                onClick={() => setCourseFontStyle('serif')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  courseFontStyle === 'script'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Schreibschrift
-              </button>
-              <button
-                type="button"
-                onClick={() => setCourseFontStyle('classic')}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  courseFontStyle === 'classic'
+                  courseFontStyle === 'serif'
                     ? 'bg-slate-800 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 Klassisch
+              </button>
+              <button
+                type="button"
+                onClick={() => setCourseFontStyle('italic')}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  courseFontStyle === 'italic'
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Kursiv
+              </button>
+              <button
+                type="button"
+                onClick={() => setCourseFontStyle('modern')}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  courseFontStyle === 'modern'
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Modern
               </button>
             </div>
 

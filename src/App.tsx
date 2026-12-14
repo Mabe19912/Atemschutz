@@ -14,6 +14,7 @@ import {
   FolderOpen,
   FolderPlus,
   GitFork,
+  GraduationCap,
   HeartPulse,
   Home,
   Lock,
@@ -42,6 +43,7 @@ import { CertificateGeneratorView } from './components/CertificateGeneratorView'
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
+import { ExamsView } from './components/ExamsView';
 import { FeedbackInboxView } from './components/FeedbackInboxView';
 import { FestiveTickerBanner } from './components/FestiveTickerBanner';
 import { FloatingFeedbackWidget } from './components/FloatingFeedbackWidget';
@@ -61,6 +63,7 @@ import { NotrufabfrageView, type TriageTransferPayload } from './components/Notr
 import { OrganigrammView } from './components/OrganigrammView';
 import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
+import { Sg1FilesView } from './components/Sg1FilesView';
 import { SquadCard } from './components/SquadCard';
 import { StartPageView } from './components/StartPageView';
 import { TacticalMapView, createEmptyTacticalMap } from './components/TacticalMapView';
@@ -96,6 +99,10 @@ import {
   DEFAULT_WATCH_ROSTER_STATE,
   type WatchRosterState,
 } from './data/watchRosterStructure';
+import {
+  getUserRoleLabel,
+  hasSg1Access,
+} from './types/sg1AndExams';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
 import {
   archiveCloudIncident,
@@ -154,6 +161,8 @@ type ActiveTab =
   | 'logs'
   | 'personnel'
   | 'organigramm'
+  | 'sg1_ablage'
+  | 'pruefungen'
   | 'urkundengenerator'
   | 'vehicles'
   | 'watch_roster'
@@ -165,7 +174,13 @@ type ActiveTab =
   | 'feedback_inbox'
   | 'admin';
 
-const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }[] = [
+const NAV_ITEMS: {
+  key: ActiveTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  adminOnly?: boolean;
+  sg1Only?: boolean;
+}[] = [
   { key: 'home', label: 'Startseite', icon: Home },
   { key: 'dispatch', label: 'Leitstelle', icon: BellRing },
   { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall },
@@ -176,7 +191,9 @@ const NAV_ITEMS: { key: ActiveTab; label: string; icon: React.ComponentType<{ cl
   { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
   { key: 'organigramm', label: 'Organigramm', icon: GitFork },
-  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award },
+  { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap },
+  { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
+  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
   { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
@@ -193,13 +210,16 @@ const UKK_NAV_ITEMS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
+  sg1Only?: boolean;
 }[] = [
   { key: 'ukk_home', label: 'Startseite UKK', icon: Home },
   { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users },
   { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork },
-  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award },
+  { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap },
+  { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
+  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
@@ -308,6 +328,8 @@ export default function App() {
   const [pendingDispatchDraft, setPendingDispatchDraft] =
     useState<TriageTransferPayload | null>(null);
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
+  const [sg1FilesRefreshSignal, setSg1FilesRefreshSignal] = useState(0);
+  const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
   const [lastDutyDurationMs, setLastDutyDurationMs] = useState<number | null>(null);
   const [cloudClockedInAt, setCloudClockedInAt] = useState<string>('');
@@ -1234,6 +1256,8 @@ export default function App() {
       | 'ukk_documents:updated'
       | 'organigramm:updated'
       | 'asu_state:updated'
+      | 'sg1_files:updated'
+      | 'exams:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -1262,6 +1286,10 @@ export default function App() {
       void refreshOrganigramm(rpToken, true);
     } else if (eventType === 'asu_state:updated') {
       void refreshSharedAsuState(rpToken, true);
+    } else if (eventType === 'sg1_files:updated') {
+      setSg1FilesRefreshSignal((n) => n + 1);
+    } else if (eventType === 'exams:updated') {
+      setExamsRefreshSignal((n) => n + 1);
     }
   };
 
@@ -2930,12 +2958,30 @@ export default function App() {
       : null;
 
   const selectTab = (tab: ActiveTab) => {
+    if (
+      (tab === 'admin' || tab === 'create_user' || tab === 'urkundengenerator') &&
+      rpUser?.role !== 'admin'
+    ) {
+      return;
+    }
+    if (tab === 'sg1_ablage' && !hasSg1Access(rpUser?.role)) {
+      return;
+    }
     setActivePortal('bf');
     setActiveTab(tab);
     setMobileMenuOpen(false);
   };
 
   const selectUkkTab = (tab: UkkTab) => {
+    if (
+      (tab === 'ukk_admin' || tab === 'ukk_urkundengenerator') &&
+      rpUser?.role !== 'admin'
+    ) {
+      return;
+    }
+    if (tab === 'ukk_sg1_ablage' && !hasSg1Access(rpUser?.role)) {
+      return;
+    }
     setActivePortal('ukk');
     setUkkTab(tab);
     setMobileMenuOpen(false);
@@ -2996,10 +3042,14 @@ export default function App() {
   };
 
   const visibleNavItems = NAV_ITEMS.filter(
-    (item) => !item.adminOnly || rpUser?.role === 'admin'
+    (item) =>
+      (!item.adminOnly || rpUser?.role === 'admin') &&
+      (!item.sg1Only || hasSg1Access(rpUser?.role))
   );
   const visibleUkkNavItems = UKK_NAV_ITEMS.filter(
-    (item) => !item.adminOnly || rpUser?.role === 'admin'
+    (item) =>
+      (!item.adminOnly || rpUser?.role === 'admin') &&
+      (!item.sg1Only || hasSg1Access(rpUser?.role))
   );
 
   const currentNavLabel =
@@ -3149,7 +3199,9 @@ export default function App() {
         <div className="p-4 border-t border-slate-800 space-y-2">
           <div className="text-[11px] text-slate-400 truncate">
             {rpUser
-              ? `RP: ${rpUser.rpName} · ${rpUser.org === 'ukk' ? 'UKK' : 'BF'}${rpUser.role === 'admin' ? ' · Admin' : ''}`
+              ? `RP: ${rpUser.rpName} · ${rpUser.org === 'ukk' ? 'UKK' : 'BF'}${
+                  rpUser.role !== 'user' ? ` · ${getUserRoleLabel(rpUser.role)}` : ''
+                }`
               : isCloudMode
               ? `Sync: ${user?.email}`
               : 'Modus: Lokalspeicher'}
@@ -3608,12 +3660,32 @@ export default function App() {
                 />
               )}
 
-              {ukkTab === 'ukk_urkundengenerator' && (
-                <CertificateGeneratorView
-                  registeredUsers={registeredUsers}
-                  firefighters={firefighters}
+              {ukkTab === 'ukk_sg1_ablage' &&
+                hasSg1Access(rpUser?.role) &&
+                rpToken && (
+                  <Sg1FilesView
+                    rpToken={rpToken}
+                    refreshSignal={sg1FilesRefreshSignal}
+                  />
+                )}
+
+              {ukkTab === 'ukk_pruefungen' && rpUser && rpToken && (
+                <ExamsView
+                  rpToken={rpToken}
+                  rpUser={rpUser}
+                  refreshSignal={examsRefreshSignal}
                 />
               )}
+
+              {ukkTab === 'ukk_urkundengenerator' &&
+                rpUser?.role === 'admin' &&
+                rpToken && (
+                  <CertificateGeneratorView
+                    rpToken={rpToken}
+                    registeredUsers={registeredUsers}
+                    firefighters={firefighters}
+                  />
+                )}
 
               {ukkTab === 'ukk_notruf' && <UkkNotrufabfrageView />}
 
@@ -4286,12 +4358,32 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'urkundengenerator' && (
-            <CertificateGeneratorView
-              registeredUsers={registeredUsers}
-              firefighters={firefighters}
+          {activeTab === 'sg1_ablage' &&
+            hasSg1Access(rpUser?.role) &&
+            rpToken && (
+              <Sg1FilesView
+                rpToken={rpToken}
+                refreshSignal={sg1FilesRefreshSignal}
+              />
+            )}
+
+          {activeTab === 'pruefungen' && rpUser && rpToken && (
+            <ExamsView
+              rpToken={rpToken}
+              rpUser={rpUser}
+              refreshSignal={examsRefreshSignal}
             />
           )}
+
+          {activeTab === 'urkundengenerator' &&
+            rpUser?.role === 'admin' &&
+            rpToken && (
+              <CertificateGeneratorView
+                rpToken={rpToken}
+                registeredUsers={registeredUsers}
+                firefighters={firefighters}
+              />
+            )}
 
           {activeTab === 'gefahrgut' && <HazmatDatabaseView />}
 

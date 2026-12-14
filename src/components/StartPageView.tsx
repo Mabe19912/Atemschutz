@@ -9,8 +9,10 @@ import {
   Clock,
   Cloud,
   Droplets,
+  FolderOpen,
   FolderPlus,
   Gauge,
+  GraduationCap,
   HeartPulse,
   LogIn,
   LogOut,
@@ -35,6 +37,7 @@ import type {
   OpenIncidentSession,
   Squad,
 } from '../types/asu';
+import { getUserRoleLabel, hasSg1Access } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
 import { StartPageVehicleTabs } from './StartPageVehicleTabs';
@@ -111,6 +114,8 @@ interface StartPageViewProps {
       | 'create_personnel'
       | 'create_vehicle'
       | 'create_user'
+      | 'pruefungen'
+      | 'sg1_ablage'
       | 'archive'
       | 'admin'
   ) => void;
@@ -278,7 +283,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               <div className="text-xs text-slate-400 truncate">
                 {rpUser
                   ? `${rpUser.rank ? `${rpUser.rank} ` : ''}${rpUser.rpName}${
-                      rpUser.role === 'admin' ? ' · Administrator' : ''
+                      rpUser.role !== 'user' ? ` · ${getUserRoleLabel(rpUser.role)}` : ''
                     }`
                   : isCloudMode
                   ? `Cloud-Sync (${userEmail})`
@@ -430,6 +435,15 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               <span>RP-Login</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => onNavigate('pruefungen')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-sky-600/70 bg-sky-950/50 hover:bg-sky-900/60 text-sm font-semibold text-sky-100 transition-colors"
+          >
+            <GraduationCap className="w-4 h-4 text-sky-400" />
+            <span>Prüfungen</span>
+          </button>
 
           <DiscordButton label="Discord" />
         </div>
@@ -701,6 +715,42 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
             </div>
             <ArrowRight className="w-4 h-4 text-red-400 shrink-0 mt-1" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('pruefungen')}
+            className="text-left rounded-xl border border-sky-600/50 bg-slate-900 hover:border-sky-500 p-5 transition-colors flex items-start justify-between gap-4"
+          >
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                <GraduationCap className="w-4 h-4 text-sky-400" />
+                <span>Prüfungen & Theorie-Abnahme</span>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Theorieprüfungen wie BF-B4 Zugführer direkt online ablegen. Auswertung durch Admins und Sachgebiet 1.
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-sky-400 shrink-0 mt-1" />
+          </button>
+
+          {hasSg1Access(rpUser?.role) && (
+            <button
+              type="button"
+              onClick={() => onNavigate('sg1_ablage')}
+              className="text-left rounded-xl border border-emerald-600/50 bg-slate-900 hover:border-emerald-500 p-5 transition-colors flex items-start justify-between gap-4"
+            >
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                  <FolderOpen className="w-4 h-4 text-emerald-400" />
+                  <span>Dateiablage SG 1</span>
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Geschützte Ordnerstruktur für PDFs und Google-Links der Feuerwehrschule (nur Admins & Mitarbeiter SG 1).
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0 mt-1" />
+            </button>
+          )}
 
           <button
             type="button"
