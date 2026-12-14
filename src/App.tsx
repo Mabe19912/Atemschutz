@@ -189,71 +189,81 @@ type ActiveTab =
   | 'feedback_inbox'
   | 'admin';
 
+type NavSection = 'einsatz' | 'verwaltung';
+
 const NAV_ITEMS: {
   key: ActiveTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  section: NavSection;
   adminOnly?: boolean;
   superAdminOnly?: boolean;
   sg1Only?: boolean;
   sg2Only?: boolean;
 }[] = [
-  { key: 'home', label: 'Startseite', icon: Home },
-  { key: 'dispatch', label: 'Leitstelle', icon: BellRing },
-  { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall },
-  { key: 'lagekarte_fw', label: 'Lagekarte FW', icon: MapIcon },
-  { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
-  { key: 'gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
-  { key: 'monitor', label: 'Überwachung', icon: Activity },
-  { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList },
-  { key: 'personnel', label: 'Personal & Geräte', icon: Users },
-  { key: 'organigramm', label: 'Organigramm', icon: GitFork },
-  { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap },
-  { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, superAdminOnly: true },
-  { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
-  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
-  { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
-  { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, sg2Only: true },
-  { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, sg2Only: true },
-  { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
-  { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
-  { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
-  { key: 'create_personnel', label: 'Personal anlegen', icon: UserPlus },
-  { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus },
-  { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, adminOnly: true },
-  { key: 'archive', label: 'Archiv & Rechner', icon: Archive },
-  { key: 'feedback_inbox', label: 'Feedback-Auswertung', icon: Lock },
-  { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
+  // Linke Taskleiste: Einsatzdienst
+  { key: 'home', label: 'Startseite', icon: Home, section: 'einsatz' },
+  { key: 'dispatch', label: 'Leitstelle', icon: BellRing, section: 'einsatz' },
+  { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall, section: 'einsatz' },
+  { key: 'lagekarte_fw', label: 'Lagekarte FW', icon: MapIcon, section: 'einsatz' },
+  { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz' },
+  { key: 'gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz' },
+  { key: 'monitor', label: 'Überwachung', icon: Activity, section: 'einsatz' },
+  { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList, section: 'einsatz' },
+  { key: 'watch_roster', label: 'Wacheinteilung', icon: Network, section: 'einsatz' },
+  { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz' },
+  { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz' },
+
+  // Rechte Taskleiste: Verwaltung
+  { key: 'personnel', label: 'Personal & Geräte', icon: Users, section: 'verwaltung' },
+  { key: 'organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung' },
+  { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung' },
+  { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', superAdminOnly: true },
+  { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', sg1Only: true },
+  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', adminOnly: true },
+  { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', sg2Only: true },
+  { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', sg2Only: true },
+  { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', sg2Only: true },
+  { key: 'duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung' },
+  { key: 'create_personnel', label: 'Personal anlegen', icon: UserPlus, section: 'verwaltung' },
+  { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus, section: 'verwaltung' },
+  { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, section: 'verwaltung', adminOnly: true },
+  { key: 'feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung' },
+  { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', adminOnly: true },
 ];
 
 const UKK_NAV_ITEMS: {
   key: UkkTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  section: NavSection;
   adminOnly?: boolean;
   superAdminOnly?: boolean;
   sg1Only?: boolean;
   sg2Only?: boolean;
 }[] = [
-  { key: 'ukk_home', label: 'Startseite UKK', icon: Home },
-  { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
-  { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network },
-  { key: 'ukk_personnel', label: 'Personal UKK', icon: Users },
-  { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork },
-  { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap },
-  { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, superAdminOnly: true },
-  { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
-  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
-  { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
-  { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, sg2Only: true },
-  { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, sg2Only: true },
-  { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
-  { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
-  { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
-  { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen },
-  { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock },
-  { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock },
-  { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, adminOnly: true },
+  // Linke Taskleiste: Einsatzdienst (UKK)
+  { key: 'ukk_home', label: 'Startseite UKK', icon: Home, section: 'einsatz' },
+  { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz' },
+  { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz' },
+  { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz' },
+  { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz' },
+  { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'einsatz' },
+
+  // Rechte Taskleiste: Verwaltung (UKK)
+  { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung' },
+  { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung' },
+  { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung' },
+  { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', superAdminOnly: true },
+  { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', sg1Only: true },
+  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', adminOnly: true },
+  { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', sg2Only: true },
+  { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', sg2Only: true },
+  { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', sg2Only: true },
+  { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung' },
+  { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung' },
+  { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung' },
+  { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', adminOnly: true },
 ];
 
 const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsign, idx) => {
@@ -3129,6 +3139,9 @@ export default function App() {
       (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
       (!item.sg2Only || hasSg2Access(rpUser?.role))
   );
+  const visibleLeftNavItems = visibleNavItems.filter((item) => item.section === 'einsatz');
+  const visibleRightNavItems = visibleNavItems.filter((item) => item.section === 'verwaltung');
+
   const visibleUkkNavItems = UKK_NAV_ITEMS.filter(
     (item) =>
       (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
@@ -3136,6 +3149,8 @@ export default function App() {
       (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
       (!item.sg2Only || hasSg2Access(rpUser?.role))
   );
+  const visibleUkkLeftNavItems = visibleUkkNavItems.filter((item) => item.section === 'einsatz');
+  const visibleUkkRightNavItems = visibleUkkNavItems.filter((item) => item.section === 'verwaltung');
 
   const currentNavLabel =
     activePortal === 'ukk'
@@ -3203,16 +3218,21 @@ export default function App() {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <FestiveTickerBanner />
       <div className="flex-1 flex min-w-0">
-      {/* Left Vertical Sidebar (Taskleiste links untereinander — getrennt für BF Köln & Unfallklinikum Köln) */}
-      <aside className="no-print hidden md:flex md:flex-col md:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-9 h-[calc(100vh-2.25rem)]">
+      {/* Left Vertical Sidebar: Einsatzdienst (links) */}
+      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-9 h-[calc(100vh-2.25rem)]">
         <div className="px-5 h-16 flex items-center justify-between border-b border-slate-800">
           {activePortal === 'bf' ? (
             <button
               type="button"
               onClick={() => selectTab('home')}
-              className="font-display text-lg font-bold tracking-tight text-white hover:text-amber-400 transition-colors whitespace-nowrap"
+              className="text-left group"
             >
-              BF Köln · ASÜ
+              <div className="font-display text-lg font-bold tracking-tight text-white group-hover:text-amber-400 transition-colors whitespace-nowrap leading-tight">
+                BF Köln · ASÜ
+              </div>
+              <div className="text-[11px] font-medium text-amber-400/90 leading-tight mt-0.5">
+                Einsatzdienst
+              </div>
             </button>
           ) : (
             <button
@@ -3223,16 +3243,16 @@ export default function App() {
               <div className="font-display text-base font-bold tracking-tight text-white group-hover:text-rose-400 transition-colors leading-tight">
                 Unfallklinikum Köln
               </div>
-              <div className="text-[10px] font-mono text-rose-400 uppercase tracking-wider">
-                Rettungsdienst
+              <div className="text-[11px] font-medium text-rose-400 leading-tight mt-0.5">
+                Einsatzdienst · RD
               </div>
             </button>
           )}
         </div>
 
-        <nav className="flex-1 px-3 py-4 flex flex-col gap-1 overflow-y-auto" aria-label="Hauptnavigation">
+        <nav className="flex-1 px-3 py-4 flex flex-col gap-1 overflow-y-auto" aria-label="Einsatzdienst-Navigation">
           {activePortal === 'bf'
-            ? visibleNavItems.map((item) => {
+            ? visibleLeftNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.key;
                 return (
@@ -3258,7 +3278,7 @@ export default function App() {
                   </button>
                 );
               })
-            : visibleUkkNavItems.map((item) => {
+            : visibleUkkLeftNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = ukkTab === item.key;
                 return (
@@ -3345,8 +3365,11 @@ export default function App() {
               </button>
             </div>
             <nav className="flex-1 p-3 flex flex-col gap-1 overflow-y-auto">
+              <div className="px-3 pt-1 pb-1.5 text-[11px] font-semibold text-amber-400/90">
+                Einsatzdienst
+              </div>
               {activePortal === 'bf'
-                ? visibleNavItems.map((item) => {
+                ? visibleLeftNavItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeTab === item.key;
                     return (
@@ -3361,11 +3384,11 @@ export default function App() {
                         }`}
                       >
                         <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
-                        <span>{item.label}</span>
+                        <span className="truncate">{item.label}</span>
                       </button>
                     );
                   })
-                : visibleUkkNavItems.map((item) => {
+                : visibleUkkLeftNavItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = ukkTab === item.key;
                     return (
@@ -3380,7 +3403,50 @@ export default function App() {
                         }`}
                       >
                         <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-rose-400' : 'text-slate-500'}`} />
-                        <span>{item.label}</span>
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+
+              <div className="mt-3 pt-3 border-t border-slate-800 px-3 pb-1.5 text-[11px] font-semibold text-sky-400/90">
+                Verwaltung
+              </div>
+              {activePortal === 'bf'
+                ? visibleRightNavItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => selectTab(item.key)}
+                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                          isActive
+                            ? 'bg-slate-800 text-white'
+                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })
+                : visibleUkkRightNavItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = ukkTab === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => selectUkkTab(item.key)}
+                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                          isActive
+                            ? 'bg-rose-950/60 text-white'
+                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-rose-400' : 'text-slate-500'}`} />
+                        <span className="truncate">{item.label}</span>
                       </button>
                     );
                   })}
@@ -3514,9 +3580,9 @@ export default function App() {
           </div>
         </header>
 
-        {/* Portal-Wechselbutton + Gefahrgutdatenbank-Button (links neben dem Ticker) + Ticker / WELT News */}
+        {/* Portal-Wechselbutton + Gefahrgutdatenbank-Button + Ticker / WELT News */}
         <div className="no-print relative w-full pt-3">
-          <div className="max-w-[1200px] mx-auto px-6 pb-2.5 min-[1720px]:pb-0 min-[1720px]:max-w-none min-[1720px]:px-0 min-[1720px]:absolute min-[1720px]:left-4 min-[1720px]:top-3 min-[1720px]:z-20 flex flex-col items-start gap-2">
+          <div className="max-w-[1200px] mx-auto px-6 pb-2.5 min-[1960px]:pb-0 min-[1960px]:max-w-none min-[1960px]:px-0 min-[1960px]:absolute min-[1960px]:left-4 min-[1960px]:top-3 min-[1960px]:z-20 flex flex-row flex-wrap min-[1960px]:flex-col items-start gap-2">
             <button
               type="button"
               onClick={togglePortal}
@@ -4586,6 +4652,84 @@ export default function App() {
           </span>
         </footer>
       </div>
+
+      {/* Right Vertical Sidebar: Verwaltung (rechts) */}
+      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-l border-slate-800 bg-slate-950 sticky top-9 h-[calc(100vh-2.25rem)]">
+        <div className="px-5 h-16 flex flex-col justify-center border-b border-slate-800">
+          <div className="font-display text-base font-bold tracking-tight text-white leading-tight">
+            Verwaltung
+          </div>
+          <div className="text-[11px] font-medium text-slate-400 leading-tight mt-0.5 truncate">
+            Personal · Prüfungen · Urkunden
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 pb-6 flex flex-col gap-1 overflow-y-auto" aria-label="Verwaltungs-Navigation">
+          {activePortal === 'bf'
+            ? visibleRightNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => selectTab(item.key)}
+                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                      isActive
+                        ? 'bg-slate-800 text-white'
+                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive
+                            ? item.superAdminOnly
+                              ? 'text-violet-400'
+                              : 'text-amber-400'
+                            : item.superAdminOnly
+                            ? 'text-violet-400/80'
+                            : 'text-slate-500'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                  </button>
+                );
+              })
+            : visibleUkkRightNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = ukkTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => selectUkkTab(item.key)}
+                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                      isActive
+                        ? 'bg-rose-950/60 border border-rose-800/60 text-white'
+                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive
+                            ? item.superAdminOnly
+                              ? 'text-violet-400'
+                              : 'text-rose-400'
+                            : item.superAdminOnly
+                            ? 'text-violet-400/80'
+                            : 'text-slate-500'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
+        </nav>
+      </aside>
 
       {/* Modals */}
       {showLoginModal && (

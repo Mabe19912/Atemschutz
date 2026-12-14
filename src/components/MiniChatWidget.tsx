@@ -286,7 +286,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   return (
     <aside
       aria-label="Funk-Chat"
-      className="no-print fixed bottom-3 right-3 z-40 w-[332px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-700 bg-slate-900/95 shadow-2xl backdrop-blur-sm overflow-hidden"
+      className="no-print fixed bottom-3 right-3 md:right-[15.75rem] xl:right-[16.75rem] z-40 w-[332px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-700 bg-slate-900/95 shadow-2xl backdrop-blur-sm overflow-hidden"
     >
       {/* Kompakte Chat-Kopfzeile mit aktueller Uhrzeit + Refresh/Leeren Button */}
       <div

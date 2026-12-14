@@ -149,7 +149,7 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="no-print fixed bottom-4 left-4 md:left-[17rem] z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500/60 bg-slate-900/95 hover:bg-amber-500 text-amber-300 hover:text-slate-950 shadow-xl backdrop-blur-sm text-xs font-semibold transition-colors whitespace-nowrap"
+        className="no-print fixed bottom-4 left-4 md:left-[16rem] xl:left-[17rem] z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500/60 bg-slate-900/95 hover:bg-amber-500 text-amber-300 hover:text-slate-950 shadow-xl backdrop-blur-sm text-xs font-semibold transition-colors whitespace-nowrap"
         aria-label="Kollegen-Feedback öffnen"
       >
         <MessageSquarePlus className="w-4 h-4 shrink-0" />
