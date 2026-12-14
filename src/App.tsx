@@ -60,6 +60,7 @@ import {
   ClockInEasterEggOverlay,
   type ClockInEasterEggTrigger,
 } from './components/ClockInEasterEggOverlay';
+import { CoffeeCounterMug } from './components/CoffeeCounterMug';
 import { FmePagerModal } from './components/FmePagerModal';
 import { HazmatDatabaseView } from './components/HazmatDatabaseView';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
@@ -3481,6 +3482,7 @@ export default function App() {
                 <span>{user || rpUser ? 'Abmelden' : 'RP-Login'}</span>
               </button>
             </div>
+            <CoffeeCounterMug storageScope={rpUser?.id || user?.email || 'default'} />
           </aside>
         </div>
       )}
@@ -4732,6 +4734,8 @@ export default function App() {
                 );
               })}
         </nav>
+
+        <CoffeeCounterMug storageScope={rpUser?.id || user?.email || 'default'} />
       </aside>
 
       {/* Modals */}

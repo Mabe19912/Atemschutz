@@ -196,6 +196,105 @@
   will-change: opacity;
 }
 
+/* Kurzes Blaulicht-Aufblitzen auf der Kaffeezähler-Tasse beim Klick */
+@keyframes coffee-blaulicht-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.55);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.45);
+  }
+  26% {
+    opacity: 0.15;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.55);
+  }
+  62% {
+    opacity: 0.18;
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+  78% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(1.38);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+}
+
+@keyframes coffee-blaulicht-glow {
+  0%, 100% {
+    opacity: 0;
+  }
+  14%, 42%, 78% {
+    opacity: 0.72;
+  }
+  26%, 62% {
+    opacity: 0.12;
+  }
+}
+
+@keyframes coffee-plus-one {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(1.05);
+  }
+}
+
+@keyframes coffee-steam-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(3px) scale(0.85);
+  }
+  30% {
+    opacity: 0.75;
+    transform: translateY(-3px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px) scale(1.12);
+  }
+}
+
+.coffee-blaulicht-left {
+  animation: coffee-blaulicht-burst 0.95s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.coffee-blaulicht-right {
+  animation: coffee-blaulicht-burst 0.95s ease-out 0.08s forwards;
+  will-change: transform, opacity;
+}
+
+.coffee-blaulicht-halo {
+  animation: coffee-blaulicht-glow 0.95s ease-out forwards;
+  will-change: opacity;
+}
+
+.coffee-plus-one-pop {
+  animation: coffee-plus-one 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.coffee-steam-puff {
+  animation: coffee-steam-rise 0.95s ease-out forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .festive-marquee-track,
   .blaulicht-flash,
@@ -208,7 +307,12 @@
   .frontblitzer-led,
   .blaulicht-spill,
   .blaulicht-spill-rtw,
-  .blaulicht-spill-drehspiegel {
+  .blaulicht-spill-drehspiegel,
+  .coffee-blaulicht-left,
+  .coffee-blaulicht-right,
+  .coffee-blaulicht-halo,
+  .coffee-plus-one-pop,
+  .coffee-steam-puff {
     animation: none;
   }
 }
