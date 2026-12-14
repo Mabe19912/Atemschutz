@@ -57,6 +57,7 @@ export type UkkTab =
   | 'ukk_sg1_ablage'
   | 'ukk_pruefungen'
   | 'ukk_urkundengenerator'
+  | 'ukk_befoerderungsurkunden'
   | 'ukk_notruf'
   | 'ukk_gefahrgut'
   | 'ukk_todesfeststellung'

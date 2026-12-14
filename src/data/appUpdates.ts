@@ -7,7 +7,7 @@ export interface AppUpdateEntry {
 }
 
 export const APP_UPDATES_META = {
-  version: 'Update 13.12.2026',
+  version: 'Update 14.12.2026',
   label: 'BF Köln & Unfallklinikum Köln',
 };
 
@@ -16,6 +16,13 @@ export const APP_UPDATES_META = {
  * Wird bei jedem App-Update automatisch mitgepflegt und oben angezeigt.
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
+  {
+    id: 'befoerderungsurkunden-sg2-admins',
+    accent: 'emerald',
+    title: 'Beförderungsurkunden (SG 2 & Admins):',
+    description:
+      'Neuer geschützter Generator für offizielle Beförderungsurkunden (Sachgebiet 2) mit freier Eingabe für Name, Dienstgrad & Datum, Schnellauswahl sowie PDF-/PNG-Export exklusiv für Admins & Mitarbeiter SG 2',
+  },
   {
     id: 'asu-einsatz-beenden-fix',
     accent: 'amber',

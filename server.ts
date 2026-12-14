@@ -35,6 +35,7 @@ import {
   createDefaultExams,
   createDefaultSg1Repository,
   hasSg1Access,
+  hasSg2Access,
   normalizeUserRole,
   type ExamAnswerRecord,
   type ExamDefinition,
@@ -772,6 +773,16 @@ function requireRpAdminOrSg1(req: AuthedRequest, res: Response, next: NextFuncti
   if (!req.rpUser || !hasSg1Access(req.rpUser.role)) {
     res.status(403).json({
       error: 'Zugriff nur für Administratoren und Mitarbeiter des Sachgebietes 1.',
+    });
+    return;
+  }
+  next();
+}
+
+function requireRpAdminOrSg2(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.rpUser || !hasSg2Access(req.rpUser.role)) {
+    res.status(403).json({
+      error: 'Zugriff nur für Administratoren und Mitarbeiter des Sachgebietes 2.',
     });
     return;
   }
@@ -4507,6 +4518,28 @@ async function startServer() {
     }
   );
 
+  app.get(
+    '/api/sg2/promotion-certificate-template',
+    requireRpAuth,
+    requireRpAdminOrSg2,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const templatePath = path.resolve(
+          ROOT_DIR,
+          'server-assets',
+          'befoerderungsurkunde_blanko.png'
+        );
+        const pngBytes = await fs.readFile(templatePath);
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+        res.send(pngBytes);
+      } catch (error) {
+        console.error('Promotion certificate template load error:', error);
+        res.status(404).json({ error: 'Beförderungsurkunden-Vorlage nicht gefunden.' });
+      }
+    }
+  );
+
   // ============================================================
   // Dateiablage Sachgebiet 1 (nur Admins & Mitarbeiter SG 1)
   // ============================================================
@@ -5401,9 +5434,11 @@ async function startServer() {
     const reqPath = (req.path || '').toLowerCase();
     if (
       reqPath.includes('b1-zertifikat-neu_') ||
-      reqPath.includes('urkunde_blanko')
+      reqPath.includes('urkunde_blanko') ||
+      reqPath.includes('befoerderungsurkunde_blanko') ||
+      reqPath.includes('screenshot_2026-12-14_112952_02368780')
     ) {
-      res.status(403).json({ error: 'Zugriff nur für Administratoren.' });
+      res.status(403).json({ error: 'Zugriff nicht gestattet.' });
       return;
     }
     next();

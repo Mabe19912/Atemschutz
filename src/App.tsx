@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Archive,
   Award,
+  BadgeCheck,
   BellRing,
   Building2,
   CheckCircle2,
@@ -40,6 +41,7 @@ import { AddSquadModal } from './components/AddSquadModal';
 import { AdminUsersView } from './components/AdminUsersView';
 import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView';
 import { CertificateGeneratorView } from './components/CertificateGeneratorView';
+import { PromotionCertificateView } from './components/PromotionCertificateView';
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
@@ -102,6 +104,7 @@ import {
 import {
   getUserRoleLabel,
   hasSg1Access,
+  hasSg2Access,
 } from './types/sg1AndExams';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
 import {
@@ -164,6 +167,7 @@ type ActiveTab =
   | 'sg1_ablage'
   | 'pruefungen'
   | 'urkundengenerator'
+  | 'befoerderungsurkunden'
   | 'vehicles'
   | 'watch_roster'
   | 'duty_times'
@@ -180,6 +184,7 @@ const NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
   sg1Only?: boolean;
+  sg2Only?: boolean;
 }[] = [
   { key: 'home', label: 'Startseite', icon: Home },
   { key: 'dispatch', label: 'Leitstelle', icon: BellRing },
@@ -194,6 +199,7 @@ const NAV_ITEMS: {
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
+  { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck },
   { key: 'watch_roster', label: 'Wacheinteilung', icon: Network },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock },
@@ -211,6 +217,7 @@ const UKK_NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
   sg1Only?: boolean;
+  sg2Only?: boolean;
 }[] = [
   { key: 'ukk_home', label: 'Startseite UKK', icon: Home },
   { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse },
@@ -220,6 +227,7 @@ const UKK_NAV_ITEMS: {
   { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap },
   { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
   { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
+  { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall },
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle },
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2 },
@@ -2994,6 +3002,9 @@ export default function App() {
     if (tab === 'sg1_ablage' && !hasSg1Access(rpUser?.role)) {
       return;
     }
+    if (tab === 'befoerderungsurkunden' && !hasSg2Access(rpUser?.role)) {
+      return;
+    }
     setActivePortal('bf');
     setActiveTab(tab);
     setMobileMenuOpen(false);
@@ -3007,6 +3018,9 @@ export default function App() {
       return;
     }
     if (tab === 'ukk_sg1_ablage' && !hasSg1Access(rpUser?.role)) {
+      return;
+    }
+    if (tab === 'ukk_befoerderungsurkunden' && !hasSg2Access(rpUser?.role)) {
       return;
     }
     setActivePortal('ukk');
@@ -3071,12 +3085,14 @@ export default function App() {
   const visibleNavItems = NAV_ITEMS.filter(
     (item) =>
       (!item.adminOnly || rpUser?.role === 'admin') &&
-      (!item.sg1Only || hasSg1Access(rpUser?.role))
+      (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
+      (!item.sg2Only || hasSg2Access(rpUser?.role))
   );
   const visibleUkkNavItems = UKK_NAV_ITEMS.filter(
     (item) =>
       (!item.adminOnly || rpUser?.role === 'admin') &&
-      (!item.sg1Only || hasSg1Access(rpUser?.role))
+      (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
+      (!item.sg2Only || hasSg2Access(rpUser?.role))
   );
 
   const currentNavLabel =
@@ -3708,6 +3724,16 @@ export default function App() {
                 rpUser?.role === 'admin' &&
                 rpToken && (
                   <CertificateGeneratorView
+                    rpToken={rpToken}
+                    registeredUsers={registeredUsers}
+                    firefighters={firefighters}
+                  />
+                )}
+
+              {ukkTab === 'ukk_befoerderungsurkunden' &&
+                hasSg2Access(rpUser?.role) &&
+                rpToken && (
+                  <PromotionCertificateView
                     rpToken={rpToken}
                     registeredUsers={registeredUsers}
                     firefighters={firefighters}
@@ -4409,6 +4435,16 @@ export default function App() {
             rpUser?.role === 'admin' &&
             rpToken && (
               <CertificateGeneratorView
+                rpToken={rpToken}
+                registeredUsers={registeredUsers}
+                firefighters={firefighters}
+              />
+            )}
+
+          {activeTab === 'befoerderungsurkunden' &&
+            hasSg2Access(rpUser?.role) &&
+            rpToken && (
+              <PromotionCertificateView
                 rpToken={rpToken}
                 registeredUsers={registeredUsers}
                 firefighters={firefighters}

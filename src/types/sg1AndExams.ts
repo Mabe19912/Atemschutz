@@ -24,7 +24,7 @@ export const USER_ROLE_OPTIONS: UserRoleOption[] = [
     value: 'sg2',
     label: 'Mitarbeiter SG 2',
     shortLabel: 'Mitarbeiter SG 2',
-    description: 'Sachgebiet 2 · Verwaltung',
+    description: 'Sachgebiet 2 · Verwaltung · Zugriff auf Beförderungsurkunden',
   },
   {
     value: 'sg3',
@@ -36,7 +36,7 @@ export const USER_ROLE_OPTIONS: UserRoleOption[] = [
     value: 'admin',
     label: 'Administrator',
     shortLabel: 'Administrator',
-    description: 'Vollzugriff auf alle Bereiche inkl. Benutzerverwaltung, Urkunden, SG 1 & Prüfungsauswertung',
+    description: 'Vollzugriff auf alle Bereiche inkl. Benutzerverwaltung, Urkunden, SG 1, SG 2 & Prüfungsauswertung',
   },
 ];
 
@@ -55,6 +55,11 @@ export function getUserRoleLabel(role: unknown): string {
 export function hasSg1Access(role: unknown): boolean {
   const normalized = normalizeUserRole(role);
   return normalized === 'admin' || normalized === 'sg1';
+}
+
+export function hasSg2Access(role: unknown): boolean {
+  const normalized = normalizeUserRole(role);
+  return normalized === 'admin' || normalized === 'sg2';
 }
 
 // ============================================================
