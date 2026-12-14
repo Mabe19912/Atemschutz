@@ -9,6 +9,7 @@ import {
   Clock,
   Cloud,
   Droplets,
+  FileArchive,
   FolderOpen,
   FolderPlus,
   Gauge,
@@ -37,7 +38,12 @@ import type {
   OpenIncidentSession,
   Squad,
 } from '../types/asu';
-import { getUserRoleLabel, hasSg1Access } from '../types/sg1AndExams';
+import {
+  getUserRoleLabel,
+  hasExamArchiveAccess,
+  hasSg1Access,
+  isAdminOrHigher,
+} from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
 import { StartPageVehicleTabs } from './StartPageVehicleTabs';
@@ -115,6 +121,7 @@ interface StartPageViewProps {
       | 'create_vehicle'
       | 'create_user'
       | 'pruefungen'
+      | 'pruefungsablage'
       | 'sg1_ablage'
       | 'archive'
       | 'admin'
@@ -159,7 +166,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 }) => {
   const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
   const [logoutFeedback, setLogoutFeedback] = useState<string | null>(null);
-  const isAdmin = rpUser?.role === 'admin' && Boolean(onClockOutUser || onForceLogoutUser);
+  const isAdmin = isAdminOrHigher(rpUser?.role) && Boolean(onClockOutUser || onForceLogoutUser);
   const visibleClockedInUsers =
     isAdmin && Array.isArray(allClockedInUsers) ? allClockedInUsers : clockedInUsers;
 
@@ -888,7 +895,26 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
             <ArrowRight className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
           </button>
 
-          {rpUser?.role === 'admin' && (
+          {hasExamArchiveAccess(rpUser?.role) && (
+            <button
+              type="button"
+              onClick={() => onNavigate('pruefungsablage')}
+              className="text-left rounded-xl border border-violet-500/45 bg-slate-900 hover:border-violet-400 p-5 transition-colors flex items-start justify-between gap-4"
+            >
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                  <FileArchive className="w-4 h-4 text-violet-400" />
+                  <span>Prüfungsablage</span>
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Exklusiv für Inhaber &amp; Superadmins: Alle abgelegten Prüfungen mit Namen und Ergebnis verwalten.
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-violet-400 shrink-0 mt-1" />
+            </button>
+          )}
+
+          {isAdminOrHigher(rpUser?.role) && (
             <button
               type="button"
               onClick={() => onNavigate('create_user')}
@@ -941,7 +967,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
             <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
           </button>
 
-          {rpUser?.role === 'admin' && (
+          {isAdminOrHigher(rpUser?.role) && (
             <button
               type="button"
               onClick={() => onNavigate('admin')}
@@ -953,7 +979,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                   <span>Benutzerverwaltung</span>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  RP-Benutzerkonten anlegen, Administratorrechte vergeben oder Zugänge verwalten.
+                  RP-Benutzerkonten anlegen, Berechtigungen prüfen oder Zugänge verwalten.
                 </p>
               </div>
               <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />

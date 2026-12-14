@@ -21,8 +21,9 @@ import type { Firefighter, FirefighterStatus, ScbaType } from '../types/asu';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
 import {
+  getAssignableRoleOptions,
+  isAdminOrHigher,
   normalizeUserRole,
-  USER_ROLE_OPTIONS,
   type UserRole,
 } from '../types/sg1AndExams';
 import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
@@ -88,7 +89,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   onNavigateToPersonnel,
   onNavigateToAdmin,
 }) => {
-  const isAdmin = rpUser?.role === 'admin' && Boolean(rpToken);
+  const isAdmin = isAdminOrHigher(rpUser?.role) && Boolean(rpToken);
 
   // User form state
   const [uName, setUName] = useState('');
@@ -540,7 +541,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     onChange={(e) => setURole(normalizeUserRole(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    {USER_ROLE_OPTIONS.map((opt) => (
+                    {getAssignableRoleOptions(rpUser?.role).map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -1164,6 +1165,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
         <EditRpUserModal
           token={rpToken}
           currentUserId={rpUser?.id}
+          currentUserRole={rpUser?.role}
           user={editingRpUser}
           onClose={() => setEditingRpUser(null)}
           onSaved={(updated) => {

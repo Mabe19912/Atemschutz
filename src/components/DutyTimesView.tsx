@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import type { Squad } from '../types/asu';
 
-import type { UserRole } from '../types/sg1AndExams';
+import {
+  getUserRoleLabel,
+  isAdminOrHigher,
+  type UserRole,
+} from '../types/sg1AndExams';
 
 export interface WeeklyDutyEntry {
   id: string;
@@ -454,10 +458,18 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                               Du
                             </span>
                           )}
-                          {entry.role === 'admin' && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                          {isAdminOrHigher(entry.role) && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                                entry.role === 'owner'
+                                  ? 'bg-amber-400/20 text-amber-200 border-amber-400/50'
+                                  : entry.role === 'superadmin'
+                                  ? 'bg-violet-500/20 text-violet-200 border-violet-500/45'
+                                  : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                              }`}
+                            >
                               <Shield className="w-2.5 h-2.5" />
-                              Admin
+                              {getUserRoleLabel(entry.role)}
                             </span>
                           )}
                         </div>

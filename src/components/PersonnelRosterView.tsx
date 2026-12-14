@@ -17,6 +17,7 @@ import {
   getDefaultLastRdTrainingDate,
 } from '../data/ukkQualifications';
 import type { Firefighter, FirefighterStatus, ScbaType } from '../types/asu';
+import { getUserRoleLabel, isAdminOrHigher } from '../types/sg1AndExams';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
 import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
@@ -59,7 +60,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
   onClearAllFirefighters,
   onResetDemoRoster,
 }) => {
-  const isAdmin = rpUser?.role === 'admin' && Boolean(rpToken);
+  const isAdmin = isAdminOrHigher(rpUser?.role) && Boolean(rpToken);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | FirefighterStatus>('all');
@@ -687,9 +688,13 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                     <tr key={u.id} className="hover:bg-slate-800/30">
                       <td className="py-2.5 px-4 font-medium text-white">
                         {u.rpName}
-                        {u.role === 'admin' && (
-                          <span className="ml-1.5 text-[10px] font-mono text-amber-300">
-                            (Admin)
+                        {isAdminOrHigher(u.role) && (
+                          <span
+                            className={`ml-1.5 text-[10px] font-mono ${
+                              u.role === 'superadmin' ? 'text-violet-300' : 'text-amber-300'
+                            }`}
+                          >
+                            ({getUserRoleLabel(u.role)})
                           </span>
                         )}
                       </td>
@@ -994,6 +999,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
         <EditRpUserModal
           token={rpToken}
           currentUserId={rpUser?.id}
+          currentUserRole={rpUser?.role}
           user={editingRpUser}
           onClose={() => setEditingRpUser(null)}
           onSaved={(updated) => {

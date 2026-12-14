@@ -28,17 +28,27 @@ export class PgStore implements AppStore {
   readonly backendName = 'postgres' as const;
 
   async init(defaultVehicles: DefaultVehicleSeed[]): Promise<void> {
-    // 1. Ensure Werner Prinz always holds admin role if present
+    // 1. Ensure Werner Prinz always holds owner (Inhaber) role and Florian Schuhmann holds superadmin role if present
     await db
       .update(users)
-      .set({ role: 'admin', deletedAt: '' })
+      .set({ role: 'owner', deletedAt: '' })
       .where(sql`LOWER(${users.rpName}) LIKE '%werner%prinz%'`);
 
-    // 2. Safety net: if active users exist and none is admin, promote earliest active user
+    await db
+      .update(users)
+      .set({ role: 'superadmin', deletedAt: '' })
+      .where(sql`LOWER(${users.rpName}) LIKE '%florian%schuhman%'`);
+
+    // 2. Safety net: if active users exist and none is owner/superadmin/admin, promote earliest active user
     const activeAdmins = await db
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.role, 'admin'), eq(users.deletedAt, '')))
+      .where(
+        and(
+          sql`${users.role} IN ('owner', 'superadmin', 'admin')`,
+          eq(users.deletedAt, '')
+        )
+      )
       .limit(1);
 
     if (activeAdmins.length === 0) {
@@ -126,7 +136,12 @@ export class PgStore implements AppStore {
     const rows = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(users)
-      .where(and(eq(users.role, 'admin'), eq(users.deletedAt, '')));
+      .where(
+        and(
+          sql`${users.role} IN ('owner', 'superadmin', 'admin')`,
+          eq(users.deletedAt, '')
+        )
+      );
     return rows[0]?.count ?? 0;
   }
 

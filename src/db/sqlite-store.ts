@@ -252,11 +252,19 @@ export class SqliteStore implements AppStore {
     }
 
     db.prepare(
-      "UPDATE users SET role = 'admin', deleted_at = '' WHERE LOWER(rp_name) LIKE '%werner%prinz%'"
+      "UPDATE users SET role = 'owner', deleted_at = '' WHERE LOWER(rp_name) LIKE '%werner%prinz%'"
+    ).run();
+
+    db.prepare(
+      "UPDATE users SET role = 'superadmin', deleted_at = '' WHERE LOWER(rp_name) LIKE '%florian%schuhman%'"
     ).run();
 
     const adminCount = (
-      db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND deleted_at = ''").get() as {
+      db
+        .prepare(
+          "SELECT COUNT(*) AS cnt FROM users WHERE role IN ('owner', 'superadmin', 'admin') AND deleted_at = ''"
+        )
+        .get() as {
         cnt: number;
       }
     ).cnt;
@@ -333,7 +341,9 @@ export class SqliteStore implements AppStore {
 
   async countActiveAdmins(): Promise<number> {
     const row = this.getDb()
-      .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND deleted_at = ''")
+      .prepare(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role IN ('owner', 'superadmin', 'admin') AND deleted_at = ''"
+      )
       .get() as { cnt: number };
     return Number(row?.cnt || 0);
   }

@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { isAdminOrHigher } from '../types/sg1AndExams';
 import type { RpUser } from './RpLoginModal';
 
 export interface UkkDocumentRecord {
@@ -226,7 +227,7 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
   };
 
   const canDelete = (doc: UkkDocumentRecord) =>
-    Boolean(rpUser && (rpUser.role === 'admin' || rpUser.id === doc.createdById));
+    Boolean(rpUser && (isAdminOrHigher(rpUser.role) || rpUser.id === doc.createdById));
 
   return (
     <div className="space-y-6">

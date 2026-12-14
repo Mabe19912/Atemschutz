@@ -38,6 +38,7 @@ interface MiniChatWidgetProps {
       | 'asu_state:updated'
       | 'sg1_files:updated'
       | 'exams:updated'
+      | 'exam_archive:updated'
   ) => void;
   onFmeAlarm?: (alarm: DispatchAlarm) => void;
 }
@@ -160,7 +161,8 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             payload.type === 'organigramm:updated' ||
             payload.type === 'asu_state:updated' ||
             payload.type === 'sg1_files:updated' ||
-            payload.type === 'exams:updated'
+            payload.type === 'exams:updated' ||
+            payload.type === 'exam_archive:updated'
           ) {
             onRealtimeEventRef.current?.(payload.type);
           }

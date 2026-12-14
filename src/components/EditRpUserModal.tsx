@@ -5,8 +5,11 @@ import {
   getDefaultLastRdTrainingDate,
 } from '../data/ukkQualifications';
 import {
+  canManageAdminRoles,
+  getAssignableRoleOptions,
+  getRoleTier,
+  isAdminOrHigher,
   normalizeUserRole,
-  USER_ROLE_OPTIONS,
   type UserRole,
 } from '../types/sg1AndExams';
 import type { DutyUser, UserOrg } from './RpLoginModal';
@@ -20,6 +23,7 @@ export interface EditableRpUser extends DutyUser {
 interface EditRpUserModalProps {
   token: string;
   currentUserId?: string;
+  currentUserRole?: UserRole;
   user: EditableRpUser;
   onClose: () => void;
   onSaved: (updated: EditableRpUser) => void;
@@ -29,6 +33,7 @@ interface EditRpUserModalProps {
 export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
   token,
   currentUserId,
+  currentUserRole = 'admin',
   user,
   onClose,
   onSaved,
@@ -61,6 +66,21 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const isSelf = Boolean(currentUserId && user.id === currentUserId);
+  const initialTargetRole = normalizeUserRole(user.role);
+  const actorTier = getRoleTier(currentUserRole);
+  const targetTier = getRoleTier(initialTargetRole);
+  const canEditRole =
+    !isSelf &&
+    initialTargetRole !== 'owner' &&
+    targetTier <= actorTier &&
+    (canManageAdminRoles(currentUserRole) || !isAdminOrHigher(initialTargetRole));
+  const canDeleteTarget =
+    Boolean(onDeleted) &&
+    !isSelf &&
+    initialTargetRole !== 'owner' &&
+    targetTier <= actorTier &&
+    (canManageAdminRoles(currentUserRole) || !isAdminOrHigher(initialTargetRole));
+  const roleOptions = getAssignableRoleOptions(currentUserRole, initialTargetRole);
 
   const handleSwitchOrg = (nextOrg: UserOrg) => {
     setOrg(nextOrg);
@@ -296,11 +316,11 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
               </label>
               <select
                 value={role}
-                disabled={isSelf}
+                disabled={!canEditRole}
                 onChange={(e) => setRole(normalizeUserRole(e.target.value))}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-sky-500"
               >
-                {USER_ROLE_OPTIONS.map((opt) => (
+                {roleOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -325,7 +345,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-800">
             <div>
-              {onDeleted && !isSelf && (
+              {canDeleteTarget && (
                 confirmDelete ? (
                   <div className="inline-flex items-center gap-1.5">
                     <button

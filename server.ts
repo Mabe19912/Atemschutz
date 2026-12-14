@@ -32,12 +32,19 @@ import type {
   Squad,
 } from './src/types/asu.ts';
 import {
+  canManageAdminRoles,
   createDefaultExams,
   createDefaultSg1Repository,
+  getRoleTier,
+  hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
+  isAdminOrHigher,
+  MAX_SUPERADMINS,
   normalizeUserRole,
   type ExamAnswerRecord,
+  type ExamArchiveEntry,
+  type ExamArchiveResult,
   type ExamDefinition,
   type ExamQuestion,
   type ExamSubmission,
@@ -55,6 +62,7 @@ const SG1_FILES_DIR = path.resolve(ROOT_DIR, 'server-assets', 'sg1-files');
 const SG1_REPO_META_KEY = 'sg1_file_repository';
 const EXAMS_DEF_META_KEY = 'bf_exams_definitions';
 const EXAMS_SUBMISSIONS_META_KEY = 'bf_exams_submissions';
+const EXAM_ARCHIVE_META_KEY = 'bf_exam_archive_entries';
 
 type UserOrg = 'bf' | 'ukk';
 type VehicleStatus = 'einsatzbereit' | 'im_einsatz' | 'ausser_dienst';
@@ -337,13 +345,31 @@ async function deleteFirefighterOrg(ffId: string): Promise<void> {
   }
 }
 
-function isDesignatedAdminName(name: string): boolean {
+function isOwnerName(name: string): boolean {
   const lower = (name || '').toLowerCase();
   return lower.includes('werner') && lower.includes('prinz');
 }
 
+function isDesignatedSuperAdminName(name: string): boolean {
+  const lower = (name || '').toLowerCase();
+  return lower.includes('florian') && lower.includes('schuhman');
+}
+
+function resolveDesignatedRole(name: string, fallbackRole: UserRole): UserRole {
+  if (isOwnerName(name)) return 'owner';
+  if (isDesignatedSuperAdminName(name)) return 'superadmin';
+  return fallbackRole;
+}
+
 function normalizeRole(raw: string | undefined | null): UserRole {
   return normalizeUserRole(raw);
+}
+
+async function countActiveSuperAdmins(store: AppStore, excludeUserId?: string): Promise<number> {
+  const allUsers = await store.listAllUsersOrderedByCreated();
+  return allUsers.filter(
+    (u) => !u.deletedAt && u.id !== excludeUserId && normalizeRole(u.role) === 'superadmin'
+  ).length;
 }
 
 function normalizeVehicleStatus(raw: string | undefined | null): VehicleStatus {
@@ -642,9 +668,10 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     if (!row || row.deletedAt) return null;
 
     let effectiveRole = normalizeRole(row.role);
-    if (isDesignatedAdminName(row.rpName) && effectiveRole !== 'admin') {
-      await store.updateUser(row.id, { role: 'admin' });
-      effectiveRole = 'admin';
+    const enforcedRole = resolveDesignatedRole(row.rpName, effectiveRole);
+    if (enforcedRole !== effectiveRole) {
+      await store.updateUser(row.id, { role: enforcedRole });
+      effectiveRole = enforcedRole;
     }
 
     const userOrgs = await loadUserOrgs();
@@ -680,9 +707,10 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       return null;
     }
     let effectiveRole = normalizeRole(existingByUid.role);
-    if (isDesignatedAdminName(existingByUid.rpName) && effectiveRole !== 'admin') {
-      await store.updateUser(existingByUid.id, { role: 'admin' });
-      effectiveRole = 'admin';
+    const enforcedRole = resolveDesignatedRole(existingByUid.rpName, effectiveRole);
+    if (enforcedRole !== effectiveRole) {
+      await store.updateUser(existingByUid.id, { role: enforcedRole });
+      effectiveRole = enforcedRole;
     }
     const userOrgs = await loadUserOrgs();
     return {
@@ -706,7 +734,7 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   }
 
   const isFirst = (await store.countActiveUsers()) === 0;
-  const role: UserRole = isFirst || isDesignatedAdminName(candidateName) ? 'admin' : 'user';
+  const role: UserRole = resolveDesignatedRole(candidateName, isFirst ? 'admin' : 'user');
   const id = `fb_${crypto.randomBytes(10).toString('hex')}`;
   const createdAt = new Date().toISOString();
 
@@ -762,8 +790,18 @@ async function requireRpAuth(req: AuthedRequest, res: Response, next: NextFuncti
 }
 
 function requireRpAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.rpUser || req.rpUser.role !== 'admin') {
+  if (!req.rpUser || !isAdminOrHigher(req.rpUser.role)) {
     res.status(403).json({ error: 'Nur Administratoren dürfen diese Aktion ausführen.' });
+    return;
+  }
+  next();
+}
+
+function requireRpSuperAdminOrOwner(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.rpUser || !hasExamArchiveAccess(req.rpUser.role)) {
+    res.status(403).json({
+      error: 'Zugriff nur für den Inhaber und Superadmins.',
+    });
     return;
   }
   next();
@@ -1048,7 +1086,7 @@ async function startServer() {
       }
 
       const isFirstUser = (await store.countActiveUsers()) === 0;
-      const role: UserRole = isFirstUser || isDesignatedAdminName(rpName) ? 'admin' : 'user';
+      const role: UserRole = resolveDesignatedRole(rpName, isFirstUser ? 'admin' : 'user');
 
       const id = `rp_${crypto.randomBytes(10).toString('hex')}`;
       const passwordHash = hashPassword(password);
@@ -1128,9 +1166,10 @@ async function startServer() {
       }
 
       let effectiveRole = normalizeRole(row.role);
-      if (isDesignatedAdminName(row.rpName) && effectiveRole !== 'admin') {
-        await store.updateUser(row.id, { role: 'admin' });
-        effectiveRole = 'admin';
+      const enforcedRole = resolveDesignatedRole(row.rpName, effectiveRole);
+      if (enforcedRole !== effectiveRole) {
+        await store.updateUser(row.id, { role: enforcedRole });
+        effectiveRole = enforcedRole;
       }
 
       const secret = await getSessionSecret();
@@ -2271,7 +2310,8 @@ async function startServer() {
       const password = typeof body.password === 'string' ? body.password : '';
       const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
       const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
-      const role: UserRole = normalizeUserRole(body.role);
+      const requestedRole: UserRole = normalizeUserRole(body.role);
+      const actorRole: UserRole = req.rpUser!.role;
       const org: UserOrg = normalizeUserOrg(body.org);
 
       if (rpName.length < 2 || rpName.length > 64) {
@@ -2283,11 +2323,47 @@ async function startServer() {
         return;
       }
 
+      if (requestedRole === 'owner' && !isOwnerName(rpName)) {
+        res.status(403).json({
+          error: 'Die Rolle „Inhaber“ ist ausschließlich für Werner Prinz reserviert.',
+        });
+        return;
+      }
+
+      if (
+        (requestedRole === 'admin' || requestedRole === 'superadmin') &&
+        !canManageAdminRoles(actorRole)
+      ) {
+        res.status(403).json({
+          error:
+            'Normale Administratoren können keine Administratoren oder Superadmins ernennen.',
+        });
+        return;
+      }
+
+      const role: UserRole = resolveDesignatedRole(rpName, requestedRole);
+      if (role === 'superadmin' && !isDesignatedSuperAdminName(rpName)) {
+        const currentSuperAdmins = await countActiveSuperAdmins(store);
+        if (currentSuperAdmins >= MAX_SUPERADMINS) {
+          res.status(400).json({
+            error: `Es sind maximal ${MAX_SUPERADMINS} Superadmins zulässig.`,
+          });
+          return;
+        }
+      }
+
       const rpNameLower = rpName.toLowerCase();
       const existing = await store.getUserByRpNameLower(rpNameLower);
 
       if (existing) {
         if (existing.deletedAt) {
+          const existingRole = normalizeRole(existing.role);
+          if (getRoleTier(existingRole) > getRoleTier(actorRole)) {
+            res.status(403).json({
+              error: 'Du kannst dieses geschützte Konto nicht überschreiben.',
+            });
+            return;
+          }
           const passwordHash = hashPassword(password);
           await store.updateUser(existing.id, {
             rpName,
@@ -2393,6 +2469,23 @@ async function startServer() {
         return;
       }
 
+      const actorRole: UserRole = req.rpUser!.role;
+      const targetRole: UserRole = normalizeRole(target.role);
+      const isSelf = targetId === req.rpUser!.id;
+
+      if (!isSelf && targetRole === 'owner') {
+        res.status(403).json({
+          error: 'Das Inhaber-Konto kann nicht von anderen Benutzern bearbeitet werden.',
+        });
+        return;
+      }
+      if (!isSelf && getRoleTier(targetRole) > getRoleTier(actorRole)) {
+        res.status(403).json({
+          error: 'Du kannst kein Konto mit höherer Berechtigungsstufe bearbeiten.',
+        });
+        return;
+      }
+
       const body = (req.body || {}) as Record<string, unknown>;
       const nextRpName =
         typeof body.rpName === 'string'
@@ -2428,22 +2521,54 @@ async function startServer() {
         nextOrg = parsedOrg;
       }
 
-      let nextRole: UserRole = normalizeRole(target.role);
-      if (
-        body.role === 'admin' ||
-        body.role === 'sg1' ||
-        body.role === 'sg2' ||
-        body.role === 'sg3' ||
-        body.role === 'user'
-      ) {
-        nextRole = body.role;
+      let nextRole: UserRole = targetRole;
+      if (body.role !== undefined) {
+        const requestedRole = normalizeUserRole(body.role);
+        if (requestedRole !== targetRole) {
+          if (targetRole === 'owner' || isOwnerName(nextRpName)) {
+            res.status(403).json({
+              error: 'Die Rolle des Inhabers (Werner Prinz) kann nicht geändert werden.',
+            });
+            return;
+          }
+          if (requestedRole === 'owner') {
+            res.status(403).json({
+              error: 'Die Rolle „Inhaber“ ist ausschließlich für Werner Prinz reserviert.',
+            });
+            return;
+          }
+          if (!canManageAdminRoles(actorRole)) {
+            if (
+              requestedRole === 'admin' ||
+              requestedRole === 'superadmin' ||
+              targetRole === 'admin' ||
+              targetRole === 'superadmin'
+            ) {
+              res.status(403).json({
+                error:
+                  'Normale Administratoren können keine Admin- oder Superadmin-Rollen vergeben oder entziehen.',
+              });
+              return;
+            }
+          }
+          if (requestedRole === 'superadmin') {
+            const activeSuperAdmins = await countActiveSuperAdmins(store, targetId);
+            if (activeSuperAdmins >= MAX_SUPERADMINS) {
+              res.status(400).json({
+                error: `Es sind maximal ${MAX_SUPERADMINS} Superadmins zulässig.`,
+              });
+              return;
+            }
+          }
+          nextRole = requestedRole;
+        }
       }
-      if (isDesignatedAdminName(nextRpName) && nextRole !== 'admin') {
-        nextRole = 'admin';
-      }
-      if (target.role === 'admin' && nextRole !== 'admin') {
-        if (targetId === req.rpUser!.id) {
-          res.status(400).json({ error: 'Du kannst dir selbst nicht die Admin-Rechte entziehen.' });
+
+      nextRole = resolveDesignatedRole(nextRpName, nextRole);
+
+      if (isAdminOrHigher(targetRole) && !isAdminOrHigher(nextRole)) {
+        if (isSelf) {
+          res.status(400).json({ error: 'Du kannst dir selbst nicht deine Rechte entziehen.' });
           return;
         }
         const adminCount = await store.countActiveAdmins();
@@ -2516,7 +2641,7 @@ async function startServer() {
       const store = await ensureStore();
       const targetId = String(req.params.id || '');
       const body = (req.body || {}) as Record<string, unknown>;
-      const nextRole: UserRole = normalizeUserRole(body.role);
+      const requestedRole: UserRole = normalizeUserRole(body.role);
 
       const target = await store.getUserById(targetId);
       if (!target || target.deletedAt) {
@@ -2524,7 +2649,56 @@ async function startServer() {
         return;
       }
 
-      if (target.role === 'admin' && nextRole !== 'admin') {
+      const actorRole: UserRole = req.rpUser!.role;
+      const targetRole: UserRole = normalizeRole(target.role);
+
+      if (targetId === req.rpUser!.id) {
+        res.status(400).json({ error: 'Du kannst deine eigene Rolle nicht ändern.' });
+        return;
+      }
+      if (targetRole === 'owner' || isOwnerName(target.rpName)) {
+        res.status(403).json({
+          error: 'Die Rolle des Inhabers (Werner Prinz) kann nicht geändert werden.',
+        });
+        return;
+      }
+      if (requestedRole === 'owner') {
+        res.status(403).json({
+          error: 'Die Rolle „Inhaber“ ist ausschließlich für Werner Prinz reserviert.',
+        });
+        return;
+      }
+      if (getRoleTier(targetRole) > getRoleTier(actorRole)) {
+        res.status(403).json({
+          error: 'Du kannst die Rolle eines Kontos mit höherer Berechtigungsstufe nicht ändern.',
+        });
+        return;
+      }
+      if (!canManageAdminRoles(actorRole)) {
+        if (
+          requestedRole === 'admin' ||
+          requestedRole === 'superadmin' ||
+          targetRole === 'admin' ||
+          targetRole === 'superadmin'
+        ) {
+          res.status(403).json({
+            error:
+              'Normale Administratoren können niemanden zum Administrator oder Superadmin machen und keine Admin-Rechte entziehen.',
+          });
+          return;
+        }
+      }
+      if (requestedRole === 'superadmin' && targetRole !== 'superadmin') {
+        const activeSuperAdmins = await countActiveSuperAdmins(store, targetId);
+        if (activeSuperAdmins >= MAX_SUPERADMINS) {
+          res.status(400).json({
+            error: `Es sind maximal ${MAX_SUPERADMINS} Superadmins zulässig.`,
+          });
+          return;
+        }
+      }
+
+      if (isAdminOrHigher(targetRole) && !isAdminOrHigher(requestedRole)) {
         const adminCount = await store.countActiveAdmins();
         if (adminCount <= 1) {
           res.status(400).json({ error: 'Es muss mindestens ein Administrator bestehen bleiben.' });
@@ -2532,6 +2706,7 @@ async function startServer() {
         }
       }
 
+      const nextRole = resolveDesignatedRole(target.rpName, requestedRole);
       await store.updateUser(targetId, { role: nextRole });
       broadcastEvent({ type: 'users:updated' });
       res.json({ ok: true, id: targetId, role: nextRole });
@@ -2619,6 +2794,13 @@ async function startServer() {
         res.status(404).json({ error: 'Benutzer nicht gefunden.' });
         return;
       }
+      const targetRole = normalizeRole(target.role);
+      if (targetRole === 'owner' || getRoleTier(targetRole) > getRoleTier(req.rpUser!.role)) {
+        res.status(403).json({
+          error: 'Dieses Konto mit höherer Berechtigungsstufe kann nicht zwangsabgemeldet werden.',
+        });
+        return;
+      }
 
       const weekInfo = await ensureWeeklyRollover();
       const nowMs = Date.now();
@@ -2678,7 +2860,21 @@ async function startServer() {
         res.status(404).json({ error: 'Benutzer nicht gefunden.' });
         return;
       }
-      if (target.role === 'admin') {
+      const targetRole = normalizeRole(target.role);
+      if (targetRole === 'owner' || isOwnerName(target.rpName)) {
+        res.status(403).json({ error: 'Das Inhaber-Konto kann nicht deaktiviert werden.' });
+        return;
+      }
+      if (
+        getRoleTier(targetRole) > getRoleTier(req.rpUser!.role) ||
+        (!canManageAdminRoles(req.rpUser!.role) && isAdminOrHigher(targetRole))
+      ) {
+        res.status(403).json({
+          error: 'Du darfst kein Konto mit Admin- oder höherer Rolle deaktivieren.',
+        });
+        return;
+      }
+      if (isAdminOrHigher(targetRole)) {
         const adminCount = await store.countActiveAdmins();
         if (adminCount <= 1) {
           res.status(400).json({ error: 'Der letzte aktive Administrator kann nicht gelöscht werden.' });
@@ -2778,9 +2974,23 @@ async function startServer() {
         const rpNameLower = rpName.toLowerCase();
         const rank = typeof item.rank === 'string' ? item.rank.trim().slice(0, 48) : '';
         const station = typeof item.station === 'string' ? item.station.trim().slice(0, 64) : '';
-        const role: UserRole = isDesignatedAdminName(rpName)
-          ? 'admin'
-          : normalizeUserRole(item.role);
+        let parsedRole = normalizeUserRole(item.role);
+        if (parsedRole === 'owner' && !isOwnerName(rpName)) {
+          parsedRole = 'user';
+        }
+        if (
+          !canManageAdminRoles(req.rpUser!.role) &&
+          (parsedRole === 'admin' || parsedRole === 'superadmin')
+        ) {
+          parsedRole = 'user';
+        }
+        if (parsedRole === 'superadmin' && !isDesignatedSuperAdminName(rpName)) {
+          const saCount = await countActiveSuperAdmins(store);
+          if (saCount >= MAX_SUPERADMINS) {
+            parsedRole = 'admin';
+          }
+        }
+        const role: UserRole = resolveDesignatedRole(rpName, parsedRole);
         const org: UserOrg = normalizeUserOrg(item.org);
         const createdAt =
           typeof item.created_at === 'string' && item.created_at.trim()
@@ -4292,7 +4502,7 @@ async function startServer() {
         res.status(404).json({ error: 'Dokument nicht gefunden.' });
         return;
       }
-      if (req.rpUser!.role !== 'admin' && target.createdById !== req.rpUser!.id) {
+      if (!isAdminOrHigher(req.rpUser!.role) && target.createdById !== req.rpUser!.id) {
         res.status(403).json({
           error: 'Nur Administratoren oder der Ersteller dürfen dieses Dokument löschen.',
         });
@@ -5583,6 +5793,7 @@ async function startServer() {
       const submissions = await loadExamSubmissions();
       submissions.unshift(submission);
       await saveExamSubmissions(submissions);
+      await syncSubmissionToExamArchive(submission);
 
       // Return candidate-safe summary (without leaking hidden MC scores before grading)
       res.status(201).json({
@@ -5739,6 +5950,7 @@ async function startServer() {
         submission.gradedAt = new Date().toISOString();
 
         await saveExamSubmissions(submissions);
+        await syncSubmissionToExamArchive(submission);
         res.json({ submission });
       } catch (error) {
         console.error('Grade submission error:', error);
@@ -5766,6 +5978,308 @@ async function startServer() {
       } catch (error) {
         console.error('Delete submission error:', error);
         res.status(500).json({ error: 'Prüfungsabgabe konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
+  // --- PRÜFUNGSABLAGE (STRICTLY INHABER & SUPERADMINS — KEIN ZUGRIFF FÜR NORMALE ADMINS) ---
+
+  const loadExamArchiveEntries = async (): Promise<ExamArchiveEntry[]> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(EXAM_ARCHIVE_META_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as ExamArchiveEntry[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const saveExamArchiveEntries = async (entries: ExamArchiveEntry[]): Promise<void> => {
+    const store = await ensureStore();
+    await store.setMeta(EXAM_ARCHIVE_META_KEY, JSON.stringify(entries.slice(0, 1000)));
+    broadcastEvent({ type: 'exam_archive:updated' });
+  };
+
+  const buildArchiveEntryFromSubmission = (sub: ExamSubmission): ExamArchiveEntry => ({
+    id: `arch_sub_${sub.id}`,
+    submissionId: sub.id,
+    examId: sub.examId,
+    examTitle: sub.examTitle,
+    candidateName: (sub.candidateIdentifier || sub.rpName || 'Unbekannt').slice(0, 120),
+    candidateRank: (sub.rank || '').slice(0, 64),
+    candidateStation: (sub.station || '').slice(0, 80),
+    result: sub.status,
+    totalPoints: sub.totalPoints,
+    maxPoints: sub.maxPoints,
+    percentage: sub.percentage,
+    examDate: sub.submittedAt,
+    examinerName: (sub.gradedByName || '').slice(0, 80),
+    notes: (sub.graderComment || '').slice(0, 1000),
+    source: 'exam_submission',
+    createdById: sub.userId,
+    createdByName: sub.rpName,
+    createdAt: sub.submittedAt,
+    updatedAt: sub.gradedAt || sub.submittedAt,
+  });
+
+  async function syncSubmissionToExamArchive(sub: ExamSubmission): Promise<void> {
+    const entries = await loadExamArchiveEntries();
+    const mapped = buildArchiveEntryFromSubmission(sub);
+    const idx = entries.findIndex(
+      (item) => item.submissionId === sub.id || item.id === mapped.id
+    );
+    if (idx >= 0) {
+      entries[idx] = {
+        ...entries[idx],
+        ...mapped,
+        id: entries[idx].id,
+      };
+    } else {
+      entries.unshift(mapped);
+    }
+    await saveExamArchiveEntries(entries);
+  }
+
+  app.get(
+    '/api/exam-archive',
+    requireRpAuth,
+    requireRpSuperAdminOrOwner,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const [storedEntries, submissions] = await Promise.all([
+          loadExamArchiveEntries(),
+          loadExamSubmissions(),
+        ]);
+        const entries = [...storedEntries];
+        let changed = false;
+        for (const sub of submissions) {
+          const exists = entries.some(
+            (e) => e.submissionId === sub.id || e.id === `arch_sub_${sub.id}`
+          );
+          if (!exists) {
+            entries.push(buildArchiveEntryFromSubmission(sub));
+            changed = true;
+          }
+        }
+        entries.sort(
+          (a, b) => new Date(b.examDate || b.createdAt).getTime() - new Date(a.examDate || a.createdAt).getTime()
+        );
+        if (changed) {
+          const store = await ensureStore();
+          await store.setMeta(EXAM_ARCHIVE_META_KEY, JSON.stringify(entries.slice(0, 1000)));
+        }
+        res.json({ entries });
+      } catch (error) {
+        console.error('Load exam archive error:', error);
+        res.status(500).json({ error: 'Prüfungsablage konnte nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/exam-archive',
+    requireRpAuth,
+    requireRpSuperAdminOrOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const candidateName =
+          typeof body.candidateName === 'string' ? body.candidateName.trim().slice(0, 120) : '';
+        const examTitle =
+          typeof body.examTitle === 'string' ? body.examTitle.trim().slice(0, 140) : '';
+        const candidateRank =
+          typeof body.candidateRank === 'string' ? body.candidateRank.trim().slice(0, 64) : '';
+        const candidateStation =
+          typeof body.candidateStation === 'string' ? body.candidateStation.trim().slice(0, 80) : '';
+        const examinerName =
+          typeof body.examinerName === 'string' && body.examinerName.trim()
+            ? body.examinerName.trim().slice(0, 80)
+            : req.rpUser!.rpName;
+        const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 1000) : '';
+        const rawResult = body.result;
+        const result: ExamArchiveResult =
+          rawResult === 'passed' || rawResult === 'failed' || rawResult === 'submitted'
+            ? rawResult
+            : 'passed';
+
+        if (candidateName.length < 2 || examTitle.length < 2) {
+          res.status(400).json({
+            error: 'Bitte mindestens Teilnehmername und Prüfungsbezeichnung angeben.',
+          });
+          return;
+        }
+
+        const totalPointsRaw =
+          body.totalPoints === '' || body.totalPoints === null || body.totalPoints === undefined
+            ? null
+            : Number(body.totalPoints);
+        const maxPointsRaw =
+          body.maxPoints === '' || body.maxPoints === null || body.maxPoints === undefined
+            ? null
+            : Number(body.maxPoints);
+        const percentageRaw =
+          body.percentage === '' || body.percentage === null || body.percentage === undefined
+            ? null
+            : Number(body.percentage);
+
+        const totalPoints =
+          totalPointsRaw !== null && Number.isFinite(totalPointsRaw)
+            ? Math.max(0, Math.min(1000, Math.round(totalPointsRaw * 2) / 2))
+            : null;
+        const maxPoints =
+          maxPointsRaw !== null && Number.isFinite(maxPointsRaw)
+            ? Math.max(0, Math.min(1000, Math.round(maxPointsRaw * 2) / 2))
+            : null;
+        let percentage =
+          percentageRaw !== null && Number.isFinite(percentageRaw)
+            ? Math.max(0, Math.min(100, Math.round(percentageRaw * 10) / 10))
+            : null;
+        if (percentage === null && totalPoints !== null && maxPoints !== null && maxPoints > 0) {
+          percentage = Math.min(100, Math.round((totalPoints / maxPoints) * 1000) / 10);
+        }
+
+        const examDateRaw = typeof body.examDate === 'string' ? body.examDate.trim() : '';
+        const parsedDate = examDateRaw ? new Date(examDateRaw) : new Date();
+        const examDate = Number.isFinite(parsedDate.getTime())
+          ? parsedDate.toISOString()
+          : new Date().toISOString();
+
+        const now = new Date().toISOString();
+        const entry: ExamArchiveEntry = {
+          id: `arch_${crypto.randomBytes(8).toString('hex')}`,
+          examTitle,
+          candidateName,
+          candidateRank,
+          candidateStation,
+          result,
+          totalPoints,
+          maxPoints,
+          percentage,
+          examDate,
+          examinerName,
+          notes,
+          source: 'manual',
+          createdById: req.rpUser!.id,
+          createdByName: req.rpUser!.rpName,
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        const entries = await loadExamArchiveEntries();
+        entries.unshift(entry);
+        entries.sort(
+          (a, b) => new Date(b.examDate || b.createdAt).getTime() - new Date(a.examDate || a.createdAt).getTime()
+        );
+        await saveExamArchiveEntries(entries);
+        res.status(201).json({ entry, entries });
+      } catch (error) {
+        console.error('Create exam archive entry error:', error);
+        res.status(500).json({ error: 'Prüfungseintrag konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/exam-archive/:id',
+    requireRpAuth,
+    requireRpSuperAdminOrOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const entryId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const entries = await loadExamArchiveEntries();
+        const entry = entries.find((e) => e.id === entryId);
+        if (!entry) {
+          res.status(404).json({ error: 'Eintrag in der Prüfungsablage nicht gefunden.' });
+          return;
+        }
+
+        if (typeof body.candidateName === 'string' && body.candidateName.trim().length >= 2) {
+          entry.candidateName = body.candidateName.trim().slice(0, 120);
+        }
+        if (typeof body.examTitle === 'string' && body.examTitle.trim().length >= 2) {
+          entry.examTitle = body.examTitle.trim().slice(0, 140);
+        }
+        if (typeof body.candidateRank === 'string') {
+          entry.candidateRank = body.candidateRank.trim().slice(0, 64);
+        }
+        if (typeof body.candidateStation === 'string') {
+          entry.candidateStation = body.candidateStation.trim().slice(0, 80);
+        }
+        if (typeof body.examinerName === 'string') {
+          entry.examinerName = body.examinerName.trim().slice(0, 80);
+        }
+        if (typeof body.notes === 'string') {
+          entry.notes = body.notes.trim().slice(0, 1000);
+        }
+        if (body.result === 'passed' || body.result === 'failed' || body.result === 'submitted') {
+          entry.result = body.result;
+        }
+        if (body.totalPoints !== undefined) {
+          const val =
+            body.totalPoints === '' || body.totalPoints === null ? null : Number(body.totalPoints);
+          entry.totalPoints =
+            val !== null && Number.isFinite(val)
+              ? Math.max(0, Math.min(1000, Math.round(val * 2) / 2))
+              : null;
+        }
+        if (body.maxPoints !== undefined) {
+          const val =
+            body.maxPoints === '' || body.maxPoints === null ? null : Number(body.maxPoints);
+          entry.maxPoints =
+            val !== null && Number.isFinite(val)
+              ? Math.max(0, Math.min(1000, Math.round(val * 2) / 2))
+              : null;
+        }
+        if (body.percentage !== undefined) {
+          const val =
+            body.percentage === '' || body.percentage === null ? null : Number(body.percentage);
+          entry.percentage =
+            val !== null && Number.isFinite(val)
+              ? Math.max(0, Math.min(100, Math.round(val * 10) / 10))
+              : null;
+        }
+        if (typeof body.examDate === 'string' && body.examDate.trim()) {
+          const parsedDate = new Date(body.examDate.trim());
+          if (Number.isFinite(parsedDate.getTime())) {
+            entry.examDate = parsedDate.toISOString();
+          }
+        }
+        entry.updatedAt = new Date().toISOString();
+
+        entries.sort(
+          (a, b) => new Date(b.examDate || b.createdAt).getTime() - new Date(a.examDate || a.createdAt).getTime()
+        );
+        await saveExamArchiveEntries(entries);
+        res.json({ entry, entries });
+      } catch (error) {
+        console.error('Update exam archive entry error:', error);
+        res.status(500).json({ error: 'Eintrag konnte nicht aktualisiert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/exam-archive/:id',
+    requireRpAuth,
+    requireRpSuperAdminOrOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const entryId = String(req.params.id || '').trim();
+        const entries = await loadExamArchiveEntries();
+        const idx = entries.findIndex((e) => e.id === entryId);
+        if (idx === -1) {
+          res.status(404).json({ error: 'Eintrag in der Prüfungsablage nicht gefunden.' });
+          return;
+        }
+        entries.splice(idx, 1);
+        await saveExamArchiveEntries(entries);
+        res.json({ ok: true, entries });
+      } catch (error) {
+        console.error('Delete exam archive entry error:', error);
+        res.status(500).json({ error: 'Eintrag konnte nicht gelöscht werden.' });
       }
     }
   );

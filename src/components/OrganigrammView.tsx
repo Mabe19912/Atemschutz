@@ -25,6 +25,7 @@ import {
   type OrgContactInfo,
   type OrgSlot,
 } from '../data/organigrammData';
+import { isAdminOrHigher } from '../types/sg1AndExams';
 import type { RpUser } from './RpLoginModal';
 
 interface OrganigrammViewProps {
@@ -119,7 +120,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
   onUpdateSlot,
   onResetOrganigramm,
 }) => {
-  const isAdmin = rpUser?.role === 'admin';
+  const isAdmin = isAdminOrHigher(rpUser?.role);
   const [searchQuery, setSearchQuery] = useState('');
   const [showContactsOnTiles, setShowContactsOnTiles] = useState(true);
   const [selectedContext, setSelectedContext] = useState<SelectedSlotContext | null>(null);

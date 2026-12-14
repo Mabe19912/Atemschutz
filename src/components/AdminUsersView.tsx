@@ -21,9 +21,13 @@ import {
   getDefaultLastRdTrainingDate,
 } from '../data/ukkQualifications';
 import {
+  canManageAdminRoles,
+  getAssignableRoleOptions,
+  getRoleTier,
   getUserRoleLabel,
+  isAdminOrHigher,
+  MAX_SUPERADMINS,
   normalizeUserRole,
-  USER_ROLE_OPTIONS,
   type UserRole,
 } from '../types/sg1AndExams';
 import { EditRpUserModal } from './EditRpUserModal';
@@ -721,13 +725,20 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Rolle</label>
+            <label className="block text-[11px] text-slate-400 mb-1">
+              Rolle
+              {canManageAdminRoles(currentUser.role) && (
+                <span className="ml-1.5 text-[10px] font-mono text-violet-300">
+                  ({users.filter((x) => normalizeUserRole(x.role) === 'superadmin').length}/{MAX_SUPERADMINS} Superadmins)
+                </span>
+              )}
+            </label>
             <select
               value={role}
               onChange={(e) => setRole(normalizeUserRole(e.target.value))}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
-              {USER_ROLE_OPTIONS.map((opt) => (
+              {getAssignableRoleOptions(currentUser.role).map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -851,6 +862,25 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   const isSelf = u.id === currentUser.id;
                   const isConfirming = confirmDeactivateId === u.id;
                   const isUkk = u.org === 'ukk';
+                  const normalizedTargetRole = normalizeUserRole(u.role);
+                  const actorTier = getRoleTier(currentUser.role);
+                  const targetTier = getRoleTier(normalizedTargetRole);
+                  const isProtectedHigher =
+                    !isSelf && (normalizedTargetRole === 'owner' || targetTier > actorTier);
+                  const canEditRole =
+                    !isSelf &&
+                    normalizedTargetRole !== 'owner' &&
+                    targetTier <= actorTier &&
+                    (canManageAdminRoles(currentUser.role) || !isAdminOrHigher(normalizedTargetRole));
+                  const canDeactivate =
+                    !isSelf &&
+                    normalizedTargetRole !== 'owner' &&
+                    targetTier <= actorTier &&
+                    (canManageAdminRoles(currentUser.role) || !isAdminOrHigher(normalizedTargetRole));
+                  const rowRoleOptions = getAssignableRoleOptions(
+                    currentUser.role,
+                    normalizedTargetRole
+                  );
                   return (
                     <tr key={u.id} className="hover:bg-slate-800/30">
                       <td className="px-5 py-3 font-medium text-white">
@@ -925,13 +955,17 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       <td className="px-4 py-3">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
-                            u.role === 'admin'
+                            normalizedTargetRole === 'owner'
+                              ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 font-semibold'
+                              : normalizedTargetRole === 'superadmin'
+                              ? 'bg-violet-500/20 text-violet-200 border border-violet-500/45 font-semibold'
+                              : normalizedTargetRole === 'admin'
                               ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                              : u.role === 'sg1'
+                              : normalizedTargetRole === 'sg1'
                               ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                              : u.role === 'sg2'
+                              : normalizedTargetRole === 'sg2'
                               ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                              : u.role === 'sg3'
+                              : normalizedTargetRole === 'sg3'
                               ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
                               : 'bg-slate-800 text-slate-300'
                           }`}
@@ -946,10 +980,16 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          disabled={quickOrgBusyId === u.id}
+                          disabled={quickOrgBusyId === u.id || isProtectedHigher}
                           onClick={() => void handleQuickSwitchOrg(u)}
-                          title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                          title={
+                            isProtectedHigher
+                              ? 'Geschütztes Konto höherer Berechtigungsstufe'
+                              : isUkk
+                              ? 'Zu BF Köln zuweisen'
+                              : 'Zu UKK Köln zuweisen'
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-40 ${
                             isUkk
                               ? 'border-amber-600/50 bg-amber-950/40 hover:bg-amber-900/60 text-amber-200'
                               : 'border-rose-600/50 bg-rose-950/40 hover:bg-rose-900/60 text-rose-200'
@@ -960,14 +1000,20 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
                         <button
                           type="button"
+                          disabled={isProtectedHigher}
                           onClick={() => setEditingUser(u)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                          title={
+                            isProtectedHigher
+                              ? 'Geschütztes Konto höherer Berechtigungsstufe'
+                              : 'Mitarbeiter bearbeiten'
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 disabled:opacity-40 text-[11px] font-medium text-sky-200 transition-colors"
                         >
                           <Pencil className="w-3 h-3" />
                           <span>Bearbeiten</span>
                         </button>
 
-                        {!isSelf && (
+                        {!isSelf && !isProtectedHigher && (
                           <button
                             type="button"
                             disabled={forceLogoutBusyId === u.id}
@@ -984,14 +1030,23 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
                         <select
                           aria-label={`Rolle für ${u.rpName} ändern`}
-                          value={normalizeUserRole(u.role)}
-                          disabled={isSelf}
+                          value={normalizedTargetRole}
+                          disabled={!canEditRole}
+                          title={
+                            !canEditRole
+                              ? isSelf
+                                ? 'Eigene Rolle geschützt'
+                                : normalizedTargetRole === 'owner'
+                                ? 'Inhaber-Rolle geschützt'
+                                : 'Nur Inhaber und Superadmins dürfen Admin-/Superadmin-Rollen ändern'
+                              : 'Rolle ändern'
+                          }
                           onChange={(e) =>
                             void handleChangeRole(u, normalizeUserRole(e.target.value))
                           }
                           className="px-2 py-1 rounded border border-slate-700 bg-slate-950 hover:border-slate-600 disabled:opacity-40 text-[11px] text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
                         >
-                          {USER_ROLE_OPTIONS.map((opt) => (
+                          {rowRoleOptions.map((opt) => (
                             <option key={opt.value} value={opt.value}>
                               {opt.shortLabel}
                             </option>
@@ -1019,10 +1074,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeactivateId(u.id)}
-                            disabled={isSelf}
+                            disabled={!canDeactivate}
                             title={
                               isSelf
                                 ? 'Eigenes Konto geschützt'
+                                : !canDeactivate
+                                ? 'Konto durch Berechtigungsstufe geschützt'
                                 : 'Konto sicher deaktivieren (wiederherstellbar)'
                             }
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/50 disabled:opacity-40 text-[11px] text-red-200 transition-colors"
@@ -1133,6 +1190,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         <EditRpUserModal
           token={token}
           currentUserId={currentUser.id}
+          currentUserRole={currentUser.role}
           user={{
             ...editingUser,
             clockedInAt: editingUser.clockedInAt || '',

@@ -1,4 +1,6 @@
-export type UserRole = 'admin' | 'sg1' | 'sg2' | 'sg3' | 'user';
+export type UserRole = 'owner' | 'superadmin' | 'admin' | 'sg1' | 'sg2' | 'sg3' | 'user';
+
+export const MAX_SUPERADMINS = 2;
 
 export interface UserRoleOption {
   value: UserRole;
@@ -36,12 +38,32 @@ export const USER_ROLE_OPTIONS: UserRoleOption[] = [
     value: 'admin',
     label: 'Administrator',
     shortLabel: 'Administrator',
-    description: 'Vollzugriff auf alle Bereiche inkl. Benutzerverwaltung, Urkunden, SG 1, SG 2 & Prüfungsauswertung',
+    description: 'Benutzerverwaltung (ohne Admin-Ernennung), Urkunden, SG 1 & SG 2 (kein Zugriff auf Prüfungsablage)',
+  },
+  {
+    value: 'superadmin',
+    label: 'Superadmin',
+    shortLabel: 'Superadmin',
+    description: 'Vollzugriff auf alle Bereiche inkl. Prüfungsablage & Ernennung von Administratoren (max. 2)',
+  },
+  {
+    value: 'owner',
+    label: 'Inhaber',
+    shortLabel: 'Inhaber',
+    description: 'Leitung & Inhaber mit uneingeschränktem Vollzugriff auf alle Bereiche',
   },
 ];
 
 export function normalizeUserRole(raw: unknown): UserRole {
-  if (raw === 'admin' || raw === 'sg1' || raw === 'sg2' || raw === 'sg3' || raw === 'user') {
+  if (
+    raw === 'owner' ||
+    raw === 'superadmin' ||
+    raw === 'admin' ||
+    raw === 'sg1' ||
+    raw === 'sg2' ||
+    raw === 'sg3' ||
+    raw === 'user'
+  ) {
     return raw;
   }
   return 'user';
@@ -52,14 +74,90 @@ export function getUserRoleLabel(role: unknown): string {
   return USER_ROLE_OPTIONS.find((opt) => opt.value === normalized)?.shortLabel || 'Mitarbeiter';
 }
 
+export function isOwnerRole(role: unknown): boolean {
+  return normalizeUserRole(role) === 'owner';
+}
+
+export function isSuperAdminOrOwner(role: unknown): boolean {
+  const normalized = normalizeUserRole(role);
+  return normalized === 'owner' || normalized === 'superadmin';
+}
+
+export function isAdminOrHigher(role: unknown): boolean {
+  const normalized = normalizeUserRole(role);
+  return normalized === 'owner' || normalized === 'superadmin' || normalized === 'admin';
+}
+
+export function hasExamArchiveAccess(role: unknown): boolean {
+  return isSuperAdminOrOwner(role);
+}
+
+export function canManageAdminRoles(role: unknown): boolean {
+  return isSuperAdminOrOwner(role);
+}
+
+export function getRoleTier(role: unknown): number {
+  const normalized = normalizeUserRole(role);
+  if (normalized === 'owner') return 3;
+  if (normalized === 'superadmin') return 2;
+  if (normalized === 'admin') return 1;
+  return 0;
+}
+
+export function getAssignableRoleOptions(
+  actorRole: unknown,
+  currentTargetRole?: unknown
+): UserRoleOption[] {
+  const canGrantAdmin = canManageAdminRoles(actorRole);
+  const targetNormalized = currentTargetRole ? normalizeUserRole(currentTargetRole) : null;
+  return USER_ROLE_OPTIONS.filter((opt) => {
+    if (opt.value === 'owner') {
+      return targetNormalized === 'owner';
+    }
+    if (opt.value === 'admin' || opt.value === 'superadmin') {
+      return canGrantAdmin || opt.value === targetNormalized;
+    }
+    return true;
+  });
+}
+
 export function hasSg1Access(role: unknown): boolean {
   const normalized = normalizeUserRole(role);
-  return normalized === 'admin' || normalized === 'sg1';
+  return isAdminOrHigher(normalized) || normalized === 'sg1';
 }
 
 export function hasSg2Access(role: unknown): boolean {
   const normalized = normalizeUserRole(role);
-  return normalized === 'admin' || normalized === 'sg2';
+  return isAdminOrHigher(normalized) || normalized === 'sg2';
+}
+
+// ============================================================
+// Prüfungsablage (STRICTLY Inhaber & Superadmins — NICHT normale Admins)
+// ============================================================
+
+export type ExamArchiveResult = 'passed' | 'failed' | 'submitted';
+export type ExamArchiveSource = 'exam_submission' | 'manual';
+
+export interface ExamArchiveEntry {
+  id: string;
+  submissionId?: string;
+  examId?: string;
+  examTitle: string;
+  candidateName: string;
+  candidateRank: string;
+  candidateStation: string;
+  result: ExamArchiveResult;
+  totalPoints?: number | null;
+  maxPoints?: number | null;
+  percentage?: number | null;
+  examDate: string;
+  examinerName: string;
+  notes: string;
+  source: ExamArchiveSource;
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // ============================================================

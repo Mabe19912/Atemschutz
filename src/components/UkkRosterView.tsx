@@ -24,6 +24,7 @@ import {
   type RdUnitBranch,
 } from '../data/rdRosterStructure';
 import type { VestColor, WatchRosterAssignment } from '../data/watchRosterStructure';
+import { isAdminOrHigher } from '../types/sg1AndExams';
 import type { DutyUser, RpUser } from './RpLoginModal';
 
 interface UkkRosterViewProps {
@@ -421,7 +422,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
               <Printer className="w-3.5 h-3.5" />
               <span>Drucken</span>
             </button>
-            {rpUser?.role === 'admin' && (
+            {isAdminOrHigher(rpUser?.role) && (
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}

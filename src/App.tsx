@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  FileArchive,
   FileCheck2,
   FileSignature,
   FolderOpen,
@@ -49,6 +50,7 @@ import { AdmissionCertificateView } from './components/AdmissionCertificateView'
 import { CreateEntitiesView } from './components/CreateEntitiesView';
 import { DragerRegisBoard } from './components/DragerRegisBoard';
 import { DutyTimesView, type WeeklyDutySummary } from './components/DutyTimesView';
+import { ExamArchiveView } from './components/ExamArchiveView';
 import { ExamsView } from './components/ExamsView';
 import { FeedbackInboxView } from './components/FeedbackInboxView';
 import { FestiveTickerBanner } from './components/FestiveTickerBanner';
@@ -107,8 +109,10 @@ import {
 } from './data/watchRosterStructure';
 import {
   getUserRoleLabel,
+  hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
+  isAdminOrHigher,
 } from './types/sg1AndExams';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
 import {
@@ -170,6 +174,7 @@ type ActiveTab =
   | 'organigramm'
   | 'sg1_ablage'
   | 'pruefungen'
+  | 'pruefungsablage'
   | 'urkundengenerator'
   | 'befoerderungsurkunden'
   | 'verdienstabzeichen'
@@ -189,6 +194,7 @@ const NAV_ITEMS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
+  superAdminOnly?: boolean;
   sg1Only?: boolean;
   sg2Only?: boolean;
 }[] = [
@@ -203,6 +209,7 @@ const NAV_ITEMS: {
   { key: 'personnel', label: 'Personal & Geräte', icon: Users },
   { key: 'organigramm', label: 'Organigramm', icon: GitFork },
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap },
+  { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
@@ -224,6 +231,7 @@ const UKK_NAV_ITEMS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
+  superAdminOnly?: boolean;
   sg1Only?: boolean;
   sg2Only?: boolean;
 }[] = [
@@ -233,6 +241,7 @@ const UKK_NAV_ITEMS: {
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users },
   { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork },
   { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap },
+  { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, superAdminOnly: true },
   { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, sg1Only: true },
   { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, adminOnly: true },
   { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, sg2Only: true },
@@ -351,6 +360,7 @@ export default function App() {
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [sg1FilesRefreshSignal, setSg1FilesRefreshSignal] = useState(0);
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
+  const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
   const [lastDutyDurationMs, setLastDutyDurationMs] = useState<number | null>(null);
   const [cloudClockedInAt, setCloudClockedInAt] = useState<string>('');
@@ -1284,6 +1294,7 @@ export default function App() {
       | 'asu_state:updated'
       | 'sg1_files:updated'
       | 'exams:updated'
+      | 'exam_archive:updated'
   ) => {
     if (!rpToken) return;
     if (eventType === 'users:updated') {
@@ -1316,6 +1327,9 @@ export default function App() {
       setSg1FilesRefreshSignal((n) => n + 1);
     } else if (eventType === 'exams:updated') {
       setExamsRefreshSignal((n) => n + 1);
+      setExamArchiveRefreshSignal((n) => n + 1);
+    } else if (eventType === 'exam_archive:updated') {
+      setExamArchiveRefreshSignal((n) => n + 1);
     }
   };
 
@@ -1514,7 +1528,7 @@ export default function App() {
     wasClockedIn?: boolean;
     removedFromVehicles?: boolean;
   }> => {
-    if (!rpToken || rpUser?.role !== 'admin') {
+    if (!rpToken || !isAdminOrHigher(rpUser?.role)) {
       return { ok: false, error: 'Nur Administratoren können andere Spieler abmelden.' };
     }
     try {
@@ -1557,7 +1571,7 @@ export default function App() {
     wasClockedIn?: boolean;
     removedFromVehicles?: boolean;
   }> => {
-    if (!rpToken || rpUser?.role !== 'admin') {
+    if (!rpToken || !rpUser || !isAdminOrHigher(rpUser.role)) {
       return { ok: false, error: 'Nur Administratoren können Dienstzeiten beenden.' };
     }
     try {
@@ -3005,8 +3019,11 @@ export default function App() {
   const selectTab = (tab: ActiveTab) => {
     if (
       (tab === 'admin' || tab === 'create_user' || tab === 'urkundengenerator') &&
-      rpUser?.role !== 'admin'
+      !isAdminOrHigher(rpUser?.role)
     ) {
+      return;
+    }
+    if (tab === 'pruefungsablage' && !hasExamArchiveAccess(rpUser?.role)) {
       return;
     }
     if (tab === 'sg1_ablage' && !hasSg1Access(rpUser?.role)) {
@@ -3028,8 +3045,11 @@ export default function App() {
   const selectUkkTab = (tab: UkkTab) => {
     if (
       (tab === 'ukk_admin' || tab === 'ukk_urkundengenerator') &&
-      rpUser?.role !== 'admin'
+      !isAdminOrHigher(rpUser?.role)
     ) {
+      return;
+    }
+    if (tab === 'ukk_pruefungsablage' && !hasExamArchiveAccess(rpUser?.role)) {
       return;
     }
     if (tab === 'ukk_sg1_ablage' && !hasSg1Access(rpUser?.role)) {
@@ -3104,13 +3124,15 @@ export default function App() {
 
   const visibleNavItems = NAV_ITEMS.filter(
     (item) =>
-      (!item.adminOnly || rpUser?.role === 'admin') &&
+      (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
+      (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role)) &&
       (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
       (!item.sg2Only || hasSg2Access(rpUser?.role))
   );
   const visibleUkkNavItems = UKK_NAV_ITEMS.filter(
     (item) =>
-      (!item.adminOnly || rpUser?.role === 'admin') &&
+      (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
+      (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role)) &&
       (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
       (!item.sg2Only || hasSg2Access(rpUser?.role))
   );
@@ -3149,7 +3171,7 @@ export default function App() {
               </span>
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-slate-200">
-              {APP_UPDATE_ITEMS.map((item) => (
+              {APP_UPDATE_ITEMS.slice(0, 4).map((item) => (
                 <li
                   key={item.id}
                   className={`flex items-start gap-2 ${item.wide ? 'sm:col-span-2' : ''}`}
@@ -3643,10 +3665,10 @@ export default function App() {
                   onClockIn={(el) => void handleClockIn(el)}
                   onClockOut={() => void handleClockOut()}
                   onClockOutUser={
-                    rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+                    isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminClockOutUser : undefined
                   }
                   onForceLogoutUser={
-                    rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                    isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminForceLogoutUser : undefined
                   }
                   onNavigate={(tab) => selectUkkTab(tab)}
                   onSwitchToBf={() => {
@@ -3701,12 +3723,12 @@ export default function App() {
                   rpUser={rpUser}
                   onUsersChanged={handleUsersChanged}
                   onForceLogoutUser={
-                    rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                    isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminForceLogoutUser : undefined
                   }
                   onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
                   onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
                   onOpenAdmin={
-                    rpUser?.role === 'admin' ? () => selectUkkTab('ukk_admin') : undefined
+                    isAdminOrHigher(rpUser?.role) ? () => selectUkkTab('ukk_admin') : undefined
                   }
                 />
               )}
@@ -3718,7 +3740,7 @@ export default function App() {
                   rpUser={rpUser}
                   onUpdateSlot={handleUpdateOrganigrammSlot}
                   onResetOrganigramm={
-                    rpUser?.role === 'admin' ? handleResetOrganigramm : undefined
+                    isAdminOrHigher(rpUser?.role) ? handleResetOrganigramm : undefined
                   }
                 />
               )}
@@ -3740,8 +3762,20 @@ export default function App() {
                 />
               )}
 
+              {ukkTab === 'ukk_pruefungsablage' &&
+                hasExamArchiveAccess(rpUser?.role) &&
+                rpUser &&
+                rpToken && (
+                  <ExamArchiveView
+                    rpToken={rpToken}
+                    rpUser={rpUser}
+                    registeredUsers={registeredUsers}
+                    refreshSignal={examArchiveRefreshSignal}
+                  />
+                )}
+
               {ukkTab === 'ukk_urkundengenerator' &&
-                rpUser?.role === 'admin' &&
+                isAdminOrHigher(rpUser?.role) &&
                 rpToken && (
                   <CertificateGeneratorView
                     rpToken={rpToken}
@@ -3805,13 +3839,13 @@ export default function App() {
                   squads={squads}
                   nowMs={nowMs}
                   currentUserId={rpUser?.id}
-                  isAdmin={rpUser?.role === 'admin' && Boolean(rpToken)}
+                  isAdmin={isAdminOrHigher(rpUser?.role) && Boolean(rpToken)}
                   orgFilter="ukk"
                   onClockOutUser={
-                    rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+                    isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminClockOutUser : undefined
                   }
                   onForceLogoutUser={
-                    rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                    isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminForceLogoutUser : undefined
                   }
                   onRefresh={() => {
                     if (rpToken) void refreshWeeklyDuty(rpToken, false);
@@ -3821,7 +3855,7 @@ export default function App() {
 
               {ukkTab === 'ukk_feedback_inbox' && <FeedbackInboxView rpToken={rpToken} />}
 
-              {ukkTab === 'ukk_admin' && rpUser?.role === 'admin' && rpToken && (
+              {ukkTab === 'ukk_admin' && rpUser && isAdminOrHigher(rpUser.role) && rpToken && (
                 <AdminUsersView
                   token={rpToken}
                   currentUser={rpUser}
@@ -3859,10 +3893,10 @@ export default function App() {
               onClockIn={(el) => void handleClockIn(el)}
               onClockOut={() => void handleClockOut()}
               onClockOutUser={
-                rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+                isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminClockOutUser : undefined
               }
               onForceLogoutUser={
-                rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminForceLogoutUser : undefined
               }
               onSetVehicleStatus={handleSetVehicleStatus}
               onJoinVehicle={handleJoinVehicle}
@@ -4335,7 +4369,7 @@ export default function App() {
               rpUser={rpUser}
               onUsersChanged={handleUsersChanged}
               onForceLogoutUser={
-                rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminForceLogoutUser : undefined
               }
               onSaveFirefighter={(ff, isNew) => void handleSaveFirefighter(ff, isNew)}
               onDeleteFirefighter={(id) => void handleDeleteFirefighter(id)}
@@ -4377,13 +4411,13 @@ export default function App() {
               squads={squads}
               nowMs={nowMs}
               currentUserId={rpUser?.id}
-              isAdmin={rpUser?.role === 'admin' && Boolean(rpToken)}
+              isAdmin={isAdminOrHigher(rpUser?.role) && Boolean(rpToken)}
               orgFilter="bf"
               onClockOutUser={
-                rpUser?.role === 'admin' && rpToken ? handleAdminClockOutUser : undefined
+                isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminClockOutUser : undefined
               }
               onForceLogoutUser={
-                rpUser?.role === 'admin' && rpToken ? handleAdminForceLogoutUser : undefined
+                isAdminOrHigher(rpUser?.role) && rpToken ? handleAdminForceLogoutUser : undefined
               }
               onRefresh={() => {
                 if (rpToken) void refreshWeeklyDuty(rpToken, false);
@@ -4406,7 +4440,7 @@ export default function App() {
               onNavigateToVehicles={() => selectTab('vehicles')}
               onNavigateToPersonnel={() => selectTab('personnel')}
               onNavigateToAdmin={
-                rpUser?.role === 'admin' ? () => selectTab('admin') : undefined
+                isAdminOrHigher(rpUser?.role) ? () => selectTab('admin') : undefined
               }
             />
           )}
@@ -4422,12 +4456,12 @@ export default function App() {
               onAddVehicle={handleAddVehicle}
               onNavigateToVehicles={() => selectTab('vehicles')}
               onNavigateToAdmin={
-                rpUser?.role === 'admin' ? () => selectTab('admin') : undefined
+                isAdminOrHigher(rpUser?.role) ? () => selectTab('admin') : undefined
               }
             />
           )}
 
-          {activeTab === 'create_user' && rpUser?.role === 'admin' && rpToken && (
+          {activeTab === 'create_user' && isAdminOrHigher(rpUser?.role) && rpToken && (
             <CreateEntitiesView
               mode="user"
               rpToken={rpToken}
@@ -4448,7 +4482,7 @@ export default function App() {
               rpUser={rpUser}
               onUpdateSlot={handleUpdateOrganigrammSlot}
               onResetOrganigramm={
-                rpUser?.role === 'admin' ? handleResetOrganigramm : undefined
+                isAdminOrHigher(rpUser?.role) ? handleResetOrganigramm : undefined
               }
             />
           )}
@@ -4470,8 +4504,20 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'pruefungsablage' &&
+            hasExamArchiveAccess(rpUser?.role) &&
+            rpUser &&
+            rpToken && (
+              <ExamArchiveView
+                rpToken={rpToken}
+                rpUser={rpUser}
+                registeredUsers={registeredUsers}
+                refreshSignal={examArchiveRefreshSignal}
+              />
+            )}
+
           {activeTab === 'urkundengenerator' &&
-            rpUser?.role === 'admin' &&
+            isAdminOrHigher(rpUser?.role) &&
             rpToken && (
               <CertificateGeneratorView
                 rpToken={rpToken}
@@ -4515,7 +4561,7 @@ export default function App() {
 
           {activeTab === 'feedback_inbox' && <FeedbackInboxView rpToken={rpToken} />}
 
-          {activeTab === 'admin' && rpUser?.role === 'admin' && rpToken && (
+          {activeTab === 'admin' && rpUser && isAdminOrHigher(rpUser.role) && rpToken && (
             <AdminUsersView
               token={rpToken}
               currentUser={rpUser}
