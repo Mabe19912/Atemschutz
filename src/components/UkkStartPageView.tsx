@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   ArrowRight,
+  Award,
   Building2,
   CalendarDays,
   Clock,
@@ -11,6 +12,7 @@ import {
   FileCheck2,
   FolderOpen,
   Gauge,
+  GraduationCap,
   HeartPulse,
   Lock,
   LogIn,
@@ -33,6 +35,7 @@ import {
 import {
   getUserRoleLabel,
   hasExamArchiveAccess,
+  hasSg1Access,
   isAdminOrHigher,
 } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
@@ -664,6 +667,61 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
             </div>
             <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
           </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('ukk_pruefungen')}
+            className="text-left rounded-xl border border-sky-600/45 bg-slate-900 hover:border-sky-500 p-5 transition-colors flex items-start justify-between gap-4"
+          >
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                <GraduationCap className="w-4 h-4 text-sky-400" />
+                <span>Prüfungen</span>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Online-Prüfungen ablegen, Ergebnisse einsehen sowie Prüfungserstellung &amp; Auswertung (Admins &amp; Mitarbeiter SG 1).
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-sky-400 shrink-0 mt-1" />
+          </button>
+
+          {hasSg1Access(rpUser?.role) && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_sg1_ablage')}
+                className="text-left rounded-xl border border-emerald-600/50 bg-slate-900 hover:border-emerald-500 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                    <FolderOpen className="w-4 h-4 text-emerald-400" />
+                    <span>Dateiablage SG 1</span>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Geschützte Ordnerstruktur für PDFs und Google-Links der Feuerwehrschule (nur Admins &amp; Mitarbeiter SG 1).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_urkundengenerator')}
+                className="text-left rounded-xl border border-amber-500/50 bg-slate-900 hover:border-amber-400 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                    <Award className="w-4 h-4 text-amber-400" />
+                    <span>Urkundengenerator</span>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Lehrgangsurkunden der Feuerwehrschule direkt auf der Blanko-Vorlage ausfüllen &amp; exportieren (Admins &amp; Mitarbeiter SG 1).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
+              </button>
+            </>
+          )}
+
           {hasExamArchiveAccess(rpUser?.role) && (
             <button
               type="button"

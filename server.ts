@@ -4713,7 +4713,7 @@ async function startServer() {
   app.get(
     '/api/admin/certificate-template',
     requireRpAuth,
-    requireRpAdmin,
+    requireRpAdminOrSg1,
     async (_req: AuthedRequest, res: Response) => {
       try {
         const templatePath = path.resolve(ROOT_DIR, 'server-assets', 'urkunde_blanko.png');

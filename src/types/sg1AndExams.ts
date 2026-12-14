@@ -20,7 +20,7 @@ export const USER_ROLE_OPTIONS: UserRoleOption[] = [
     value: 'sg1',
     label: 'Mitarbeiter SG 1',
     shortLabel: 'Mitarbeiter SG 1',
-    description: 'Feuerwehrschule & Vorbeugende Gefahrenabwehr · Zugriff auf Dateiablage SG 1 & Prüfungsauswertung',
+    description: 'Feuerwehrschule & Vorbeugende Gefahrenabwehr · Zugriff auf Dateiablage SG 1, Urkundengenerator & Prüfungen',
   },
   {
     value: 'sg2',

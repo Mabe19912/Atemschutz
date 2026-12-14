@@ -220,7 +220,7 @@ const NAV_ITEMS: {
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung' },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', sg1Only: true },
-  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', adminOnly: true },
+  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', sg1Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', sg2Only: true },
   { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', sg2Only: true },
@@ -256,7 +256,7 @@ const UKK_NAV_ITEMS: {
   { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung' },
   { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', superAdminOnly: true },
   { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', sg1Only: true },
-  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', adminOnly: true },
+  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', sg1Only: true },
   { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', sg2Only: true },
   { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', sg2Only: true },
   { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', sg2Only: true },
@@ -3028,7 +3028,7 @@ export default function App() {
 
   const selectTab = (tab: ActiveTab) => {
     if (
-      (tab === 'admin' || tab === 'create_user' || tab === 'urkundengenerator') &&
+      (tab === 'admin' || tab === 'create_user') &&
       !isAdminOrHigher(rpUser?.role)
     ) {
       return;
@@ -3036,7 +3036,10 @@ export default function App() {
     if (tab === 'pruefungsablage' && !hasExamArchiveAccess(rpUser?.role)) {
       return;
     }
-    if (tab === 'sg1_ablage' && !hasSg1Access(rpUser?.role)) {
+    if (
+      (tab === 'sg1_ablage' || tab === 'urkundengenerator') &&
+      !hasSg1Access(rpUser?.role)
+    ) {
       return;
     }
     if (
@@ -3053,16 +3056,16 @@ export default function App() {
   };
 
   const selectUkkTab = (tab: UkkTab) => {
-    if (
-      (tab === 'ukk_admin' || tab === 'ukk_urkundengenerator') &&
-      !isAdminOrHigher(rpUser?.role)
-    ) {
+    if (tab === 'ukk_admin' && !isAdminOrHigher(rpUser?.role)) {
       return;
     }
     if (tab === 'ukk_pruefungsablage' && !hasExamArchiveAccess(rpUser?.role)) {
       return;
     }
-    if (tab === 'ukk_sg1_ablage' && !hasSg1Access(rpUser?.role)) {
+    if (
+      (tab === 'ukk_sg1_ablage' || tab === 'ukk_urkundengenerator') &&
+      !hasSg1Access(rpUser?.role)
+    ) {
       return;
     }
     if (
@@ -3841,7 +3844,7 @@ export default function App() {
                 )}
 
               {ukkTab === 'ukk_urkundengenerator' &&
-                isAdminOrHigher(rpUser?.role) &&
+                hasSg1Access(rpUser?.role) &&
                 rpToken && (
                   <CertificateGeneratorView
                     rpToken={rpToken}
@@ -4583,7 +4586,7 @@ export default function App() {
             )}
 
           {activeTab === 'urkundengenerator' &&
-            isAdminOrHigher(rpUser?.role) &&
+            hasSg1Access(rpUser?.role) &&
             rpToken && (
               <CertificateGeneratorView
                 rpToken={rpToken}

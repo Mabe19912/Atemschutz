@@ -3,6 +3,7 @@ import {
   Activity,
   Archive,
   ArrowRight,
+  Award,
   BellRing,
   CalendarDays,
   ClipboardList,
@@ -123,6 +124,7 @@ interface StartPageViewProps {
       | 'pruefungen'
       | 'pruefungsablage'
       | 'sg1_ablage'
+      | 'urkundengenerator'
       | 'archive'
       | 'admin'
   ) => void;
@@ -741,22 +743,41 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           </button>
 
           {hasSg1Access(rpUser?.role) && (
-            <button
-              type="button"
-              onClick={() => onNavigate('sg1_ablage')}
-              className="text-left rounded-xl border border-emerald-600/50 bg-slate-900 hover:border-emerald-500 p-5 transition-colors flex items-start justify-between gap-4"
-            >
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-                  <FolderOpen className="w-4 h-4 text-emerald-400" />
-                  <span>Dateiablage SG 1</span>
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('sg1_ablage')}
+                className="text-left rounded-xl border border-emerald-600/50 bg-slate-900 hover:border-emerald-500 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                    <FolderOpen className="w-4 h-4 text-emerald-400" />
+                    <span>Dateiablage SG 1</span>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Geschützte Ordnerstruktur für PDFs und Google-Links der Feuerwehrschule (nur Admins &amp; Mitarbeiter SG 1).
+                  </p>
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Geschützte Ordnerstruktur für PDFs und Google-Links der Feuerwehrschule (nur Admins & Mitarbeiter SG 1).
-                </p>
-              </div>
-              <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0 mt-1" />
-            </button>
+                <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('urkundengenerator')}
+                className="text-left rounded-xl border border-amber-500/50 bg-slate-900 hover:border-amber-400 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                    <Award className="w-4 h-4 text-amber-400" />
+                    <span>Urkundengenerator</span>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Lehrgangsurkunden der Feuerwehrschule direkt auf der Blanko-Vorlage ausfüllen &amp; exportieren (Admins &amp; Mitarbeiter SG 1).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
+              </button>
+            </>
           )}
 
           <button
