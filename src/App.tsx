@@ -281,6 +281,7 @@ export default function App() {
   const [archive, setArchive] = useState<ArchivedIncidentRecord[]>([]);
   const selectedIncidentIdRef = useRef<string | null>(null);
   const lastSyncedIncidentSigRef = useRef<string>('');
+  const archivingIncidentIdRef = useRef<string | null>(null);
 
   // Modals
   const [showNewIncidentModal, setShowNewIncidentModal] = useState(false);
@@ -288,6 +289,8 @@ export default function App() {
   const [pressureModalSquad, setPressureModalSquad] = useState<Squad | null>(null);
   const [showCloseIncidentModal, setShowCloseIncidentModal] = useState(false);
   const [closingNotes, setClosingNotes] = useState('');
+  const [isArchivingIncident, setIsArchivingIncident] = useState(false);
+  const [archiveIncidentError, setArchiveIncidentError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'finished'>('active');
   const [monitorViewMode, setMonitorViewMode] = useState<'board' | 'cards'>('board');
   const [clockInEasterEgg, setClockInEasterEgg] = useState<ClockInEasterEggTrigger | null>(null);
@@ -1171,12 +1174,12 @@ export default function App() {
         setSquads(target.squads);
         setLogs(target.logs);
       }
-    } else if (curId !== null) {
+    } else {
       lastSyncedIncidentSigRef.current = '';
       selectedIncidentIdRef.current = null;
-      setIncident(null);
-      setSquads([]);
-      setLogs([]);
+      setIncident((prev) => (prev === null ? prev : null));
+      setSquads((prev) => (prev.length === 0 ? prev : []));
+      setLogs((prev) => (prev.length === 0 ? prev : []));
     }
   };
 
@@ -1204,6 +1207,7 @@ export default function App() {
     sqs: Squad[],
     lgs: IncidentLog[]
   ) => {
+    if (archivingIncidentIdRef.current === inc.id) return;
     const sig = buildIncidentSig(inc, sqs, lgs);
     lastSyncedIncidentSigRef.current = sig;
     selectedIncidentIdRef.current = inc.id;
@@ -1217,10 +1221,14 @@ export default function App() {
         body: JSON.stringify({ incident: inc, squads: sqs, logs: lgs }),
       });
       if (!res.ok) return;
-      const data = (await res.json()) as { state?: SharedAsuState };
+      const data = (await res.json()) as { state?: SharedAsuState; alreadyArchived?: boolean };
       if (data.state) {
-        setOpenIncidents(data.state.openIncidents);
-        setArchive(data.state.archive);
+        if (data.alreadyArchived) {
+          applySharedAsuState(data.state);
+        } else if (archivingIncidentIdRef.current !== inc.id) {
+          setOpenIncidents(data.state.openIncidents);
+          setArchive(data.state.archive);
+        }
       }
     } catch {
       // keep optimistic state
@@ -1394,10 +1402,12 @@ export default function App() {
   // Fast live sync of the active open Atemschutzeinsatz to shared multi-user server state
   useEffect(() => {
     if (!rpToken || !rpUser || !rpHydratedRef.current || isCloudMode || !incident) return;
+    if (archivingIncidentIdRef.current === incident.id) return;
     const sig = buildIncidentSig(incident, squads, logs);
     if (sig === lastSyncedIncidentSigRef.current) return;
 
     const handle = window.setTimeout(() => {
+      if (archivingIncidentIdRef.current === incident.id) return;
       void pushSharedIncident(rpToken, incident, squads, logs);
     }, 250);
     return () => window.clearTimeout(handle);
@@ -2380,52 +2390,54 @@ export default function App() {
 
   const handleArchiveIncident = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!incident) return;
+    if (!incident || isArchivingIncident) return;
+    const targetIncident = incident;
+    const targetSquads = squads;
+    const targetLogs = logs;
+    const trimmedNotes = closingNotes.trim();
     const now = Date.now();
-    for (const sq of squads) {
-      if (sq.status !== 'ready' && sq.status !== 'finished' && sq.startTimeMs) {
-        void recordScbaWearTime(sq, now);
+
+    setIsArchivingIncident(true);
+    setArchiveIncidentError(null);
+    archivingIncidentIdRef.current = targetIncident.id;
+
+    try {
+      for (const sq of targetSquads) {
+        if (sq.status !== 'ready' && sq.status !== 'finished' && sq.startTimeMs) {
+          void recordScbaWearTime(sq, now);
+        }
       }
-    }
-    const endedIso = new Date(now).toISOString();
+      const endedIso = new Date(now).toISOString();
 
-    await appendLog(
-      incident,
-      'system',
-      '',
-      `Einsatz abgeschlossen & archiviert.${closingNotes.trim() ? ` Bemerkung: ${closingNotes.trim()}` : ''}`
-    );
+      const archivedInc: Incident = {
+        ...targetIncident,
+        status: 'archived',
+        endedAtIso: endedIso,
+        notes: trimmedNotes,
+      };
 
-    const archivedInc: Incident = {
-      ...incident,
-      status: 'archived',
-      endedAtIso: endedIso,
-      notes: closingNotes.trim(),
-    };
+      const closingLog: IncidentLog = {
+        id: safeId('log'),
+        ownerId: user?.uid || 'local',
+        incidentId: targetIncident.id,
+        timestampIso: endedIso,
+        elapsedLabel: formatDuration(
+          Math.max(0, now - new Date(targetIncident.startedAtIso).getTime())
+        ),
+        category: 'system',
+        squadCallsign: '',
+        message: `Einsatz abgeschlossen & archiviert.${trimmedNotes ? ` Bemerkung: ${trimmedNotes}` : ''}`,
+      };
 
-    const closingLog: IncidentLog = {
-      id: safeId('log'),
-      ownerId: user?.uid || 'local',
-      incidentId: incident.id,
-      timestampIso: endedIso,
-      elapsedLabel: formatDuration(
-        Math.max(0, Date.now() - new Date(incident.startedAtIso).getTime())
-      ),
-      category: 'system',
-      squadCallsign: '',
-      message: `Einsatz abgeschlossen & archiviert.${closingNotes.trim() ? ` Bemerkung: ${closingNotes.trim()}` : ''}`,
-    };
+      const archivedRecord: ArchivedIncidentRecord = {
+        incident: archivedInc,
+        squads: targetSquads,
+        logs: [closingLog, ...targetLogs],
+      };
 
-    const archivedRecord: ArchivedIncidentRecord = {
-      incident: archivedInc,
-      squads,
-      logs: [closingLog, ...logs],
-    };
-
-    if (rpToken && !isCloudMode) {
-      try {
+      if (rpToken && !isCloudMode) {
         const res = await fetch(
-          `/api/asu/shared/incident/${encodeURIComponent(incident.id)}/archive`,
+          `/api/asu/shared/incident/${encodeURIComponent(targetIncident.id)}/archive`,
           {
             method: 'POST',
             headers: {
@@ -2435,44 +2447,59 @@ export default function App() {
             body: JSON.stringify({ archivedRecord }),
           }
         );
-        if (res.ok) {
-          const data = (await res.json()) as { state?: SharedAsuState };
-          if (data.state) {
-            selectedIncidentIdRef.current = null;
-            lastSyncedIncidentSigRef.current = '';
-            applySharedAsuState(data.state);
-          }
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          setArchiveIncidentError(
+            errData.error || 'Einsatz konnte auf dem Server nicht beendet werden. Bitte erneut versuchen.'
+          );
+          return;
         }
-      } catch {
-        setArchive((prev) => [archivedRecord, ...prev]);
-        setOpenIncidents((prev) => prev.filter((item) => item.incident.id !== incident.id));
+        const data = (await res.json()) as { state?: SharedAsuState };
+        selectedIncidentIdRef.current = null;
+        lastSyncedIncidentSigRef.current = '';
+        if (data.state) {
+          applySharedAsuState(data.state);
+        } else {
+          setArchive((prev) => [
+            archivedRecord,
+            ...prev.filter((a) => a.incident.id !== targetIncident.id),
+          ]);
+          setOpenIncidents((prev) => prev.filter((item) => item.incident.id !== targetIncident.id));
+          setIncident(null);
+          setSquads([]);
+          setLogs([]);
+        }
+      } else {
+        if (isCloudMode && user) {
+          await createCloudLog(user.uid, closingLog);
+          await archiveCloudIncident(
+            targetIncident.id,
+            endedIso,
+            trimmedNotes,
+            targetIncident.maydayOccurred
+          );
+        }
+        setArchive((prev) => [
+          archivedRecord,
+          ...prev.filter((a) => a.incident.id !== targetIncident.id),
+        ]);
+        setOpenIncidents((prev) => prev.filter((item) => item.incident.id !== targetIncident.id));
         selectedIncidentIdRef.current = null;
         lastSyncedIncidentSigRef.current = '';
         setIncident(null);
         setSquads([]);
         setLogs([]);
       }
-    } else {
-      if (isCloudMode) {
-        await archiveCloudIncident(
-          incident.id,
-          endedIso,
-          closingNotes.trim(),
-          incident.maydayOccurred
-        );
-      }
-      setArchive((prev) => [archivedRecord, ...prev]);
-      setOpenIncidents((prev) => prev.filter((item) => item.incident.id !== incident.id));
-      selectedIncidentIdRef.current = null;
-      lastSyncedIncidentSigRef.current = '';
-      setIncident(null);
-      setSquads([]);
-      setLogs([]);
-    }
 
-    setClosingNotes('');
-    setShowCloseIncidentModal(false);
-    setActiveTab('archive');
+      setClosingNotes('');
+      setShowCloseIncidentModal(false);
+      setActiveTab('archive');
+    } catch {
+      setArchiveIncidentError('Netzwerkfehler beim Beenden des Einsatzes. Bitte erneut versuchen.');
+    } finally {
+      archivingIncidentIdRef.current = null;
+      setIsArchivingIncident(false);
+    }
   };
 
   const handleSaveFirefighter = async (ff: Firefighter, isNew: boolean) => {
@@ -4000,7 +4027,10 @@ export default function App() {
 
                         <button
                           type="button"
-                          onClick={() => setShowCloseIncidentModal(true)}
+                          onClick={() => {
+                            setArchiveIncidentError(null);
+                            setShowCloseIncidentModal(true);
+                          }}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
                         >
                           <Archive className="w-3.5 h-3.5" />
@@ -4481,19 +4511,29 @@ export default function App() {
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
+              {archiveIncidentError && (
+                <div className="rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+                  {archiveIncidentError}
+                </div>
+              )}
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setShowCloseIncidentModal(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                  disabled={isArchivingIncident}
+                  onClick={() => {
+                    setArchiveIncidentError(null);
+                    setShowCloseIncidentModal(false);
+                  }}
+                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200 disabled:opacity-50"
                 >
                   Zurück
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950"
+                  disabled={isArchivingIncident}
+                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 disabled:opacity-50"
                 >
-                  Archivieren & Beenden
+                  {isArchivingIncident ? 'Wird beendet...' : 'Archivieren & Beenden'}
                 </button>
               </div>
             </form>

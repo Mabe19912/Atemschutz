@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'asu-einsatz-beenden-fix',
+    accent: 'amber',
+    title: 'Atemschutztafel – Einsätze sauber beenden:',
+    description:
+      'Fehler behoben, durch den abgeschlossene Atemschutzeinsätze durch die Live-Synchronisation wieder als offen erschienen sind – Einsätze werden jetzt zuverlässig beendet und archiviert',
+  },
+  {
     id: 'pruefungen-sg1-dateiablage-rollen',
     accent: 'sky',
     title: 'Prüfungen, Dateiablage SG 1 & Sachgebiets-Rollen (SG 1–3):',

@@ -1482,13 +1482,23 @@ async function startServer() {
         return;
       }
 
+      const incomingIncident = body.incident;
       const squads = Array.isArray(body.squads) ? (body.squads as Squad[]).slice(0, 40) : [];
       const logs = Array.isArray(body.logs) ? (body.logs as IncidentLog[]).slice(0, 400) : [];
       const current = await loadSharedAsuState(req.rpUser!.id);
 
+      // Never resurrect an incident that was already archived by this or another colleague
+      if (
+        incomingIncident.status === 'archived' ||
+        current.archive.some((a) => a.incident.id === incomingIncident.id)
+      ) {
+        res.json({ state: current, alreadyArchived: true });
+        return;
+      }
+
       const session: OpenIncidentSession = {
         incident: {
-          ...body.incident,
+          ...incomingIncident,
           status: 'active',
         },
         squads,
@@ -1531,6 +1541,7 @@ async function startServer() {
         }
         const body = (req.body || {}) as { archivedRecord?: ArchivedIncidentRecord };
         const current = await loadSharedAsuState(req.rpUser!.id);
+        const existingOpen = current.openIncidents.find((item) => item.incident.id === incidentId);
         const remainingOpen = current.openIncidents.filter(
           (item) => item.incident.id !== incidentId
         );
@@ -1538,13 +1549,27 @@ async function startServer() {
         let nextArchive = current.archive;
         if (body.archivedRecord && isValidIncidentObj(body.archivedRecord.incident)) {
           const rec: ArchivedIncidentRecord = {
-            incident: { ...body.archivedRecord.incident, status: 'archived' },
+            incident: { ...body.archivedRecord.incident, id: incidentId, status: 'archived' },
             squads: Array.isArray(body.archivedRecord.squads)
               ? body.archivedRecord.squads.slice(0, 40)
               : [],
             logs: Array.isArray(body.archivedRecord.logs)
               ? body.archivedRecord.logs.slice(0, 400)
               : [],
+          };
+          nextArchive = [
+            rec,
+            ...current.archive.filter((a) => a.incident.id !== rec.incident.id),
+          ];
+        } else if (existingOpen) {
+          const rec: ArchivedIncidentRecord = {
+            incident: {
+              ...existingOpen.incident,
+              status: 'archived',
+              endedAtIso: existingOpen.incident.endedAtIso || new Date().toISOString(),
+            },
+            squads: existingOpen.squads.slice(0, 40),
+            logs: existingOpen.logs.slice(0, 400),
           };
           nextArchive = [
             rec,
@@ -1633,23 +1658,30 @@ async function startServer() {
       }
 
       // Only upsert if an active incident is supplied — never wipe other colleagues' open incidents
+      // and never resurrect an incident that was already archived
       if (isValidIncidentObj(body.state.incident)) {
+        const incomingIncident = body.state.incident;
         const current = await loadSharedAsuState(req.rpUser!.id);
-        const session: OpenIncidentSession = {
-          incident: { ...body.state.incident, status: 'active' },
-          squads: Array.isArray(body.state.squads) ? (body.state.squads as Squad[]).slice(0, 40) : [],
-          logs: Array.isArray(body.state.logs) ? (body.state.logs as IncidentLog[]).slice(0, 400) : [],
-          updatedAtIso: new Date().toISOString(),
-          updatedBy: req.rpUser!.rpName,
-        };
-        const idx = current.openIncidents.findIndex(
-          (item) => item.incident.id === session.incident.id
-        );
-        const nextOpen =
-          idx >= 0
-            ? current.openIncidents.map((item, i) => (i === idx ? session : item))
-            : [session, ...current.openIncidents];
-        await saveSharedAsuState({ ...current, openIncidents: nextOpen }, req.rpUser!.rpName);
+        if (
+          incomingIncident.status !== 'archived' &&
+          !current.archive.some((a) => a.incident.id === incomingIncident.id)
+        ) {
+          const session: OpenIncidentSession = {
+            incident: { ...incomingIncident, status: 'active' },
+            squads: Array.isArray(body.state.squads) ? (body.state.squads as Squad[]).slice(0, 40) : [],
+            logs: Array.isArray(body.state.logs) ? (body.state.logs as IncidentLog[]).slice(0, 400) : [],
+            updatedAtIso: new Date().toISOString(),
+            updatedBy: req.rpUser!.rpName,
+          };
+          const idx = current.openIncidents.findIndex(
+            (item) => item.incident.id === session.incident.id
+          );
+          const nextOpen =
+            idx >= 0
+              ? current.openIncidents.map((item, i) => (i === idx ? session : item))
+              : [session, ...current.openIncidents];
+          await saveSharedAsuState({ ...current, openIncidents: nextOpen }, req.rpUser!.rpName);
+        }
       }
 
       res.json({ ok: true });
