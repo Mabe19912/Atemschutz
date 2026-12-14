@@ -4540,6 +4540,36 @@ async function startServer() {
     }
   );
 
+  const MERIT_CERTIFICATE_FILES: Record<'bronze' | 'silber' | 'gold', string> = {
+    bronze: 'verdiensturkunde_bronze.png',
+    silber: 'verdiensturkunde_silber.png',
+    gold: 'verdiensturkunde_gold.png',
+  };
+
+  app.get(
+    '/api/sg2/merit-certificate-template/:tier',
+    requireRpAuth,
+    requireRpAdminOrSg2,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const tierRaw = String(req.params.tier || '').trim().toLowerCase();
+        if (!Object.prototype.hasOwnProperty.call(MERIT_CERTIFICATE_FILES, tierRaw)) {
+          res.status(400).json({ error: 'Ungültige Stufe für Verdienstabzeichen.' });
+          return;
+        }
+        const fileName = MERIT_CERTIFICATE_FILES[tierRaw as 'bronze' | 'silber' | 'gold'];
+        const templatePath = path.resolve(ROOT_DIR, 'server-assets', fileName);
+        const pngBytes = await fs.readFile(templatePath);
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+        res.send(pngBytes);
+      } catch (error) {
+        console.error('Merit certificate template load error:', error);
+        res.status(404).json({ error: 'Verdiensturkunden-Vorlage nicht gefunden.' });
+      }
+    }
+  );
+
   // ============================================================
   // Dateiablage Sachgebiet 1 (nur Admins & Mitarbeiter SG 1)
   // ============================================================
@@ -5436,7 +5466,11 @@ async function startServer() {
       reqPath.includes('b1-zertifikat-neu_') ||
       reqPath.includes('urkunde_blanko') ||
       reqPath.includes('befoerderungsurkunde_blanko') ||
-      reqPath.includes('screenshot_2026-12-14_112952_02368780')
+      reqPath.includes('screenshot_2026-12-14_112952_02368780') ||
+      reqPath.includes('verdiensturkunde_') ||
+      reqPath.includes('urkunde_bronze_') ||
+      reqPath.includes('urkunde_silber_') ||
+      reqPath.includes('urkunde_gold_')
     ) {
       res.status(403).json({ error: 'Zugriff nicht gestattet.' });
       return;

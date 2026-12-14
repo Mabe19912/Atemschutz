@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'verdienstabzeichen-generator-sg2',
+    accent: 'amber',
+    title: 'Verdienstabzeichen-Generator (Bronze, Silber & Gold):',
+    description:
+      'Neuer geschützter Generator für offizielle Verleihungsurkunden (Verdienstkreuz in Bronze, Silber & Gold) mit direkter Stufenauswahl, freier Eingabe für Dienstgrad, Name & Datum sowie PDF-/PNG-Export für Admins & Mitarbeiter SG 2',
+  },
+  {
     id: 'befoerderungsurkunden-sg2-admins',
     accent: 'emerald',
     title: 'Beförderungsurkunden (SG 2 & Admins):',
