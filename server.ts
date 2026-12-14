@@ -5028,6 +5028,300 @@ async function startServer() {
     return result;
   };
 
+  interface ParsedGoogleFormUrl {
+    formId: string;
+    isPublished: boolean;
+    viewformUrl: string;
+    embedUrl: string;
+  }
+
+  const parseSafeGoogleFormUrl = (rawUrl: unknown): ParsedGoogleFormUrl | null => {
+    if (typeof rawUrl !== 'string') return null;
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed.length > 600) return null;
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'docs.google.com') {
+      return null;
+    }
+    const match = /^\/forms\/d\/(e\/)?([a-zA-Z0-9_-]{10,120})(?:\/(?:viewform|edit|prefill|formResponse)?)?\/?$/.exec(
+      parsed.pathname
+    );
+    if (!match) return null;
+    const isPublished = Boolean(match[1]);
+    const formId = match[2];
+    const base = isPublished
+      ? `https://docs.google.com/forms/d/e/${formId}/viewform`
+      : `https://docs.google.com/forms/d/${formId}/viewform`;
+    return {
+      formId,
+      isPublished,
+      viewformUrl: base,
+      embedUrl: `${base}?embedded=true`,
+    };
+  };
+
+  const fetchGoogleFormHtmlSafely = async (
+    initialUrl: string
+  ): Promise<{ ok: true; html: string } | { ok: false; status: number; error: string }> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      let currentUrl = initialUrl;
+      for (let hop = 0; hop < 3; hop += 1) {
+        const res = await fetch(currentUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; BFKoelnExamImporter/1.0)',
+            Accept: 'text/html,application/xhtml+xml',
+          },
+        });
+
+        if (res.status >= 300 && res.status < 400) {
+          const location = res.headers.get('location') || '';
+          let nextParsed: URL;
+          try {
+            nextParsed = new URL(location, currentUrl);
+          } catch {
+            return {
+              ok: false,
+              status: 400,
+              error: 'Ungültige Weiterleitung des Google-Formulars.',
+            };
+          }
+          if (nextParsed.hostname === 'accounts.google.com') {
+            return {
+              ok: false,
+              status: 400,
+              error:
+                'Dieses Google Formular verlangt eine Google-Anmeldung und kann nicht automatisch ausgelesen werden. Stelle das Formular in Google Forms auf öffentlich („Jeder mit dem Link“) oder binde es unten direkt als Google-Formular ein.',
+            };
+          }
+          const validatedNext = parseSafeGoogleFormUrl(nextParsed.toString());
+          if (!validatedNext) {
+            return {
+              ok: false,
+              status: 400,
+              error: 'Das Formular leitet auf eine nicht unterstützte Adresse weiter.',
+            };
+          }
+          currentUrl = validatedNext.viewformUrl;
+          continue;
+        }
+
+        if (!res.ok) {
+          return {
+            ok: false,
+            status: 400,
+            error: `Google Formular konnte nicht abgerufen werden (HTTP ${res.status}). Bitte prüfe, ob der Link korrekt und öffentlich freigegeben ist.`,
+          };
+        }
+
+        const reader = res.body?.getReader();
+        if (!reader) {
+          const text = await res.text();
+          return { ok: true, html: text.slice(0, 2 * 1024 * 1024) };
+        }
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        const maxBytes = 2 * 1024 * 1024;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            total += value.byteLength;
+            if (total > maxBytes) {
+              await reader.cancel();
+              return {
+                ok: false,
+                status: 400,
+                error: 'Das Google Formular ist zu groß zum automatischen Einlesen.',
+              };
+            }
+            chunks.push(value);
+          }
+        }
+        const html = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+        return { ok: true, html };
+      }
+      return {
+        ok: false,
+        status: 400,
+        error: 'Zu viele Weiterleitungen beim Abrufen des Google Formulars.',
+      };
+    } catch (err) {
+      const aborted = err instanceof Error && err.name === 'AbortError';
+      return {
+        ok: false,
+        status: 504,
+        error: aborted
+          ? 'Zeitüberschreitung beim Abrufen des Google Formulars.'
+          : 'Google Formular konnte aktuell nicht erreicht werden.',
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  app.post(
+    '/api/exams/import-google-form',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as { url?: unknown };
+        const parsedUrl = parseSafeGoogleFormUrl(body.url);
+        if (!parsedUrl) {
+          res.status(400).json({
+            error:
+              'Bitte gib einen gültigen Google-Forms-Link ein (z. B. https://docs.google.com/forms/d/…/edit oder /viewform).',
+          });
+          return;
+        }
+
+        const fetched = await fetchGoogleFormHtmlSafely(parsedUrl.viewformUrl);
+        if (!fetched.ok) {
+          res.status(fetched.status).json({ error: fetched.error });
+          return;
+        }
+
+        const dataMatch = /FB_PUBLIC_LOAD_DATA_\s*=\s*(\[[\s\S]*?\]);\s*<\/script>/.exec(
+          fetched.html
+        );
+        if (!dataMatch) {
+          res.status(400).json({
+            error:
+              'Die Fragen konnten nicht automatisch ausgelesen werden (möglicherweise ist das Formular privat oder erfordert Login). Du kannst das Formular stattdessen unten direkt als Google-Forms-Einbettung speichern.',
+          });
+          return;
+        }
+
+        let loadData: unknown;
+        try {
+          loadData = JSON.parse(dataMatch[1]);
+        } catch {
+          res.status(400).json({
+            error: 'Google-Forms-Datenstruktur konnte nicht verarbeitet werden.',
+          });
+          return;
+        }
+
+        const rootArr = Array.isArray(loadData) ? loadData : [];
+        const formMeta = Array.isArray(rootArr[1]) ? rootArr[1] : [];
+        const rawDescription = typeof formMeta[0] === 'string' ? formMeta[0].trim() : '';
+        const rawTitle =
+          (typeof formMeta[8] === 'string' && formMeta[8].trim()) ||
+          (typeof rootArr[3] === 'string' && rootArr[3].trim()) ||
+          'Importierte Google-Forms-Prüfung';
+        const rawItems = Array.isArray(formMeta[1]) ? formMeta[1] : [];
+
+        // Auto-detect duration & pass percentage from description if present
+        const durMatch = /(\d{1,3})\s*(?:Minuten|Min\.)/i.exec(rawDescription);
+        const durationMinutes = durMatch
+          ? Math.max(5, Math.min(180, Number(durMatch[1])))
+          : 45;
+        const passMatch = /(\d{1,3})\s*%/i.exec(rawDescription);
+        const passPercentage = passMatch
+          ? Math.max(10, Math.min(100, Number(passMatch[1])))
+          : 50;
+
+        // First non-empty line of description often serves well as subtitle
+        const descLines = rawDescription
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^[^\p{L}\p{N}]+/u, '').trim())
+          .filter(Boolean);
+        const subtitle =
+          descLines[0] && descLines[0].length <= 80
+            ? descLines[0]
+            : 'Importiert aus Google Forms';
+
+        const importedQuestions: ExamQuestion[] = [];
+        let idx = 0;
+
+        for (const item of rawItems) {
+          if (!Array.isArray(item) || importedQuestions.length >= 60) continue;
+          const promptRaw = typeof item[1] === 'string' ? item[1].trim() : '';
+          const helpDesc = typeof item[2] === 'string' ? item[2].trim() : '';
+          const qTypeCode = typeof item[3] === 'number' ? item[3] : -1;
+
+          // Skip non-question items (6 = Image, 8 = Section header, 11 = Video)
+          if (!promptRaw || qTypeCode === 6 || qTypeCode === 8 || qTypeCode === 11) continue;
+
+          const entryArr = Array.isArray(item[4]) && Array.isArray(item[4][0]) ? item[4][0] : [];
+          const rawChoices = Array.isArray(entryArr[1]) ? entryArr[1] : [];
+          const choiceLabels = rawChoices
+            .map((c) => (Array.isArray(c) && typeof c[0] === 'string' ? c[0].trim() : ''))
+            .filter(Boolean)
+            .slice(0, 8);
+          const isRequired = entryArr[2] === 1 || entryArr[2] === true;
+
+          const isIdentifier =
+            /dienstnummer|vor-?\s*und\s*nachname|dein\s+name|^name$|rp[-\s]?name/i.test(promptRaw) &&
+            (qTypeCode === 0 || qTypeCode === 1);
+
+          idx += 1;
+          let mappedType: ExamQuestion['type'] = 'short_text';
+          let promptText = helpDesc ? `${promptRaw} (${helpDesc})` : promptRaw;
+          let options: string[] | undefined;
+
+          if ((qTypeCode === 2 || qTypeCode === 3 || qTypeCode === 5) && choiceLabels.length >= 2) {
+            mappedType = 'single_choice';
+            options = choiceLabels;
+          } else if (qTypeCode === 4 && choiceLabels.length >= 2) {
+            mappedType = 'long_text';
+            promptText = `${promptText} [Optionen: ${choiceLabels.join(' / ')}]`;
+          } else if (qTypeCode === 1) {
+            mappedType = 'long_text';
+          } else {
+            mappedType = 'short_text';
+          }
+
+          importedQuestions.push({
+            id: `gf_q_${idx}_${crypto.randomBytes(3).toString('hex')}`,
+            prompt: promptText.slice(0, 400),
+            type: mappedType,
+            required: isRequired || isIdentifier,
+            maxPoints: isIdentifier ? 0 : 2,
+            options,
+            correctOptionIndex: mappedType === 'single_choice' ? 0 : undefined,
+            sampleAnswer: '',
+            isIdentifierField: isIdentifier,
+          });
+        }
+
+        if (importedQuestions.length === 0) {
+          res.status(400).json({
+            error:
+              'In diesem Google Formular wurden keine importierbaren Fragen gefunden. Du kannst es stattdessen direkt als Google-Forms-Formular einbetten.',
+          });
+          return;
+        }
+
+        res.json({
+          imported: {
+            title: rawTitle.slice(0, 120),
+            subtitle: subtitle.slice(0, 120),
+            description: rawDescription.slice(0, 1000),
+            durationMinutes,
+            passPercentage,
+            googleFormUrl: parsedUrl.viewformUrl,
+            embedUrl: parsedUrl.embedUrl,
+            questions: importedQuestions,
+          },
+        });
+      } catch (error) {
+        console.error('Google Form import error:', error);
+        res.status(500).json({ error: 'Google Formular konnte nicht importiert werden.' });
+      }
+    }
+  );
+
   app.get('/api/exams', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
       const exams = await loadExams();
@@ -5061,13 +5355,25 @@ async function startServer() {
         const passPercentage = Number.isFinite(passRaw)
           ? Math.max(10, Math.min(100, Math.round(passRaw)))
           : 50;
+        const deliveryMode = body.deliveryMode === 'google_form' ? 'google_form' : 'native';
+        const parsedGoogleForm = body.googleFormUrl
+          ? parseSafeGoogleFormUrl(body.googleFormUrl)
+          : null;
         const questions = sanitizeExamQuestions(body.questions);
 
         if (title.length < 3) {
           res.status(400).json({ error: 'Prüfungstitel muss mindestens 3 Zeichen lang sein.' });
           return;
         }
-        if (questions.length === 0) {
+        if (deliveryMode === 'google_form') {
+          if (!parsedGoogleForm) {
+            res.status(400).json({
+              error:
+                'Bitte gib einen gültigen Google-Forms-Link ein (https://docs.google.com/forms/d/…).',
+            });
+            return;
+          }
+        } else if (questions.length === 0) {
           res.status(400).json({ error: 'Mindestens eine Prüfungsfrage ist erforderlich.' });
           return;
         }
@@ -5081,7 +5387,9 @@ async function startServer() {
           durationMinutes,
           passPercentage,
           isActive: body.isActive !== false,
-          questions,
+          deliveryMode,
+          googleFormUrl: parsedGoogleForm?.viewformUrl,
+          questions: deliveryMode === 'google_form' ? [] : questions,
           createdByName: req.rpUser!.rpName,
           createdAt: nowIso,
           updatedAt: nowIso,
@@ -5130,6 +5438,13 @@ async function startServer() {
         }
         if (typeof body.isActive === 'boolean') {
           exam.isActive = body.isActive;
+        }
+        if (body.deliveryMode === 'native' || body.deliveryMode === 'google_form') {
+          exam.deliveryMode = body.deliveryMode;
+        }
+        if (typeof body.googleFormUrl === 'string') {
+          const parsedGf = parseSafeGoogleFormUrl(body.googleFormUrl);
+          if (parsedGf) exam.googleFormUrl = parsedGf.viewformUrl;
         }
         if (Array.isArray(body.questions)) {
           const sanitized = sanitizeExamQuestions(body.questions);

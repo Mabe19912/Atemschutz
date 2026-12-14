@@ -150,6 +150,8 @@ export interface ExamQuestion {
   isIdentifierField?: boolean;
 }
 
+export type ExamDeliveryMode = 'native' | 'google_form';
+
 export interface ExamDefinition {
   id: string;
   title: string;
@@ -158,6 +160,8 @@ export interface ExamDefinition {
   durationMinutes: number;
   passPercentage: number;
   isActive: boolean;
+  deliveryMode?: ExamDeliveryMode;
+  googleFormUrl?: string;
   questions: ExamQuestion[];
   createdByName: string;
   createdAt: string;

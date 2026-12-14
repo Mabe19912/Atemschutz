@@ -17,6 +17,13 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'pruefungen-google-forms-import',
+    accent: 'sky',
+    title: 'Prüfungen aus Google Forms einfügen (SG 1 & Admins):',
+    description:
+      'Google-Forms-Links (/edit oder /viewform) direkt im Prüfungsportal einfügen – Fragen, Titel & Auswahloptionen automatisch für die interne Auswertung übernehmen oder das Google Formular direkt im Portal einbetten',
+  },
+  {
     id: 'zulassungsbescheinigung-generator-sg2',
     accent: 'rose',
     title: 'Zulassungsbescheinigung (SG 2 & Admins):',

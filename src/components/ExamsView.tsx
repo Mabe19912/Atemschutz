@@ -4,8 +4,11 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  ExternalLink,
   FileCheck2,
+  Globe,
   GraduationCap,
+  Link2,
   Play,
   Plus,
   RefreshCw,
@@ -20,6 +23,7 @@ import {
 import {
   hasSg1Access,
   type ExamDefinition,
+  type ExamDeliveryMode,
   type ExamQuestion,
   type ExamQuestionType,
   type ExamSubmission,
@@ -52,6 +56,52 @@ function getStatusLabel(status: ExamSubmissionStatus): string {
   if (status === 'passed') return 'Bestanden';
   if (status === 'failed') return 'Nicht bestanden';
   return 'In Korrektur';
+}
+
+function getSafeGoogleFormUrls(rawUrl?: string): { viewformUrl: string; embedUrl: string } | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 500) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'docs.google.com') {
+      return null;
+    }
+    const match = /^\/forms\/d\/(e\/)?([a-zA-Z0-9_-]{10,120})(?:\/.*)?$/.exec(parsed.pathname);
+    if (!match) return null;
+    const prefix = match[1] ? 'e/' : '';
+    const formId = match[2];
+    const viewformUrl = `https://docs.google.com/forms/d/${prefix}${formId}/viewform`;
+    return {
+      viewformUrl,
+      embedUrl: `${viewformUrl}?embedded=true`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildDefaultQuestions(): ExamQuestion[] {
+  return [
+    {
+      id: 'new_q_id',
+      prompt: 'Dienstnummer und Name',
+      type: 'short_text',
+      required: true,
+      maxPoints: 0,
+      isIdentifierField: true,
+    },
+    {
+      id: 'new_q_1',
+      prompt: '',
+      type: 'single_choice',
+      required: true,
+      maxPoints: 2,
+      options: ['Antwort A', 'Antwort B', 'Antwort C'],
+      correctOptionIndex: 0,
+      sampleAnswer: '',
+    },
+  ];
 }
 
 export const ExamsView: React.FC<ExamsViewProps> = ({
@@ -91,32 +141,20 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
   // Create new exam modal (Admin & SG 1 only)
   const [showCreateExamModal, setShowCreateExamModal] = useState(false);
+  const [newExamDeliveryMode, setNewExamDeliveryMode] = useState<ExamDeliveryMode>('native');
+  const [googleFormInputUrl, setGoogleFormInputUrl] = useState('');
+  const [importingGoogleForm, setImportingGoogleForm] = useState(false);
+  const [googleFormImportMessage, setGoogleFormImportMessage] = useState<string | null>(null);
+  const [googleFormImportError, setGoogleFormImportError] = useState<string | null>(null);
   const [newExamTitle, setNewExamTitle] = useState('');
   const [newExamSubtitle, setNewExamSubtitle] = useState('');
   const [newExamDescription, setNewExamDescription] = useState('');
   const [newExamDuration, setNewExamDuration] = useState(45);
   const [newExamPassPct, setNewExamPassPct] = useState(50);
-  const [newExamQuestions, setNewExamQuestions] = useState<ExamQuestion[]>([
-    {
-      id: 'new_q_id',
-      prompt: 'Dienstnummer und Name',
-      type: 'short_text',
-      required: true,
-      maxPoints: 0,
-      isIdentifierField: true,
-    },
-    {
-      id: 'new_q_1',
-      prompt: '',
-      type: 'single_choice',
-      required: true,
-      maxPoints: 2,
-      options: ['Antwort A', 'Antwort B', 'Antwort C'],
-      correctOptionIndex: 0,
-      sampleAnswer: '',
-    },
-  ]);
+  const [newExamQuestions, setNewExamQuestions] = useState<ExamQuestion[]>(buildDefaultQuestions);
   const [savingExam, setSavingExam] = useState(false);
+  const [confirmDeleteExamId, setConfirmDeleteExamId] = useState<string | null>(null);
+  const googleFormInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadAllData = useCallback(
     async (silent = false) => {
@@ -270,9 +308,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     [activeExam, submittingExam, choiceAnswers, textAnswers, examStartedAtMs, rpToken, loadAllData]
   );
 
-  // Live countdown timer during active exam
+  // Live countdown timer during active native exam
   useEffect(() => {
-    if (!activeExam) return;
+    if (!activeExam || activeExam.deliveryMode === 'google_form') return;
     const interval = window.setInterval(() => {
       const elapsed = Math.floor((Date.now() - examStartedAtMs) / 1000);
       const nextRem = Math.max(0, activeExam.durationMinutes * 60 - elapsed);
@@ -444,14 +482,152 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     }
   };
 
+  const openCreateExamModal = (focusGoogleForms = false) => {
+    setError(null);
+    setGoogleFormImportError(null);
+    setGoogleFormImportMessage(null);
+    setShowCreateExamModal(true);
+    if (focusGoogleForms) {
+      window.setTimeout(() => {
+        googleFormInputRef.current?.focus();
+      }, 60);
+    }
+  };
+
+  const resetCreateExamForm = () => {
+    setNewExamDeliveryMode('native');
+    setGoogleFormInputUrl('');
+    setGoogleFormImportMessage(null);
+    setGoogleFormImportError(null);
+    setNewExamTitle('');
+    setNewExamSubtitle('');
+    setNewExamDescription('');
+    setNewExamDuration(45);
+    setNewExamPassPct(50);
+    setNewExamQuestions(buildDefaultQuestions());
+  };
+
+  const handleImportGoogleForm = async () => {
+    setGoogleFormImportError(null);
+    setGoogleFormImportMessage(null);
+    setError(null);
+
+    const trimmedUrl = googleFormInputUrl.trim();
+    if (!trimmedUrl) {
+      setGoogleFormImportError('Bitte füge zuerst einen Google-Forms-Link ein.');
+      return;
+    }
+
+    setImportingGoogleForm(true);
+    try {
+      const res = await fetch('/api/exams/import-google-form', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({ url: trimmedUrl }),
+      });
+      const data = (await res.json()) as {
+        imported?: {
+          title: string;
+          subtitle: string;
+          description: string;
+          durationMinutes: number;
+          passPercentage: number;
+          googleFormUrl: string;
+          embedUrl: string;
+          questions: ExamQuestion[];
+        };
+        error?: string;
+      };
+      if (!res.ok || !data.imported) {
+        setGoogleFormImportError(
+          data.error || 'Google Formular konnte nicht automatisch eingelesen werden.'
+        );
+        return;
+      }
+
+      const imp = data.imported;
+      setNewExamDeliveryMode('native');
+      setGoogleFormInputUrl(imp.googleFormUrl);
+      setNewExamTitle(imp.title);
+      setNewExamSubtitle(imp.subtitle);
+      setNewExamDescription(imp.description);
+      setNewExamDuration(imp.durationMinutes);
+      setNewExamPassPct(imp.passPercentage);
+      setNewExamQuestions(imp.questions);
+
+      const mcCount = imp.questions.filter((q) => q.type === 'single_choice').length;
+      setGoogleFormImportMessage(
+        `${imp.questions.length} Fragen aus Google Forms erfolgreich eingelesen.${
+          mcCount > 0
+            ? ` Bitte kontrolliere bei den ${mcCount} Multiple-Choice-Fragen noch die richtige Antwort und Punktzahl.`
+            : ' Du kannst Titel, Punkte und Musterlösungen vor dem Speichern noch anpassen.'
+        }`
+      );
+    } catch {
+      setGoogleFormImportError('Netzwerkfehler beim Auslesen des Google Formulars.');
+    } finally {
+      setImportingGoogleForm(false);
+    }
+  };
+
+  const handleDeleteExam = async (examId: string) => {
+    setError(null);
+    try {
+      const res = await fetch(`/api/exams/${encodeURIComponent(examId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        exams?: ExamDefinition[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error || 'Prüfung konnte nicht gelöscht werden.');
+        return;
+      }
+      if (Array.isArray(data.exams)) {
+        setExams(data.exams);
+      } else {
+        setExams((prev) => prev.filter((item) => item.id !== examId));
+      }
+      setConfirmDeleteExamId(null);
+      setNotice('Prüfung wurde gelöscht.');
+      window.setTimeout(() => setNotice(null), 3500);
+    } catch {
+      setError('Netzwerkfehler beim Löschen der Prüfung.');
+    }
+  };
+
   const handleCreateNewExam = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const cleanedQuestions = newExamQuestions.filter((q) => q.prompt.trim().length > 0);
-    if (newExamTitle.trim().length < 3 || cleanedQuestions.length === 0) {
-      setError('Bitte Prüfungstitel und mindestens eine ausgefüllte Frage angeben.');
+    setGoogleFormImportError(null);
+
+    const parsedGf = googleFormInputUrl.trim() ? getSafeGoogleFormUrls(googleFormInputUrl) : null;
+
+    if (newExamTitle.trim().length < 3) {
+      setError('Bitte einen Prüfungstitel mit mindestens 3 Zeichen angeben.');
       return;
     }
+
+    if (newExamDeliveryMode === 'google_form') {
+      if (!parsedGf) {
+        setGoogleFormImportError(
+          'Bitte gib einen gültigen Google-Forms-Link an (https://docs.google.com/forms/d/…).'
+        );
+        return;
+      }
+    }
+
+    const cleanedQuestions = newExamQuestions.filter((q) => q.prompt.trim().length > 0);
+    if (newExamDeliveryMode === 'native' && cleanedQuestions.length === 0) {
+      setError('Bitte mindestens eine ausgefüllte Prüfungsfrage anlegen oder aus Google Forms einlesen.');
+      return;
+    }
+
     setSavingExam(true);
     try {
       const res = await fetch('/api/exams', {
@@ -467,7 +643,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           durationMinutes: newExamDuration,
           passPercentage: newExamPassPct,
           isActive: true,
-          questions: cleanedQuestions,
+          deliveryMode: newExamDeliveryMode,
+          googleFormUrl: parsedGf ? parsedGf.viewformUrl : undefined,
+          questions: newExamDeliveryMode === 'google_form' ? [] : cleanedQuestions,
         }),
       });
       const data = (await res.json()) as { exams?: ExamDefinition[]; error?: string };
@@ -477,10 +655,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       }
       setExams(data.exams);
       setShowCreateExamModal(false);
-      setNewExamTitle('');
-      setNewExamSubtitle('');
-      setNewExamDescription('');
-      setNotice('Neue Prüfung wurde erfolgreich angelegt und freigeschaltet.');
+      resetCreateExamForm();
+      setNotice(
+        newExamDeliveryMode === 'google_form'
+          ? 'Google-Forms-Prüfung wurde eingebettet und freigeschaltet.'
+          : 'Neue Prüfung wurde erfolgreich angelegt und freigeschaltet.'
+      );
       window.setTimeout(() => setNotice(null), 3500);
     } catch {
       setError('Netzwerkfehler beim Anlegen der Prüfung.');
@@ -514,6 +694,78 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   // AKTIVER PRÜFUNGSBOGEN (Vollansicht während Prüfung läuft)
   // ============================================================
   if (activeExam) {
+    if (activeExam.deliveryMode === 'google_form') {
+      const safeGf = getSafeGoogleFormUrls(activeExam.googleFormUrl);
+      return (
+        <div className="space-y-5">
+          {/* Kopfzeile für eingebettetes Google Formular */}
+          <div className="sticky top-16 z-20 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-xl backdrop-blur">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-medium text-sky-400">
+                  <Globe className="h-3.5 w-3.5 shrink-0" />
+                  <span>{activeExam.subtitle || 'Google Forms Prüfung'}</span>
+                </div>
+                <h2 className="font-['Outfit'] text-lg font-bold text-white truncate">
+                  {activeExam.title}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {safeGf && (
+                  <a
+                    href={safeGf.viewformUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/50 px-3.5 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900/60 whitespace-nowrap shrink-0"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    In Google Forms öffnen
+                  </a>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveExam(null)}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 hover:text-white whitespace-nowrap shrink-0"
+                >
+                  Zurück zur Übersicht
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {activeExam.description && (
+            <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-4 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-400">
+                <span>Richtzeit: {activeExam.durationMinutes} Minuten</span>
+                <span aria-hidden="true">·</span>
+                <span>Bestehensgrenze: mind. {activeExam.passPercentage} %</span>
+                <span aria-hidden="true">·</span>
+                <span>Abgabe erfolgt direkt im Google Formular</span>
+              </div>
+              <p className="text-sm text-slate-300 leading-relaxed">{activeExam.description}</p>
+            </section>
+          )}
+
+          {safeGf ? (
+            <div className="overflow-hidden rounded-xl border border-slate-800 bg-white shadow-lg">
+              <iframe
+                src={safeGf.embedUrl}
+                title={activeExam.title}
+                referrerPolicy="no-referrer"
+                className="h-[78vh] min-h-[680px] w-full border-0"
+              />
+            </div>
+          ) : (
+            <div className="rounded-xl border border-red-800/70 bg-red-950/40 p-6 text-sm text-red-200">
+              Für diese Prüfung ist kein gültiger Google-Forms-Link hinterlegt.
+            </div>
+          )}
+        </div>
+      );
+    }
+
     const totalPointsPossible = activeExam.questions.reduce((acc, q) => acc + q.maxPoints, 0);
     const isLowTime = remainingSeconds <= 5 * 60;
     const isWarnTime = remainingSeconds <= 10 * 60 && !isLowTime;
@@ -731,14 +983,24 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </button>
 
             {canEvaluate && (
-              <button
-                type="button"
-                onClick={() => setShowCreateExamModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Neue Prüfung anlegen
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => openCreateExamModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/70 whitespace-nowrap shrink-0"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Aus Google Forms einfügen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCreateExamModal(false)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Neue Prüfung anlegen
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -846,6 +1108,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </div>
           ) : (
             activeExamsList.map((exam) => {
+              const isEmbeddedGoogleForm = exam.deliveryMode === 'google_form';
               const totalPts = exam.questions.reduce((acc, q) => acc + q.maxPoints, 0);
               return (
                 <article
@@ -853,25 +1116,52 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/90 p-5 space-y-4"
                 >
                   <div className="space-y-2.5">
-                    <div className="text-xs font-medium text-amber-400">
-                      {exam.subtitle || 'Theorieprüfung BF Köln'}
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-xs font-medium ${
+                          isEmbeddedGoogleForm ? 'text-sky-400' : 'text-amber-400'
+                        }`}
+                      >
+                        {exam.subtitle ||
+                          (isEmbeddedGoogleForm ? 'Google Forms Prüfung' : 'Theorieprüfung BF Köln')}
+                      </span>
+                      {exam.googleFormUrl && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400">
+                          <Globe className="h-3 w-3" />
+                          Google Forms
+                        </span>
+                      )}
                     </div>
                     <h3 className="font-['Outfit'] text-lg font-bold text-white">
                       {exam.title}
                     </h3>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      {exam.description}
-                    </p>
+                    {exam.description && (
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {exam.description}
+                      </p>
+                    )}
                     <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-400 font-mono tabular-nums">
-                      <span>{exam.questions.length} Fragen</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{exam.durationMinutes} Minuten</span>
-                      <span aria-hidden="true">·</span>
-                      <span>ab {exam.passPercentage}% bestanden</span>
-                      {totalPts > 0 && (
+                      {isEmbeddedGoogleForm ? (
                         <>
+                          <span>Google Formular · Eingebettet</span>
                           <span aria-hidden="true">·</span>
-                          <span>{totalPts} Punkte</span>
+                          <span>{exam.durationMinutes} Minuten</span>
+                          <span aria-hidden="true">·</span>
+                          <span>ab {exam.passPercentage}% bestanden</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{exam.questions.length} Fragen</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{exam.durationMinutes} Minuten</span>
+                          <span aria-hidden="true">·</span>
+                          <span>ab {exam.passPercentage}% bestanden</span>
+                          {totalPts > 0 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{totalPts} Punkte</span>
+                            </>
+                          )}
                         </>
                       )}
                     </div>
@@ -884,10 +1174,23 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => startExam(exam)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap shrink-0"
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        isEmbeddedGoogleForm
+                          ? 'bg-sky-500 text-slate-950 hover:bg-sky-400'
+                          : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                      }`}
                     >
-                      <Play className="h-3.5 w-3.5" />
-                      Prüfung starten
+                      {isEmbeddedGoogleForm ? (
+                        <>
+                          <Globe className="h-3.5 w-3.5" />
+                          Formular öffnen
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5" />
+                          Prüfung starten
+                        </>
+                      )}
                     </button>
                   </div>
                 </article>
@@ -1150,62 +1453,116 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       {/* TAB 4: Prüfungen verwalten (STRICTLY Admin & Mitarbeiter SG 1) */}
       {subTab === 'manage' && canEvaluate && (
         <section className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-4">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-['Outfit'] text-base font-semibold text-white">
                 Prüfungsbögen verwalten
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Prüfungen für Mitarbeiter freischalten, sperren oder neue Prüfungen erstellen
+                Prüfungen freischalten, sperren, aus Google Forms einfügen oder neu erstellen
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowCreateExamModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Neue Prüfung
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openCreateExamModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/70 whitespace-nowrap shrink-0"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                Aus Google Forms einfügen
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateExamModal(false)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Neue Prüfung
+              </button>
+            </div>
           </div>
 
           <div className="divide-y divide-slate-800">
-            {exams.map((exam) => (
-              <div
-                key={exam.id}
-                className="flex flex-col gap-3 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white">{exam.title}</span>
-                    {exam.subtitle && (
-                      <span className="text-xs text-slate-400">· {exam.subtitle}</span>
+            {exams.map((exam) => {
+              const isEmbeddedGf = exam.deliveryMode === 'google_form';
+              const safeGf = getSafeGoogleFormUrls(exam.googleFormUrl);
+              const isConfirmDel = confirmDeleteExamId === exam.id;
+              return (
+                <div
+                  key={exam.id}
+                  className="flex flex-col gap-3 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-white">{exam.title}</span>
+                      {exam.subtitle && (
+                        <span className="text-xs text-slate-400">· {exam.subtitle}</span>
+                      )}
+                      {safeGf && (
+                        <a
+                          href={safeGf.viewformUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Google Forms
+                        </a>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-400 font-mono tabular-nums">
+                      {isEmbeddedGf ? 'Google Formular (eingebettet)' : `${exam.questions.length} Fragen`} ·{' '}
+                      {exam.durationMinutes} Min. · ab {exam.passPercentage}% bestanden · Status:{' '}
+                      <span className={exam.isActive ? 'text-emerald-400' : 'text-slate-500'}>
+                        {exam.isActive ? 'Freigeschaltet' : 'Gesperrt'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleExamActive(exam)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        exam.isActive
+                          ? 'border-amber-700/60 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50'
+                          : 'border-emerald-700/60 bg-emerald-950/40 text-emerald-200 hover:bg-emerald-900/50'
+                      }`}
+                    >
+                      {exam.isActive ? 'Prüfung sperren' : 'Prüfung freischalten'}
+                    </button>
+
+                    {isConfirmDel ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteExam(exam.id)}
+                          className="rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                        >
+                          Löschen
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteExamId(null)}
+                          className="rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:text-white"
+                        >
+                          Nein
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteExamId(exam.id)}
+                        aria-label={`Prüfung ${exam.title} löschen`}
+                        className="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:border-red-800/60 hover:bg-red-950/40 hover:text-red-300"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400 font-mono tabular-nums">
-                    {exam.questions.length} Fragen · {exam.durationMinutes} Min. · ab{' '}
-                    {exam.passPercentage}% bestanden · Status:{' '}
-                    <span className={exam.isActive ? 'text-emerald-400' : 'text-slate-500'}>
-                      {exam.isActive ? 'Freigeschaltet' : 'Gesperrt'}
-                    </span>
-                  </div>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleExamActive(exam)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      exam.isActive
-                        ? 'border-amber-700/60 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50'
-                        : 'border-emerald-700/60 bg-emerald-950/40 text-emerald-200 hover:bg-emerald-900/50'
-                    }`}
-                  >
-                    {exam.isActive ? 'Prüfung sperren' : 'Prüfung freischalten'}
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -1452,17 +1809,17 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         </div>
       )}
 
-      {/* MODAL: Neue Prüfung anlegen (Admin & SG 1) */}
+      {/* MODAL: Neue Prüfung anlegen / aus Google Forms einfügen (Admin & SG 1) */}
       {showCreateExamModal && canEvaluate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
           <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden my-auto">
             <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
               <div>
                 <h3 className="font-['Outfit'] text-lg font-bold text-white">
-                  Neue Prüfung erstellen (SG 1 / Admin)
+                  Prüfung erstellen oder aus Google Forms einfügen
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Lege Titel, Zeitlimit, Bestehensgrenze und Prüfungsfragen fest
+                  Google-Forms-Link einfügen, um Fragen automatisch einzulesen oder das Formular direkt einzubetten
                 </p>
               </div>
               <button
@@ -1476,8 +1833,102 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
             <form
               onSubmit={(e) => void handleCreateNewExam(e)}
-              className="flex-1 overflow-y-auto px-6 py-5 space-y-4"
+              className="flex-1 overflow-y-auto px-6 py-5 space-y-5"
             >
+              {/* Google Forms Import-Bereich */}
+              <div className="rounded-xl border border-sky-800/60 bg-sky-950/25 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-200">
+                    <Link2 className="h-4 w-4 text-sky-400" />
+                    <span>Aus Google Forms übernehmen</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    Unterstützt /edit- und /viewform-Links
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    ref={googleFormInputRef}
+                    type="url"
+                    value={googleFormInputUrl}
+                    onChange={(e) => {
+                      setGoogleFormInputUrl(e.target.value);
+                      if (googleFormImportError) setGoogleFormImportError(null);
+                    }}
+                    placeholder="https://docs.google.com/forms/d/…/viewform"
+                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={importingGoogleForm || !googleFormInputUrl.trim()}
+                    onClick={() => void handleImportGoogleForm()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${importingGoogleForm ? 'animate-spin' : ''}`} />
+                    {importingGoogleForm ? 'Liest ein…' : 'Fragen automatisch einlesen'}
+                  </button>
+                </div>
+
+                {googleFormImportMessage && (
+                  <div className="flex items-start gap-2 rounded-lg border border-emerald-800/60 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <span>{googleFormImportMessage}</span>
+                  </div>
+                )}
+
+                {googleFormImportError && (
+                  <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3 py-2 text-xs text-red-200 space-y-2">
+                    <p>{googleFormImportError}</p>
+                    {getSafeGoogleFormUrls(googleFormInputUrl) && newExamDeliveryMode !== 'google_form' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewExamDeliveryMode('google_form');
+                          setGoogleFormImportError(null);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/60 bg-sky-950/60 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-900/70"
+                      >
+                        <Globe className="h-3 w-3" />
+                        Stattdessen als Google Formular einbetten
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Modus-Auswahl */}
+                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewExamDeliveryMode('native')}
+                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                      newExamDeliveryMode === 'native'
+                        ? 'border-amber-500/70 bg-amber-500/10 text-white'
+                        : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">Integrierte Prüfung (Empfohlen)</div>
+                    <div className="mt-0.5 text-[11px] text-slate-400">
+                      Timer, Abgaben & Auswertung direkt in der App
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewExamDeliveryMode('google_form')}
+                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                      newExamDeliveryMode === 'google_form'
+                        ? 'border-sky-500/70 bg-sky-500/10 text-white'
+                        : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">Google Formular direkt einbetten</div>
+                    <div className="mt-0.5 text-[11px] text-slate-400">
+                      Teilnehmer füllen das Google Formular im Portal aus
+                    </div>
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">
@@ -1549,194 +2000,214 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 />
               </div>
 
-              <div className="space-y-3 border-t border-slate-800 pt-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-200">
-                    Prüfungsfragen ({newExamQuestions.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setNewExamQuestions((prev) => [
-                        ...prev,
-                        {
-                          id: `new_q_${Date.now()}_${prev.length}`,
-                          prompt: '',
-                          type: 'short_text',
-                          required: true,
-                          maxPoints: 2,
-                          sampleAnswer: '',
-                        },
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Frage hinzufügen
-                  </button>
+              {newExamDeliveryMode === 'google_form' ? (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-300 space-y-1.5">
+                  <div className="font-semibold text-sky-300">
+                    Eingebettetes Google Formular aktiv
+                  </div>
+                  <p className="text-slate-400 leading-relaxed">
+                    Wenn Mitarbeiter diese Prüfung starten, wird das oben angegebene Google Formular direkt im Prüfungsportal angezeigt (inkl. Direktlink zum Öffnen in einem neuen Tab). Die Antworten werden wie gewohnt in deinem Google-Forms-Konto gesammelt.
+                  </p>
                 </div>
-
-                {newExamQuestions.map((q, idx) => (
-                  <div
-                    key={q.id}
-                    className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-amber-400">Frage {idx + 1}</span>
-                      {newExamQuestions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setNewExamQuestions((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="text-xs text-slate-500 hover:text-red-400"
-                        >
-                          Entfernen
-                        </button>
-                      )}
-                    </div>
-
-                    <input
-                      type="text"
-                      required
-                      value={q.prompt}
-                      onChange={(e) =>
-                        setNewExamQuestions((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, prompt: e.target.value } : item
-                          )
-                        )
+              ) : (
+                <div className="space-y-3 border-t border-slate-800 pt-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-200">
+                      Prüfungsfragen ({newExamQuestions.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewExamQuestions((prev) => [
+                          ...prev,
+                          {
+                            id: `new_q_${Date.now()}_${prev.length}`,
+                            prompt: '',
+                            type: 'short_text',
+                            required: true,
+                            maxPoints: 2,
+                            sampleAnswer: '',
+                          },
+                        ])
                       }
-                      placeholder="Fragetext eingeben…"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
-                    />
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Frage hinzufügen
+                    </button>
+                  </div>
 
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <select
-                        value={q.type}
-                        onChange={(e) => {
-                          const nextType = e.target.value as ExamQuestionType;
-                          setNewExamQuestions((prev) =>
-                            prev.map((item, i) =>
-                              i === idx
-                                ? {
-                                    ...item,
-                                    type: nextType,
-                                    options:
-                                      nextType === 'single_choice'
-                                        ? item.options?.length
-                                          ? item.options
-                                          : ['Option A', 'Option B', 'Option C']
-                                        : undefined,
-                                    correctOptionIndex:
-                                      nextType === 'single_choice' ? 0 : undefined,
-                                  }
-                                : item
-                            )
-                          );
-                        }}
-                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                      >
-                        <option value="short_text">Kurzantwort (Freitext)</option>
-                        <option value="long_text">Langtext (Freitext)</option>
-                        <option value="single_choice">Multiple-Choice (Auswahl)</option>
-                      </select>
-
-                      <input
-                        type="number"
-                        min={0}
-                        max={50}
-                        step={0.5}
-                        value={q.maxPoints}
-                        onChange={(e) =>
-                          setNewExamQuestions((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, maxPoints: Number(e.target.value) || 0 } : item
-                            )
-                          )
-                        }
-                        placeholder="Punkte"
-                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white"
-                      />
+                  {newExamQuestions.map((q, idx) => (
+                    <div
+                      key={q.id}
+                      className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs text-amber-400">
+                          Frage {idx + 1}
+                          {q.isIdentifierField ? ' · Kennungsfeld (0 Pkt.)' : ''}
+                        </span>
+                        {newExamQuestions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewExamQuestions((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-xs text-slate-500 hover:text-red-400"
+                          >
+                            Entfernen
+                          </button>
+                        )}
+                      </div>
 
                       <input
                         type="text"
-                        value={q.sampleAnswer || ''}
+                        required
+                        value={q.prompt}
                         onChange={(e) =>
                           setNewExamQuestions((prev) =>
                             prev.map((item, i) =>
-                              i === idx ? { ...item, sampleAnswer: e.target.value } : item
+                              i === idx ? { ...item, prompt: e.target.value } : item
                             )
                           )
                         }
-                        placeholder="Musterlösung (für SG 1)"
-                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                        placeholder="Fragetext eingeben…"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
                       />
-                    </div>
 
-                    {q.type === 'single_choice' && (
-                      <div className="space-y-1.5 pt-1">
-                        <div className="text-[11px] text-slate-400">
-                          Antwortoptionen (richtige Antwort markieren):
-                        </div>
-                        {(q.options || []).map((opt, optIdx) => (
-                          <div key={optIdx} className="flex items-center gap-2">
-                            <input
-                              type="radio"
-                              name={`correct_${q.id}`}
-                              checked={q.correctOptionIndex === optIdx}
-                              onChange={() =>
-                                setNewExamQuestions((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, correctOptionIndex: optIdx } : item
-                                  )
-                                )
-                              }
-                              className="accent-emerald-500"
-                            />
-                            <input
-                              type="text"
-                              value={opt}
-                              onChange={(e) =>
-                                setNewExamQuestions((prev) =>
-                                  prev.map((item, i) => {
-                                    if (i !== idx) return item;
-                                    const nextOpts = [...(item.options || [])];
-                                    nextOpts[optIdx] = e.target.value;
-                                    return { ...item, options: nextOpts };
-                                  })
-                                )
-                              }
-                              className="flex-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
-                            />
-                          </div>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() =>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <select
+                          value={q.type}
+                          onChange={(e) => {
+                            const nextType = e.target.value as ExamQuestionType;
                             setNewExamQuestions((prev) =>
                               prev.map((item, i) =>
                                 i === idx
                                   ? {
                                       ...item,
-                                      options: [
-                                        ...(item.options || []),
-                                        `Option ${(item.options?.length || 0) + 1}`,
-                                      ],
+                                      type: nextType,
+                                      options:
+                                        nextType === 'single_choice'
+                                          ? item.options?.length
+                                            ? item.options
+                                            : ['Option A', 'Option B', 'Option C']
+                                          : undefined,
+                                      correctOptionIndex:
+                                        nextType === 'single_choice' ? 0 : undefined,
                                     }
                                   : item
                               )
+                            );
+                          }}
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                        >
+                          <option value="short_text">Kurzantwort (Freitext)</option>
+                          <option value="long_text">Langtext (Freitext)</option>
+                          <option value="single_choice">Multiple-Choice (Auswahl)</option>
+                        </select>
+
+                        <input
+                          type="number"
+                          min={0}
+                          max={50}
+                          step={0.5}
+                          value={q.maxPoints}
+                          onChange={(e) =>
+                            setNewExamQuestions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, maxPoints: Number(e.target.value) || 0 } : item
+                              )
                             )
                           }
-                          className="text-[11px] text-amber-400 hover:text-amber-300"
-                        >
-                          + Weitere Antwortoption
-                        </button>
+                          placeholder="Punkte"
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white"
+                        />
+
+                        <input
+                          type="text"
+                          value={q.sampleAnswer || ''}
+                          onChange={(e) =>
+                            setNewExamQuestions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, sampleAnswer: e.target.value } : item
+                              )
+                            )
+                          }
+                          placeholder="Musterlösung (für SG 1)"
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                        />
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+
+                      {q.type === 'single_choice' && (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="text-[11px] text-slate-400">
+                            Antwortoptionen (richtige Antwort markieren):
+                          </div>
+                          {(q.options || []).map((opt, optIdx) => (
+                            <div key={optIdx} className="flex items-center gap-2">
+                              <input
+                                type="radio"
+                                name={`correct_${q.id}`}
+                                checked={q.correctOptionIndex === optIdx}
+                                onChange={() =>
+                                  setNewExamQuestions((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, correctOptionIndex: optIdx } : item
+                                    )
+                                  )
+                                }
+                                className="accent-emerald-500"
+                              />
+                              <input
+                                type="text"
+                                value={opt}
+                                onChange={(e) =>
+                                  setNewExamQuestions((prev) =>
+                                    prev.map((item, i) => {
+                                      if (i !== idx) return item;
+                                      const nextOpts = [...(item.options || [])];
+                                      nextOpts[optIdx] = e.target.value;
+                                      return { ...item, options: nextOpts };
+                                    })
+                                  )
+                                }
+                                className="flex-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
+                              />
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewExamQuestions((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        options: [
+                                          ...(item.options || []),
+                                          `Option ${(item.options?.length || 0) + 1}`,
+                                        ],
+                                      }
+                                    : item
+                                )
+                              )
+                            }
+                            className="text-[11px] text-amber-400 hover:text-amber-300"
+                          >
+                            + Weitere Antwortoption
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {error && (
+                <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
+                  {error}
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
                 <button
