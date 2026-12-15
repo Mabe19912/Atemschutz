@@ -3,16 +3,16 @@ import React, { useEffect, useRef } from 'react';
 const BANNER_TRUCK_IMAGE = '/assets/aistudio/image_ef00eabf-Photoroom_ce26bd76.png';
 
 // Die drei neuen Einsatzfahrzeuge (16:9 transparent PNG)
-const HLF_HASPEL_IMAGE = '/assets/aistudio/image_15affb3c_a6aeaa35.png';
-const HLF_DACHBALKEN_IMAGE = '/assets/aistudio/image_f2db484b_5c120e94.png';
-const GW_LOGISTIK_IMAGE = '/assets/aistudio/image_35fd1675_8af146eb.png';
+const HLF_MAN_IMAGE = '/assets/aistudio/image_5a9af52a_19dfb157.png';
+const HLF_SCANIA_HASPEL_IMAGE = '/assets/aistudio/image_4e2e9392_f4a687ec.png';
+const ELW_SPRINTER_IMAGE = '/assets/aistudio/image_464b34bc_f1f2c64f.png';
 
 const VEHICLE_WIDTH = 88;
 const MIN_BUMPER_GAP = 22;
 const PASSING_LANE_OFFSET_Y = -5;
 const PASSING_LANE_SCALE = 0.94;
 
-type VehicleId = 0 | 1 | 2; // 0 = HLF Haspel, 1 = HLF Dachbalken, 2 = GW-Logistik
+type VehicleId = 0 | 1 | 2; // 0 = HLF MAN, 1 = HLF Scania (Haspel), 2 = ELW Einsatzleitung (Sprinter)
 type WaveMode = 'overtake_sprint' | 'convoy_all' | 'all_staggered' | 'single' | 'pair_varied';
 
 function randRange(min: number, max: number): number {
@@ -627,14 +627,14 @@ function EmergencyVehiclesRoadStrip() {
         }}
       />
 
-      {/* Fahrzeug 1: HLF Feuerwehr Stadt Köln (mit Haspel) — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
+      {/* Fahrzeug 1: HLF Feuerwehr Stadt Köln (MAN) — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
       <div
         ref={v0WrapRef}
         className="absolute left-0 bottom-[-3px] w-[88px] h-[49.5px] will-change-transform"
         style={{ transform: 'translate3d(120vw, 0, 0)', zIndex: 20 }}
       >
         <span
-          className="blaulicht-spill absolute left-[24%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[18%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
           style={{
             animationDuration: '0.79s',
             animationDelay: '-0.11s',
@@ -643,7 +643,7 @@ function EmergencyVehiclesRoadStrip() {
           }}
         />
         <span
-          className="blaulicht-spill absolute left-[86%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[89%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
           style={{
             animationDuration: '0.87s',
             animationDelay: '-0.43s',
@@ -659,17 +659,17 @@ function EmergencyVehiclesRoadStrip() {
           }}
         />
         <img
-          src={HLF_HASPEL_IMAGE}
+          src={HLF_MAN_IMAGE}
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.75)]"
         />
-        <LedDoubleFlashBeacon leftPct="13.1%" topPct="34.3%" durationSec={0.79} delaySec={-0.11} sizePx={22} corePx={5.5} />
-        <LedDoubleFlashBeacon leftPct="89.0%" topPct="32.6%" durationSec={0.87} delaySec={-0.43} sizePx={21} corePx={5.5} />
-        <LedFrontblitzer leftPct="7.0%" topPct="64.5%" durationSec={0.73} delaySec={-0.29} />
+        <LedDoubleFlashBeacon leftPct="11.7%" topPct="34.4%" durationSec={0.79} delaySec={-0.11} sizePx={22} corePx={5.5} />
+        <LedDoubleFlashBeacon leftPct="90.4%" topPct="33.6%" durationSec={0.87} delaySec={-0.43} sizePx={21} corePx={5.5} />
+        <LedFrontblitzer leftPct="7.1%" topPct="65.0%" durationSec={0.73} delaySec={-0.29} />
         <span
           ref={v0BrakeRef}
-          className="absolute right-[10%] top-[69%] w-2.5 h-2.5 rounded-full transition-opacity duration-150"
+          className="absolute right-[9.5%] top-[74%] w-2.5 h-2.5 rounded-full transition-opacity duration-150"
           style={{
             opacity: 0,
             background:
@@ -679,14 +679,14 @@ function EmergencyVehiclesRoadStrip() {
         />
       </div>
 
-      {/* Fahrzeug 2: HLF Feuerwehr Stadt Köln (Dach-LED-Anlage) — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
+      {/* Fahrzeug 2: HLF Feuerwehr Stadt Köln (Scania mit Haspel) — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
       <div
         ref={v1WrapRef}
         className="absolute left-0 bottom-[-3px] w-[88px] h-[49.5px] will-change-transform"
         style={{ transform: 'translate3d(145vw, 0, 0)', zIndex: 20 }}
       >
         <span
-          className="blaulicht-spill absolute left-[24%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[18%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
           style={{
             animationDuration: '0.83s',
             animationDelay: '-0.37s',
@@ -695,7 +695,7 @@ function EmergencyVehiclesRoadStrip() {
           }}
         />
         <span
-          className="blaulicht-spill absolute left-[86%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[88%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
           style={{
             animationDuration: '0.91s',
             animationDelay: '-0.08s',
@@ -711,17 +711,17 @@ function EmergencyVehiclesRoadStrip() {
           }}
         />
         <img
-          src={HLF_DACHBALKEN_IMAGE}
+          src={HLF_SCANIA_HASPEL_IMAGE}
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.75)]"
         />
-        <LedDoubleFlashBeacon leftPct="14.5%" topPct="33.5%" durationSec={0.83} delaySec={-0.37} sizePx={22} corePx={5.5} />
-        <LedDoubleFlashBeacon leftPct="88.2%" topPct="33.4%" durationSec={0.91} delaySec={-0.08} sizePx={21} corePx={5.5} />
-        <LedFrontblitzer leftPct="7.4%" topPct="65.0%" durationSec={0.77} delaySec={-0.54} />
+        <LedDoubleFlashBeacon leftPct="11.3%" topPct="32.9%" durationSec={0.83} delaySec={-0.37} sizePx={22} corePx={5.5} />
+        <LedDoubleFlashBeacon leftPct="89.0%" topPct="33.5%" durationSec={0.91} delaySec={-0.08} sizePx={21} corePx={5.5} />
+        <LedFrontblitzer leftPct="7.0%" topPct="64.5%" durationSec={0.77} delaySec={-0.54} />
         <span
           ref={v1BrakeRef}
-          className="absolute right-[9.5%] top-[74%] w-2.5 h-2.5 rounded-full transition-opacity duration-150"
+          className="absolute right-[10%] top-[73%] w-2.5 h-2.5 rounded-full transition-opacity duration-150"
           style={{
             opacity: 0,
             background:
@@ -731,14 +731,14 @@ function EmergencyVehiclesRoadStrip() {
         />
       </div>
 
-      {/* Fahrzeug 3: GW-Logistik / FTZ Einsatzlogistik — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
+      {/* Fahrzeug 3: ELW Einsatzleitung Feuerwehr Stadt Köln (Sprinter) — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
       <div
         ref={v2WrapRef}
         className="absolute left-0 bottom-[-3px] w-[88px] h-[49.5px] will-change-transform"
         style={{ transform: 'translate3d(170vw, 0, 0)', zIndex: 20 }}
       >
         <span
-          className="blaulicht-spill absolute left-[22%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[38%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
           style={{
             animationDuration: '0.89s',
             animationDelay: '-0.62s',
@@ -747,7 +747,7 @@ function EmergencyVehiclesRoadStrip() {
           }}
         />
         <span
-          className="blaulicht-spill absolute left-[90%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[84%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
           style={{
             animationDuration: '0.81s',
             animationDelay: '-0.19s',
@@ -763,17 +763,17 @@ function EmergencyVehiclesRoadStrip() {
           }}
         />
         <img
-          src={GW_LOGISTIK_IMAGE}
+          src={ELW_SPRINTER_IMAGE}
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.75)]"
         />
-        <LedDoubleFlashBeacon leftPct="12.6%" topPct="31.0%" durationSec={0.89} delaySec={-0.62} sizePx={22} corePx={5.5} />
-        <LedDoubleFlashBeacon leftPct="93.8%" topPct="25.5%" durationSec={0.81} delaySec={-0.19} sizePx={20} corePx={5} />
-        <LedFrontblitzer leftPct="7.4%" topPct="64.5%" durationSec={0.71} delaySec={-0.41} />
+        <LedDoubleFlashBeacon leftPct="43.9%" topPct="23.4%" durationSec={0.89} delaySec={-0.62} sizePx={21} corePx={5.5} />
+        <LedDoubleFlashBeacon leftPct="85.0%" topPct="23.3%" durationSec={0.81} delaySec={-0.19} sizePx={20} corePx={5} />
+        <LedFrontblitzer leftPct="7.8%" topPct="66.5%" durationSec={0.71} delaySec={-0.41} />
         <span
           ref={v2BrakeRef}
-          className="absolute right-[7.5%] top-[76%] w-2.5 h-3 rounded-full transition-opacity duration-150"
+          className="absolute right-[9.5%] top-[66%] w-2.5 h-3 rounded-full transition-opacity duration-150"
           style={{
             opacity: 0,
             background:
