@@ -61,9 +61,9 @@ export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
     id: 'urkundengenerator-feuerwehrschule',
     accent: 'emerald',
-    title: 'Urkundengenerator (nur für Admins):',
+    title: 'Urkundengenerator (SG 1 & Admins):',
     description:
-      'Geschützte Feuerwehrschul-Funktion für Administratoren mit offizieller Blanko-Vorlage, Eingabe für Name, Lehrgangsname & Datum sowie PDF-/PNG-Download',
+      'Geschützte Feuerwehrschul-Funktion für Mitarbeiter SG 1 & Administratoren mit offizieller Blanko-Vorlage, Eingabe für Name, Lehrgangsname & Datum sowie PDF-/PNG-Download',
   },
   {
     id: 'shared-live-asu-einsaetze',

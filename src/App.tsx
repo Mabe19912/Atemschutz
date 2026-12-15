@@ -1391,6 +1391,7 @@ export default function App() {
       void refreshUkkDocuments(rpToken, true);
     } else if (eventType === 'organigramm:updated') {
       void refreshOrganigramm(rpToken, true);
+      void refreshCurrentRpUser(rpToken);
     } else if (eventType === 'asu_state:updated') {
       void refreshSharedAsuState(rpToken, true);
     } else if (eventType === 'sg1_files:updated') {
@@ -1405,6 +1406,7 @@ export default function App() {
 
   useEffect(() => {
     if (!rpToken) return;
+    void refreshCurrentRpUser(rpToken);
     void refreshClockedInUsers(rpToken);
     void refreshRegisteredUsers(rpToken);
     void refreshVehicles(rpToken, false);
@@ -3144,6 +3146,34 @@ export default function App() {
     setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : {});
     setMobileMenuOpen(false);
   };
+
+  useEffect(() => {
+    const role = rpUser?.role;
+    if (!role) return;
+    if (
+      ((activeTab === 'admin' || activeTab === 'create_user') && !isAdminOrHigher(role)) ||
+      (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role)) ||
+      ((activeTab === 'sg1_ablage' || activeTab === 'urkundengenerator') && !hasSg1Access(role)) ||
+      ((activeTab === 'befoerderungsurkunden' ||
+        activeTab === 'verdienstabzeichen' ||
+        activeTab === 'zulassungen') &&
+        !hasSg2Access(role))
+    ) {
+      setActiveTab('home');
+    }
+    if (
+      (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) ||
+      (ukkTab === 'ukk_pruefungsablage' && !hasExamArchiveAccess(role)) ||
+      ((ukkTab === 'ukk_sg1_ablage' || ukkTab === 'ukk_urkundengenerator') &&
+        !hasSg1Access(role)) ||
+      ((ukkTab === 'ukk_befoerderungsurkunden' ||
+        ukkTab === 'ukk_verdienstabzeichen' ||
+        ukkTab === 'ukk_zulassungen') &&
+        !hasSg2Access(role))
+    ) {
+      setUkkTab('ukk_home');
+    }
+  }, [rpUser?.role, activeTab, ukkTab]);
 
   const togglePortal = () => {
     if (activePortal === 'bf') {

@@ -365,6 +365,86 @@ function normalizeRole(raw: string | undefined | null): UserRole {
   return normalizeUserRole(raw);
 }
 
+let organigrammSg1NamesCache: Set<string> | null = null;
+
+function invalidateOrganigrammSg1Cache(): void {
+  organigrammSg1NamesCache = null;
+}
+
+function normalizeOrgPersonName(name: string): string {
+  return (name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+async function loadOrganigramm(): Promise<OrganigrammState> {
+  const store = await ensureStore();
+  const raw = await store.getMeta('bf_organigramm');
+  if (raw === null) {
+    const defaults = createDefaultOrganigrammState();
+    await store.setMeta('bf_organigramm', JSON.stringify(defaults));
+    return defaults;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<OrganigrammState>;
+    if (
+      parsed &&
+      Array.isArray(parsed.hierarchyLevels) &&
+      Array.isArray(parsed.departments)
+    ) {
+      return {
+        organizationTitle:
+          typeof parsed.organizationTitle === 'string' && parsed.organizationTitle.trim()
+            ? parsed.organizationTitle
+            : 'Berufsfeuerwehr Domstadt Köln',
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+        updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : '',
+        hierarchyLevels: parsed.hierarchyLevels,
+        departments: parsed.departments,
+      };
+    }
+  } catch {
+    // fall back to default state
+  }
+  const defaults = createDefaultOrganigrammState();
+  await store.setMeta('bf_organigramm', JSON.stringify(defaults));
+  return defaults;
+}
+
+async function isUserInOrganigrammSg1(rpName: string): Promise<boolean> {
+  const normalizedTarget = normalizeOrgPersonName(rpName);
+  if (normalizedTarget.length < 2) return false;
+  if (!organigrammSg1NamesCache) {
+    const org = await loadOrganigramm();
+    const names = new Set<string>();
+    for (const dept of org.departments) {
+      const codeNorm = (dept.code || '').replace(/\s+/g, '').toUpperCase();
+      if (dept.id !== 'sg_1' && codeNorm !== 'SG1') continue;
+      for (const s of dept.slots || []) {
+        if (s.vacant) continue;
+        const n = normalizeOrgPersonName(s.name);
+        if (n.length >= 2 && n !== 'aktuell unbesetzt') {
+          names.add(n);
+        }
+      }
+    }
+    organigrammSg1NamesCache = names;
+  }
+  return organigrammSg1NamesCache.has(normalizedTarget);
+}
+
+/**
+ * Resolves effective role for runtime permissions.
+ * - Preserves higher/specific roles (owner, superadmin, admin, sg1, sg2, sg3).
+ * - Grants effective 'sg1' access if a standard 'user' is listed in an active SG 1 slot
+ *   of the admin-managed Organigramm (never escalates to admin/superadmin/owner and never
+ *   grants Prüfungsablage access).
+ */
+async function resolveEffectiveUserRole(rpName: string, storedRole: UserRole): Promise<UserRole> {
+  const baseRole = resolveDesignatedRole(rpName, normalizeRole(storedRole));
+  if (baseRole !== 'user') return baseRole;
+  const inSg1 = await isUserInOrganigrammSg1(rpName);
+  return inSg1 ? 'sg1' : 'user';
+}
+
 async function countActiveSuperAdmins(store: AppStore, excludeUserId?: string): Promise<number> {
   const allUsers = await store.listAllUsersOrderedByCreated();
   return allUsers.filter(
@@ -667,12 +747,13 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     const row = await store.getUserById(rpPayload.uid);
     if (!row || row.deletedAt) return null;
 
-    let effectiveRole = normalizeRole(row.role);
-    const enforcedRole = resolveDesignatedRole(row.rpName, effectiveRole);
-    if (enforcedRole !== effectiveRole) {
+    let storedRole = normalizeRole(row.role);
+    const enforcedRole = resolveDesignatedRole(row.rpName, storedRole);
+    if (enforcedRole !== storedRole) {
       await store.updateUser(row.id, { role: enforcedRole });
-      effectiveRole = enforcedRole;
+      storedRole = enforcedRole;
     }
+    const effectiveRole = await resolveEffectiveUserRole(row.rpName, storedRole);
 
     const userOrgs = await loadUserOrgs();
 
@@ -706,12 +787,13 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     if (invalidBefore && tokenIatMs > 0 && tokenIatMs <= invalidBefore) {
       return null;
     }
-    let effectiveRole = normalizeRole(existingByUid.role);
-    const enforcedRole = resolveDesignatedRole(existingByUid.rpName, effectiveRole);
-    if (enforcedRole !== effectiveRole) {
+    let storedRole = normalizeRole(existingByUid.role);
+    const enforcedRole = resolveDesignatedRole(existingByUid.rpName, storedRole);
+    if (enforcedRole !== storedRole) {
       await store.updateUser(existingByUid.id, { role: enforcedRole });
-      effectiveRole = enforcedRole;
+      storedRole = enforcedRole;
     }
+    const effectiveRole = await resolveEffectiveUserRole(existingByUid.rpName, storedRole);
     const userOrgs = await loadUserOrgs();
     return {
       id: existingByUid.id,
@@ -754,13 +836,14 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     deletedAt: '',
   });
 
+  const effectiveRole = await resolveEffectiveUserRole(row.rpName, normalizeRole(row.role));
   const userOrgs = await loadUserOrgs();
   return {
     id: row.id,
     rpName: row.rpName,
     rank: row.rank,
     station: row.station,
-    role: normalizeRole(row.role),
+    role: effectiveRole,
     org: normalizeUserOrg(userOrgs[row.id]),
     clockedIn: Boolean(row.clockedIn),
     clockedInAt: row.clockedInAt || '',
@@ -1117,9 +1200,20 @@ async function startServer() {
         secret
       );
 
+      const effectiveRole = await resolveEffectiveUserRole(rpName, role);
+
       res.status(201).json({
         token,
-        user: { id, rpName, rank, station, role, org, clockedIn: false, clockedInAt: '' },
+        user: {
+          id,
+          rpName,
+          rank,
+          station,
+          role: effectiveRole,
+          org,
+          clockedIn: false,
+          clockedInAt: '',
+        },
       });
     } catch (error) {
       if (isUniqueViolationError(error)) {
@@ -1165,12 +1259,13 @@ async function startServer() {
         return;
       }
 
-      let effectiveRole = normalizeRole(row.role);
-      const enforcedRole = resolveDesignatedRole(row.rpName, effectiveRole);
-      if (enforcedRole !== effectiveRole) {
+      let storedRole = normalizeRole(row.role);
+      const enforcedRole = resolveDesignatedRole(row.rpName, storedRole);
+      if (enforcedRole !== storedRole) {
         await store.updateUser(row.id, { role: enforcedRole });
-        effectiveRole = enforcedRole;
+        storedRole = enforcedRole;
       }
+      const effectiveRole = await resolveEffectiveUserRole(row.rpName, storedRole);
 
       const secret = await getSessionSecret();
       const invalidBeforeMap = await loadUserInvalidBeforeMap();
@@ -4596,39 +4691,6 @@ async function startServer() {
   });
 
   // --- ORGANIGRAMM (BF KÖLN & SACHGEBIETE MIT KONTAKTDATEN) ---
-  const loadOrganigramm = async (): Promise<OrganigrammState> => {
-    const store = await ensureStore();
-    const raw = await store.getMeta('bf_organigramm');
-    if (raw === null) {
-      const defaults = createDefaultOrganigrammState();
-      await store.setMeta('bf_organigramm', JSON.stringify(defaults));
-      return defaults;
-    }
-    try {
-      const parsed = JSON.parse(raw) as Partial<OrganigrammState>;
-      if (
-        parsed &&
-        Array.isArray(parsed.hierarchyLevels) &&
-        Array.isArray(parsed.departments)
-      ) {
-        return {
-          organizationTitle:
-            typeof parsed.organizationTitle === 'string' && parsed.organizationTitle.trim()
-              ? parsed.organizationTitle
-              : 'Berufsfeuerwehr Domstadt Köln',
-          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
-          updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : '',
-          hierarchyLevels: parsed.hierarchyLevels,
-          departments: parsed.departments,
-        };
-      }
-    } catch {
-      // fall back to default state
-    }
-    const defaults = createDefaultOrganigrammState();
-    await store.setMeta('bf_organigramm', JSON.stringify(defaults));
-    return defaults;
-  };
 
   const sanitizeOrgText = (val: unknown, maxLen: number): string =>
     typeof val === 'string'
@@ -4755,6 +4817,7 @@ async function startServer() {
 
         const store = await ensureStore();
         await store.setMeta('bf_organigramm', JSON.stringify(updated));
+        invalidateOrganigrammSg1Cache();
         broadcastEvent({ type: 'organigramm:updated' });
         res.json({ organigramm: updated });
       } catch (error) {
@@ -4777,6 +4840,7 @@ async function startServer() {
         };
         const store = await ensureStore();
         await store.setMeta('bf_organigramm', JSON.stringify(defaults));
+        invalidateOrganigrammSg1Cache();
         broadcastEvent({ type: 'organigramm:updated' });
         res.json({ organigramm: defaults });
       } catch (error) {
