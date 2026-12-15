@@ -438,7 +438,7 @@
 }
 
 .coffee-explosion-banner {
-  animation: coffee-explosion-banner 4.2s ease-out forwards;
+  animation: coffee-explosion-banner 4.6s ease-out both;
   will-change: transform, opacity;
 }
 
@@ -465,9 +465,13 @@
   .coffee-explosion-flash,
   .coffee-explosion-shockwave,
   .coffee-explosion-shard,
-  .coffee-explosion-smoke,
+  .coffee-explosion-smoke {
+    animation: none;
+  }
   .coffee-explosion-banner {
     animation: none;
+    opacity: 1;
+    transform: none;
   }
 }
 

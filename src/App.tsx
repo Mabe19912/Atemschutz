@@ -30,6 +30,7 @@ import {
   Menu,
   Moon,
   Network,
+  Pencil,
   PhoneCall,
   Plus,
   Radio,
@@ -180,6 +181,7 @@ type ActiveTab =
   | 'organigramm'
   | 'sg1_ablage'
   | 'pruefungen'
+  | 'pruefungen_bearbeiten'
   | 'pruefungsablage'
   | 'urkundengenerator'
   | 'befoerderungsurkunden'
@@ -268,6 +270,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
 
   // Rechte Taskleiste: Verwaltung (nach Sachgebieten & Bereichen unterteilt)
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
+  { key: 'pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
@@ -298,6 +301,7 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
 
   // Rechte Taskleiste: Verwaltung (UKK)
   { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
+  { key: 'ukk_pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
@@ -3341,7 +3345,9 @@ export default function App() {
       return;
     }
     if (
-      (tab === 'sg1_ablage' || tab === 'urkundengenerator') &&
+      (tab === 'sg1_ablage' ||
+        tab === 'urkundengenerator' ||
+        tab === 'pruefungen_bearbeiten') &&
       !hasSg1Access(rpUser?.role)
     ) {
       return;
@@ -3372,7 +3378,9 @@ export default function App() {
       return;
     }
     if (
-      (tab === 'ukk_sg1_ablage' || tab === 'ukk_urkundengenerator') &&
+      (tab === 'ukk_sg1_ablage' ||
+        tab === 'ukk_urkundengenerator' ||
+        tab === 'ukk_pruefungen_bearbeiten') &&
       !hasSg1Access(rpUser?.role)
     ) {
       return;
@@ -3398,7 +3406,10 @@ export default function App() {
     if (
       ((activeTab === 'admin' || activeTab === 'create_user') && !isAdminOrHigher(role)) ||
       (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role)) ||
-      ((activeTab === 'sg1_ablage' || activeTab === 'urkundengenerator') && !hasSg1Access(role)) ||
+      ((activeTab === 'sg1_ablage' ||
+        activeTab === 'urkundengenerator' ||
+        activeTab === 'pruefungen_bearbeiten') &&
+        !hasSg1Access(role)) ||
       ((activeTab === 'befoerderungsurkunden' ||
         activeTab === 'verdienstabzeichen' ||
         activeTab === 'zulassungen') &&
@@ -3409,7 +3420,9 @@ export default function App() {
     if (
       (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) ||
       (ukkTab === 'ukk_pruefungsablage' && !hasExamArchiveAccess(role)) ||
-      ((ukkTab === 'ukk_sg1_ablage' || ukkTab === 'ukk_urkundengenerator') &&
+      ((ukkTab === 'ukk_sg1_ablage' ||
+        ukkTab === 'ukk_urkundengenerator' ||
+        ukkTab === 'ukk_pruefungen_bearbeiten') &&
         !hasSg1Access(role)) ||
       ((ukkTab === 'ukk_befoerderungsurkunden' ||
         ukkTab === 'ukk_verdienstabzeichen' ||
@@ -4260,13 +4273,17 @@ export default function App() {
                   />
                 )}
 
-              {ukkTab === 'ukk_pruefungen' &&
+              {(ukkTab === 'ukk_pruefungen' ||
+                (ukkTab === 'ukk_pruefungen_bearbeiten' && hasSg1Access(rpUser?.role))) &&
                 (rpUser && rpToken ? (
                   <ExamsView
                     rpToken={rpToken}
                     rpUser={rpUser}
                     registeredUsers={registeredUsers}
                     refreshSignal={examsRefreshSignal}
+                    initialSubTab={
+                      ukkTab === 'ukk_pruefungen_bearbeiten' ? 'manage' : 'take'
+                    }
                   />
                 ) : (
                   <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-8 text-center space-y-3">
@@ -5056,13 +5073,17 @@ export default function App() {
               />
             )}
 
-          {activeTab === 'pruefungen' &&
+          {(activeTab === 'pruefungen' ||
+            (activeTab === 'pruefungen_bearbeiten' && hasSg1Access(rpUser?.role))) &&
             (rpUser && rpToken ? (
               <ExamsView
                 rpToken={rpToken}
                 rpUser={rpUser}
                 registeredUsers={registeredUsers}
                 refreshSignal={examsRefreshSignal}
+                initialSubTab={
+                  activeTab === 'pruefungen_bearbeiten' ? 'manage' : 'take'
+                }
               />
             ) : (
               <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-8 text-center space-y-3">

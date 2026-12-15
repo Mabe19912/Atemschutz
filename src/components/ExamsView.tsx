@@ -37,9 +37,10 @@ interface ExamsViewProps {
   rpUser: RpUser;
   registeredUsers?: DutyUser[];
   refreshSignal?: number;
+  initialSubTab?: ExamSubTab;
 }
 
-type ExamSubTab = 'take' | 'my_results' | 'evaluate' | 'manage';
+export type ExamSubTab = 'take' | 'my_results' | 'evaluate' | 'manage';
 
 function formatTimer(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -111,10 +112,23 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   rpUser,
   registeredUsers = [],
   refreshSignal = 0,
+  initialSubTab = 'take',
 }) => {
   const canEvaluate = hasSg1Access(rpUser.role);
 
-  const [subTab, setSubTab] = useState<ExamSubTab>('take');
+  const [subTab, setSubTab] = useState<ExamSubTab>(() =>
+    !canEvaluate && (initialSubTab === 'evaluate' || initialSubTab === 'manage')
+      ? 'take'
+      : initialSubTab
+  );
+
+  useEffect(() => {
+    if (!canEvaluate && (initialSubTab === 'evaluate' || initialSubTab === 'manage')) {
+      setSubTab('take');
+    } else {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab, canEvaluate]);
   const [exams, setExams] = useState<ExamDefinition[]>([]);
   const [mySubmissions, setMySubmissions] = useState<ExamSubmission[]>([]);
   const [allSubmissions, setAllSubmissions] = useState<ExamSubmission[]>([]);
@@ -706,7 +720,49 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       }
     }
 
-    const cleanedQuestions = newExamQuestions.filter((q) => q.prompt.trim().length > 0);
+    const cleanedQuestions = newExamQuestions
+      .filter((q) => q.prompt.trim().length > 0)
+      .map((q) => {
+        if (q.type !== 'single_choice' && q.type !== 'multiple_choice') {
+          return q;
+        }
+        const rawOpts = q.options || [];
+        const indexMap = new Map<number, number>();
+        const nonEmptyOpts: string[] = [];
+        rawOpts.forEach((opt, origIdx) => {
+          const trimmed = opt.trim();
+          if (trimmed) {
+            indexMap.set(origIdx, nonEmptyOpts.length);
+            nonEmptyOpts.push(trimmed);
+          }
+        });
+        if (q.type === 'single_choice') {
+          const mappedCorrect =
+            typeof q.correctOptionIndex === 'number' && indexMap.has(q.correctOptionIndex)
+              ? indexMap.get(q.correctOptionIndex)!
+              : 0;
+          return {
+            ...q,
+            options: nonEmptyOpts,
+            correctOptionIndex: mappedCorrect,
+            correctOptionIndices: undefined,
+          };
+        }
+        const mappedMulti = Array.from(
+          new Set(
+            (q.correctOptionIndices || [])
+              .filter((idx) => indexMap.has(idx))
+              .map((idx) => indexMap.get(idx)!)
+          )
+        ).sort((a, b) => a - b);
+        return {
+          ...q,
+          options: nonEmptyOpts,
+          correctOptionIndex: undefined,
+          correctOptionIndices: mappedMulti,
+        };
+      });
+
     if (newExamDeliveryMode === 'native' && cleanedQuestions.length === 0) {
       setError('Bitte mindestens eine ausgefüllte Prüfungsfrage anlegen oder aus Google Forms einlesen.');
       return;
@@ -715,7 +771,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     for (let i = 0; i < cleanedQuestions.length; i += 1) {
       const q = cleanedQuestions[i];
       if (q.type === 'single_choice' || q.type === 'multiple_choice') {
-        const nonEmptyOpts = (q.options || []).map((o) => o.trim()).filter(Boolean);
+        const nonEmptyOpts = q.options || [];
         if (nonEmptyOpts.length < 2) {
           setError(`Frage ${i + 1} benötigt mindestens 2 ausgefüllte Antwortoptionen.`);
           return;

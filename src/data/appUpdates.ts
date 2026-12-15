@@ -7,7 +7,7 @@ export interface AppUpdateEntry {
 }
 
 export const APP_UPDATES_META = {
-  version: 'Update 14.12.2026',
+  version: 'Update 15.12.2026',
   label: 'BF Köln & Unfallklinikum Köln',
 };
 
@@ -16,6 +16,34 @@ export const APP_UPDATES_META = {
  * Wird bei jedem App-Update automatisch mitgepflegt und oben angezeigt.
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
+  {
+    id: 'pruefungen-upgrade-ausbilder-mehrfachauswahl',
+    accent: 'sky',
+    title: 'Prüfungen & Auswertung (alle Kollegen):',
+    description:
+      'Prüfungen für alle sichtbar mit Ausbilder-Pflichtfeld, Mehrfachauswahl (mehrere richtige Antworten), frei definierbaren Punkten pro Frage, Pflicht-Prüferkontrolle bei Freitexten, 50 %-Bestehensgrenze sowie komplettem Einzel-Ergebnis in der geschützten Prüfungsablage',
+  },
+  {
+    id: 'bf-sg3-und-wacheinteilung-rd',
+    accent: 'rose',
+    title: 'SG 3 zurück bei BF Köln & Wacheinteilung RD:',
+    description:
+      'Sachgebiet 3 (Rettungsdienst) wieder auf der Feuerwehrseite inkl. neuer Wacheinteilung RD auf der BF-Taskleiste (Florian Köln 2 RTW 1–4, 2 NEF 1–2, 2 ITW 1 & 2 KTW 1)',
+  },
+  {
+    id: 'live-asu-und-neue-fahrzeuge',
+    accent: 'emerald',
+    title: 'Live-ASÜ für alle Kollegen & neue Einsatzfahrzeuge:',
+    description:
+      'Laufende Atemschutzeinsätze sind sofort live für alle Kollegen sichtbar; neue Kölner Einsatzfahrzeuge (HLF MAN, HLF Scania & ELW) im Kopf-Banner',
+  },
+  {
+    id: 'kaffeetasse-explosion-50-100',
+    accent: 'amber',
+    title: 'Kaffeezähler-Explosion bei 50 & 100 Tassen:',
+    description:
+      'Bei der 50. und 100. Tasse explodiert die Kaffeetasse jetzt zuverlässig mit Druckwelle, Scherben-Effekt, Vollbild-Einblendung & Sound',
+  },
   {
     id: 'pruefungen-google-forms-import',
     accent: 'sky',

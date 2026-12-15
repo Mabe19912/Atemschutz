@@ -64,6 +64,7 @@ export type UkkTab =
   | 'ukk_organigramm'
   | 'ukk_sg1_ablage'
   | 'ukk_pruefungen'
+  | 'ukk_pruefungen_bearbeiten'
   | 'ukk_pruefungsablage'
   | 'ukk_urkundengenerator'
   | 'ukk_befoerderungsurkunden'
