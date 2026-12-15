@@ -379,6 +379,12 @@ export default function App() {
   const selectedIncidentIdRef = useRef<string | null>(null);
   const lastSyncedIncidentSigRef = useRef<string>('');
   const archivingIncidentIdRef = useRef<string | null>(null);
+  const sharedAsuVersionRef = useRef<number>(0);
+  const asuInFlightPushCountRef = useRef<number>(0);
+  const asuLastLocalEditMsRef = useRef<number>(0);
+  const asuRetryTimerRef = useRef<number | null>(null);
+  const rpTokenRef = useRef<string | null>(null);
+  const rpTokenSourceRef = useRef<'rp' | 'firebase' | null>(null);
 
   // Modals
   const [showNewIncidentModal, setShowNewIncidentModal] = useState(false);
@@ -454,6 +460,10 @@ export default function App() {
   useEffect(() => {
     rpUserRef.current = rpUser;
   }, [rpUser]);
+
+  useEffect(() => {
+    rpTokenRef.current = rpToken;
+  }, [rpToken]);
 
   useEffect(() => {
     initFmeAudioUnlock();
@@ -1253,7 +1263,17 @@ export default function App() {
   const buildIncidentSig = (inc: Incident, sqs: Squad[], lgs: IncidentLog[]) =>
     `${inc.id}::${JSON.stringify({ incident: inc, squads: sqs, logs: lgs })}`;
 
-  const applySharedAsuState = (shared: SharedAsuState) => {
+  const applySharedAsuState = (shared: SharedAsuState, force = false) => {
+    const incomingVersion = typeof shared.version === 'number' ? shared.version : 0;
+    if (!force && incomingVersion > 0 && incomingVersion < sharedAsuVersionRef.current) {
+      return;
+    }
+    if (incomingVersion > 0) {
+      sharedAsuVersionRef.current = force
+        ? incomingVersion
+        : Math.max(sharedAsuVersionRef.current, incomingVersion);
+    }
+
     const serverOpen = Array.isArray(shared.openIncidents) ? shared.openIncidents : [];
     const serverArchive = Array.isArray(shared.archive) ? shared.archive : [];
     setOpenIncidents(serverOpen);
@@ -1281,16 +1301,32 @@ export default function App() {
     }
   };
 
-  const refreshSharedAsuState = async (token: string, silent = false) => {
+  const refreshSharedAsuState = async (token: string, silent = false, force = false) => {
+    if (
+      silent &&
+      !force &&
+      (asuInFlightPushCountRef.current > 0 || Date.now() - asuLastLocalEditMsRef.current < 1200)
+    ) {
+      return;
+    }
     if (!silent) setSyncLoading(true);
     try {
       const res = await fetch('/api/asu/shared', {
+        cache: 'no-store',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) return;
       const data = (await res.json()) as { state?: SharedAsuState };
       if (data.state) {
-        applySharedAsuState(data.state);
+        if (
+          !force &&
+          (asuInFlightPushCountRef.current > 0 ||
+            Date.now() - asuLastLocalEditMsRef.current < 1200)
+        ) {
+          return;
+        }
+        applySharedAsuState(data.state, force);
+        rpHydratedRef.current = true;
       }
     } catch {
       // keep existing state on transient error
@@ -1307,29 +1343,58 @@ export default function App() {
   ) => {
     if (archivingIncidentIdRef.current === inc.id) return;
     const sig = buildIncidentSig(inc, sqs, lgs);
-    lastSyncedIncidentSigRef.current = sig;
     selectedIncidentIdRef.current = inc.id;
+    asuLastLocalEditMsRef.current = Date.now();
+    asuInFlightPushCountRef.current += 1;
+    if (asuRetryTimerRef.current !== null) {
+      window.clearTimeout(asuRetryTimerRef.current);
+      asuRetryTimerRef.current = null;
+    }
     try {
       const res = await fetch('/api/asu/shared/incident', {
         method: 'PUT',
+        cache: 'no-store',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ incident: inc, squads: sqs, logs: lgs }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        lastSyncedIncidentSigRef.current = '';
+        asuRetryTimerRef.current = window.setTimeout(() => {
+          const latestToken = rpTokenRef.current || token;
+          if (latestToken && selectedIncidentIdRef.current === inc.id && archivingIncidentIdRef.current !== inc.id) {
+            void pushSharedIncident(latestToken, inc, sqs, lgs);
+          }
+        }, 2000);
+        return;
+      }
       const data = (await res.json()) as { state?: SharedAsuState; alreadyArchived?: boolean };
       if (data.state) {
+        if (typeof data.state.version === 'number' && data.state.version > 0) {
+          sharedAsuVersionRef.current = Math.max(sharedAsuVersionRef.current, data.state.version);
+        }
         if (data.alreadyArchived) {
-          applySharedAsuState(data.state);
+          applySharedAsuState(data.state, true);
         } else if (archivingIncidentIdRef.current !== inc.id) {
+          lastSyncedIncidentSigRef.current = sig;
           setOpenIncidents(data.state.openIncidents);
           setArchive(data.state.archive);
         }
+      } else {
+        lastSyncedIncidentSigRef.current = sig;
       }
     } catch {
-      // keep optimistic state
+      lastSyncedIncidentSigRef.current = '';
+      asuRetryTimerRef.current = window.setTimeout(() => {
+        const latestToken = rpTokenRef.current || token;
+        if (latestToken && selectedIncidentIdRef.current === inc.id && archivingIncidentIdRef.current !== inc.id) {
+          void pushSharedIncident(latestToken, inc, sqs, lgs);
+        }
+      }, 2000);
+    } finally {
+      asuInFlightPushCountRef.current = Math.max(0, asuInFlightPushCountRef.current - 1);
     }
   };
 
@@ -1464,19 +1529,56 @@ export default function App() {
       if (nextUser && nextUser.emailVerified) {
         setSyncLoading(true);
         try {
-          const [cloudRoster, cloudIncidents] = await Promise.all([
-            fetchCloudFirefighters(nextUser.uid),
-            fetchCloudIncidents(nextUser.uid),
-          ]);
-
-          setFirefighters(cloudRoster);
-
-          if (cloudIncidents.active) {
-            setIncident(cloudIncidents.active.incident);
-            setSquads(cloudIncidents.active.squads);
-            setLogs(cloudIncidents.active.logs);
+          // Bridge Google/Firebase login into the shared server session so live ASÜ incidents & WebSocket sync work for all colleagues
+          let activeSharedToken = rpTokenRef.current;
+          if (!activeSharedToken) {
+            try {
+              const idToken = await nextUser.getIdToken();
+              const meRes = await fetch('/api/auth/me', {
+                cache: 'no-store',
+                headers: { Authorization: `Bearer ${idToken}` },
+              });
+              if (meRes.ok) {
+                const meData = (await meRes.json()) as { user?: RpUser };
+                if (meData.user) {
+                  activeSharedToken = idToken;
+                  rpTokenSourceRef.current = 'firebase';
+                  setRpToken(idToken);
+                  setRpUser(meData.user);
+                }
+              }
+            } catch {
+              // fallback to Firestore below
+            }
           }
-          setArchive(cloudIncidents.archived);
+
+          if (activeSharedToken) {
+            await refreshSharedAsuState(activeSharedToken, false, true);
+            // Seamlessly publish any private Firestore active incident into the shared ASÜ board so colleagues see it too
+            try {
+              const cloudIncidents = await fetchCloudIncidents(nextUser.uid);
+              if (cloudIncidents.active) {
+                const act = cloudIncidents.active;
+                await pushSharedIncident(activeSharedToken, act.incident, act.squads, act.logs);
+              }
+            } catch {
+              // ignore optional Firestore migration error
+            }
+          } else {
+            const [cloudRoster, cloudIncidents] = await Promise.all([
+              fetchCloudFirefighters(nextUser.uid),
+              fetchCloudIncidents(nextUser.uid),
+            ]);
+
+            setFirefighters(cloudRoster);
+
+            if (cloudIncidents.active) {
+              setIncident(cloudIncidents.active.incident);
+              setSquads(cloudIncidents.active.squads);
+              setLogs(cloudIncidents.active.logs);
+            }
+            setArchive(cloudIncidents.archived);
+          }
         } catch (err) {
           console.error('Cloud hydration error:', err);
           setAuthError('Cloud-Synchronisation konnte nicht vollständig geladen werden (Lokalmodus aktiv).');
@@ -1487,6 +1589,23 @@ export default function App() {
     });
     return unsub;
   }, []);
+
+  // Keep Firebase-backed server Bearer token fresh before 60-minute expiry
+  useEffect(() => {
+    if (!user || !user.emailVerified || rpTokenSourceRef.current !== 'firebase') return;
+    const refreshTimer = window.setInterval(() => {
+      if (rpTokenSourceRef.current !== 'firebase') return;
+      void user
+        .getIdToken(true)
+        .then((freshToken) => {
+          if (rpTokenSourceRef.current === 'firebase') {
+            setRpToken(freshToken);
+          }
+        })
+        .catch(() => {});
+    }, 45 * 60 * 1000);
+    return () => window.clearInterval(refreshTimer);
+  }, [user]);
 
   useEffect(() => {
     if (!isAuthenticated || isCloudMode || rpUser) return;
@@ -1505,17 +1624,18 @@ export default function App() {
 
   // Fast live sync of the active open Atemschutzeinsatz to shared multi-user server state
   useEffect(() => {
-    if (!rpToken || !rpUser || !rpHydratedRef.current || isCloudMode || !incident) return;
+    if (!rpToken || !rpUser || !rpHydratedRef.current || !incident) return;
     if (archivingIncidentIdRef.current === incident.id) return;
     const sig = buildIncidentSig(incident, squads, logs);
     if (sig === lastSyncedIncidentSigRef.current) return;
 
+    asuLastLocalEditMsRef.current = Date.now();
     const handle = window.setTimeout(() => {
       if (archivingIncidentIdRef.current === incident.id) return;
       void pushSharedIncident(rpToken, incident, squads, logs);
-    }, 250);
+    }, 220);
     return () => window.clearTimeout(handle);
-  }, [rpToken, rpUser, isCloudMode, incident, squads, logs]);
+  }, [rpToken, rpUser, incident, squads, logs]);
 
   useEffect(() => {
     if (!isAuthenticated || !soundEnabled) return;
@@ -1681,6 +1801,7 @@ export default function App() {
   };
 
   const handleRpLoginSuccess = async (token: string, nextRpUser: RpUser) => {
+    rpTokenSourceRef.current = 'rp';
     setRpToken(token);
     setRpUser(nextRpUser);
     setShowLoginModal(false);
@@ -1693,16 +1814,18 @@ export default function App() {
       setActiveTab('home');
     }
     rpHydratedRef.current = false;
+    sharedAsuVersionRef.current = 0;
     selectedIncidentIdRef.current = null;
     lastSyncedIncidentSigRef.current = '';
     try {
       const res = await fetch('/api/asu/shared', {
+        cache: 'no-store',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = (await res.json()) as { state?: SharedAsuState };
         if (data.state) {
-          applySharedAsuState(data.state);
+          applySharedAsuState(data.state, true);
         } else {
           setOpenIncidents([]);
           setIncident(null);
@@ -1855,6 +1978,13 @@ export default function App() {
   };
 
   const resetSessionWorkspace = () => {
+    sharedAsuVersionRef.current = 0;
+    asuLastLocalEditMsRef.current = 0;
+    rpTokenSourceRef.current = null;
+    if (asuRetryTimerRef.current !== null) {
+      window.clearTimeout(asuRetryTimerRef.current);
+      asuRetryTimerRef.current = null;
+    }
     selectedIncidentIdRef.current = null;
     lastSyncedIncidentSigRef.current = '';
     setIncident(null);
@@ -1886,6 +2016,9 @@ export default function App() {
           method: 'POST',
           headers: { Authorization: `Bearer ${rpToken}` },
         }).catch(() => {});
+        if (user) {
+          await signOutUser().catch(() => {});
+        }
         setRpToken(null);
         setRpUser(null);
         rpHydratedRef.current = false;
@@ -1943,6 +2076,8 @@ export default function App() {
       squadCallsign: '',
       message: `ASÜ eröffnet: ${inc.keyword} · ${inc.location} (Leitung: ${inc.supervisor})`,
     };
+    asuLastLocalEditMsRef.current = Date.now();
+    rpHydratedRef.current = true;
     selectedIncidentIdRef.current = inc.id;
     setIncident(inc);
     setSquads([]);
@@ -1961,11 +2096,12 @@ export default function App() {
     setMonitorViewMode('board');
     setActiveTab('monitor');
 
-    if (rpToken && !isCloudMode) {
+    if (rpToken) {
       await pushSharedIncident(rpToken, inc, [], [initialLog]);
-    } else if (isCloudMode && user) {
-      await createCloudIncident(user.uid, inc);
-      await createCloudLog(user.uid, initialLog);
+    }
+    if (isCloudMode && user) {
+      await createCloudIncident(user.uid, inc).catch(() => {});
+      await createCloudLog(user.uid, initialLog).catch(() => {});
     }
   };
 
@@ -2067,6 +2203,8 @@ export default function App() {
       },
     ];
 
+    asuLastLocalEditMsRef.current = Date.now();
+    rpHydratedRef.current = true;
     selectedIncidentIdRef.current = inc.id;
     setIncident(inc);
     setSquads([sq1, sq2]);
@@ -2084,14 +2222,15 @@ export default function App() {
     setMonitorViewMode('board');
     setActiveTab('monitor');
 
-    if (rpToken && !isCloudMode) {
+    if (rpToken) {
       await pushSharedIncident(rpToken, inc, [sq1, sq2], demoLogs);
-    } else if (isCloudMode && user) {
-      await createCloudIncident(user.uid, inc);
+    }
+    if (isCloudMode && user) {
+      await createCloudIncident(user.uid, inc).catch(() => {});
       await Promise.all([
-        createCloudSquad(user.uid, sq1),
-        createCloudSquad(user.uid, sq2),
-        ...demoLogs.map((l) => createCloudLog(user.uid, l)),
+        createCloudSquad(user.uid, sq1).catch(() => {}),
+        createCloudSquad(user.uid, sq2).catch(() => {}),
+        ...demoLogs.map((l) => createCloudLog(user.uid, l).catch(() => {})),
       ]);
     }
   };
@@ -2539,11 +2678,12 @@ export default function App() {
         logs: [closingLog, ...targetLogs],
       };
 
-      if (rpToken && !isCloudMode) {
+      if (rpToken) {
         const res = await fetch(
           `/api/asu/shared/incident/${encodeURIComponent(targetIncident.id)}/archive`,
           {
             method: 'POST',
+            cache: 'no-store',
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${rpToken}`,
@@ -2562,7 +2702,7 @@ export default function App() {
         selectedIncidentIdRef.current = null;
         lastSyncedIncidentSigRef.current = '';
         if (data.state) {
-          applySharedAsuState(data.state);
+          applySharedAsuState(data.state, true);
         } else {
           setArchive((prev) => [
             archivedRecord,
@@ -2572,6 +2712,15 @@ export default function App() {
           setIncident(null);
           setSquads([]);
           setLogs([]);
+        }
+        if (isCloudMode && user) {
+          await createCloudLog(user.uid, closingLog).catch(() => {});
+          await archiveCloudIncident(
+            targetIncident.id,
+            endedIso,
+            trimmedNotes,
+            targetIncident.maydayOccurred
+          ).catch(() => {});
         }
       } else {
         if (isCloudMode && user) {
@@ -3117,6 +3266,9 @@ export default function App() {
     const matchedGroup = NAV_ITEMS.find((item) => item.key === tab)?.group;
     setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : {});
     setMobileMenuOpen(false);
+    if ((tab === 'monitor' || tab === 'home') && rpToken) {
+      void refreshSharedAsuState(rpToken, true);
+    }
   };
 
   const selectUkkTab = (tab: UkkTab) => {
@@ -3373,9 +3525,9 @@ export default function App() {
             <Icon className={`w-4 h-4 shrink-0 ${isActive ? activeIconColor : inactiveIconColor}`} />
             <span className="truncate">{item.label}</span>
           </span>
-          {item.key === 'monitor' && activeSquads.length > 0 && (
-            <span className="font-mono text-xs text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
-              {activeSquads.length}
+          {item.key === 'monitor' && (openIncidents.length > 0 || activeSquads.length > 0) && (
+            <span className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+              {activeSquads.length > 0 ? activeSquads.length : openIncidents.length}
             </span>
           )}
         </button>
@@ -3392,7 +3544,9 @@ export default function App() {
           const meta = NAV_GROUPS[groupId];
           const isOpen = Boolean(openNavGroups[groupId]);
           const hasActiveItem = groupItems.some((item) => item.key === currentKey);
-          const hasMonitorCount = groupItems.some((item) => item.key === 'monitor') && activeSquads.length > 0;
+          const hasMonitorCount =
+            groupItems.some((item) => item.key === 'monitor') &&
+            (openIncidents.length > 0 || activeSquads.length > 0);
 
           return (
             <div
@@ -3443,7 +3597,7 @@ export default function App() {
                 <span className="flex items-center gap-1.5 shrink-0">
                   {hasMonitorCount && !isOpen && (
                     <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                      {activeSquads.length}
+                      {activeSquads.length > 0 ? activeSquads.length : openIncidents.length}
                     </span>
                   )}
                   {hasActiveItem && !isOpen && (
@@ -3728,10 +3882,20 @@ export default function App() {
                   Dienstzeit {lastDutyElapsedLabel}
                 </span>
               )}
-              {incident && (
-                <span className="hidden sm:inline text-amber-600 dark:text-amber-400">
-                  {incident.incidentNumber} · {incidentElapsed}
-                </span>
+              {(openIncidents.length > 0 || incident) && (
+                <button
+                  type="button"
+                  onClick={() => selectTab('monitor')}
+                  title="Laufenden Atemschutzeinsatz (ASÜ) direkt öffnen"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-500/60 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-sans font-semibold text-amber-800 dark:text-amber-200 transition-colors whitespace-nowrap"
+                >
+                  <Activity className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>
+                    ASÜ: {incident?.incidentNumber || openIncidents[0]?.incident.incidentNumber}
+                    {incident ? ` · ${incidentElapsed}` : ''}
+                    {openIncidents.length > 1 ? ` (+${openIncidents.length - 1})` : ''}
+                  </span>
+                </button>
               )}
               <span>{new Date(nowMs).toLocaleTimeString('de-DE')}</span>
               <button
