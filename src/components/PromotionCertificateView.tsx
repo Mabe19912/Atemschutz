@@ -173,8 +173,8 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
   firefighters = [],
 }) => {
   const [recipientName, setRecipientName] = useState('');
-  const [rankTitle, setRankTitle] = useState('Oberbrandmeister');
-  const [effectiveDateIso, setEffectiveDateIso] = useState<string>(() => getTodayIsoDate());
+  const [rankTitle, setRankTitle] = useState('');
+  const [effectiveDateIso, setEffectiveDateIso] = useState('');
   const [rankFontStyle, setRankFontStyle] = useState<RankFontStyle>('serif');
   const [textScale, setTextScale] = useState<TextScalePreset>('normal');
 
@@ -492,8 +492,8 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
 
   const handleReset = () => {
     setRecipientName('');
-    setRankTitle('Oberbrandmeister');
-    setEffectiveDateIso(getTodayIsoDate());
+    setRankTitle('');
+    setEffectiveDateIso('');
     setRankFontStyle('serif');
     setTextScale('normal');
   };
@@ -501,16 +501,16 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
   return (
     <div className="space-y-6">
       {/* Eingabebereich direkt ÜBER der Blanko-Beförderungsurkunde */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6">
-        <div className="flex flex-col gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 border-b border-slate-200 dark:border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <BadgeCheck className="h-5 w-5 shrink-0 text-amber-400" />
-              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-white sm:text-2xl">
+              <BadgeCheck className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 Beförderungsurkunden
               </h2>
             </div>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               Berufsfeuerwehr Domstadt Köln · Sachgebiet 2 (Verwaltung) · Offizielle Beförderungsurkunde ausfüllen und exportieren
             </p>
           </div>
@@ -519,7 +519,7 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Zurücksetzen
@@ -529,10 +529,10 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
               type="button"
               onClick={() => void handleCopyPngToClipboard()}
               disabled={!templateImg}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {copiedImage ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
@@ -543,9 +543,9 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
               type="button"
               onClick={handleDownloadPng}
               disabled={!templateImg}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:border-slate-600 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
             >
-              <Download className="h-3.5 w-3.5 text-amber-400" />
+              <Download className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               Als PNG laden
             </button>
 
@@ -568,9 +568,9 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="promo-recipient-name"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
-                <User className="h-3.5 w-3.5 text-amber-400" />
+                <User className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Name (Beförderung von)
               </label>
               {quickPickNames.length > 0 && (
@@ -580,7 +580,7 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
                   onChange={(e) => {
                     if (e.target.value) setRecipientName(e.target.value);
                   }}
-                  className="max-w-[165px] truncate rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300 focus:border-amber-500 focus:outline-none"
+                  className="max-w-[165px] truncate rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 focus:border-amber-500 focus:outline-none"
                 >
                   <option value="">Aus Personal wählen…</option>
                   {quickPickNames.map((entry) => (
@@ -597,7 +597,7 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
               value={recipientName}
               onChange={(e) => setRecipientName(e.target.value)}
               placeholder="z. B. Max Mustermann"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
             />
           </div>
 
@@ -605,9 +605,9 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
           <div className="md:col-span-5 space-y-1.5">
             <label
               htmlFor="promo-rank-title"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
             >
-              <Shield className="h-3.5 w-3.5 text-amber-400" />
+              <Shield className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               Dienstgrad (zum / zur)
             </label>
             <input
@@ -616,7 +616,7 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
               value={rankTitle}
               onChange={(e) => setRankTitle(e.target.value)}
               placeholder="z. B. Oberbrandmeister"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
             />
           </div>
 
@@ -625,16 +625,16 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="promo-effective-date"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
-                <Calendar className="h-3.5 w-3.5 text-amber-400" />
+                <Calendar className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Datum (mit Wirkung vom)
               </label>
               <div className="flex items-center gap-2 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setEffectiveDateIso(getTodayIsoDate())}
-                  className="text-amber-400 transition-colors hover:text-amber-300"
+                  className="text-amber-600 dark:text-amber-400 transition-colors hover:text-amber-300"
                 >
                   Heute
                 </button>
@@ -642,7 +642,7 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
                 <button
                   type="button"
                   onClick={() => setEffectiveDateIso('')}
-                  className="text-slate-400 transition-colors hover:text-slate-200"
+                  className="text-slate-600 dark:text-slate-400 transition-colors hover:text-slate-800 dark:hover:text-slate-200"
                 >
                   Leer
                 </button>
@@ -653,15 +653,15 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
               type="date"
               value={effectiveDateIso}
               onChange={(e) => setEffectiveDateIso(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-sm tabular-nums text-white focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
             />
           </div>
         </div>
 
         {/* Schnellauswahl Dienstgrade + Schriftstil */}
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-800/80 pt-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="mt-4 flex flex-col gap-3 border-t border-slate-200/80 dark:border-slate-800/80 pt-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs text-slate-400">Dienstgrade:</span>
+            <span className="mr-1 text-xs text-slate-600 dark:text-slate-400">Dienstgrade:</span>
             {RANK_PRESETS.map((preset) => {
               const active = rankTitle.trim() === preset;
               return (
@@ -671,8 +671,8 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
                   onClick={() => setRankTitle(preset)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                      : 'bg-slate-950/70 text-slate-300 border border-slate-800 hover:border-slate-700 hover:text-white'
+                      ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
+                      : 'bg-slate-50/70 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {preset}
@@ -682,14 +682,14 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5">
               <button
                 type="button"
                 onClick={() => setRankFontStyle('serif')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   rankFontStyle === 'serif'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Klassisch
@@ -699,8 +699,8 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
                 onClick={() => setRankFontStyle('italic')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   rankFontStyle === 'italic'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Kursiv
@@ -710,15 +710,15 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
                 onClick={() => setRankFontStyle('modern')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   rankFontStyle === 'modern'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Modern
               </button>
             </div>
 
-            <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5">
               {(['compact', 'normal', 'large'] as const).map((preset) => (
                 <button
                   key={preset}
@@ -726,8 +726,8 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
                   onClick={() => setTextScale(preset)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     textScale === preset
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   {preset === 'compact' ? 'Klein' : preset === 'normal' ? 'Standard' : 'Groß'}
@@ -738,7 +738,7 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
         </div>
 
         {exportStatus && (
-          <div className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-400">
+          <div className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
             <Check className="h-3.5 w-3.5 shrink-0" />
             <span>{exportStatus}</span>
           </div>
@@ -746,8 +746,8 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
       </section>
 
       {/* Live-Vorschau der Blanko-Beförderungsurkunde direkt unter den Eingabefeldern */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
           <span>Live-Vorschau · Druckauflösung 1749 × 2349 px</span>
           <span className="font-mono tabular-nums text-slate-500">
             {downloadFilenameBase}.pdf
@@ -756,17 +756,17 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
 
         <div className="flex justify-center">
           {templateError ? (
-            <div className="flex min-h-[360px] w-full max-w-[780px] flex-col items-center justify-center rounded-lg border border-red-900/60 bg-slate-950 p-8 text-center">
-              <BadgeCheck className="mb-3 h-10 w-10 text-red-400" />
-              <p className="text-sm font-semibold text-white">{templateError}</p>
-              <p className="mt-1 text-xs text-slate-400">
+            <div className="flex min-h-[360px] w-full max-w-[780px] flex-col items-center justify-center rounded-lg border border-red-300 dark:border-red-900/60 bg-slate-50 dark:bg-slate-950 p-8 text-center">
+              <BadgeCheck className="mb-3 h-10 w-10 text-red-600 dark:text-red-400" />
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">{templateError}</p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Bitte Seite neu laden oder erneut versuchen.
               </p>
             </div>
           ) : (
             <div className="relative w-full max-w-[780px] overflow-hidden rounded-lg border border-slate-700/80 bg-white shadow-2xl shadow-black/60">
               {!templateImg && (
-                <div className="flex aspect-[583/783] w-full items-center justify-center bg-slate-950 text-sm text-slate-400">
+                <div className="flex aspect-[583/783] w-full items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-400">
                   Blanko-Beförderungsurkunde wird geladen…
                 </div>
               )}

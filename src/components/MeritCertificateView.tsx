@@ -38,7 +38,7 @@ const MERIT_TIERS: MeritTierConfig[] = [
     label: 'Bronze',
     title: 'Verdienstkreuz in Bronze',
     subtitle: 'Auszeichnung Stufe 1 · Band & Kreuz in Bronze',
-    activeClass: 'border-amber-600/80 bg-amber-950/35 text-amber-200',
+    activeClass: 'border-amber-600/80 bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-200',
     iconClass: 'text-amber-500',
     fileSlug: 'Bronze',
   },
@@ -47,8 +47,8 @@ const MERIT_TIERS: MeritTierConfig[] = [
     label: 'Silber',
     title: 'Verdienstkreuz in Silber',
     subtitle: 'Auszeichnung Stufe 2 · Band & Kreuz in Silber',
-    activeClass: 'border-slate-400/80 bg-slate-800/80 text-slate-100',
-    iconClass: 'text-slate-300',
+    activeClass: 'border-slate-400/80 bg-slate-100/80 dark:bg-slate-800/80 text-slate-900 dark:text-slate-100',
+    iconClass: 'text-slate-700 dark:text-slate-300',
     fileSlug: 'Silber',
   },
   {
@@ -56,8 +56,8 @@ const MERIT_TIERS: MeritTierConfig[] = [
     label: 'Gold',
     title: 'Verdienstkreuz in Gold',
     subtitle: 'Höchste Stufe 3 · Steckkreuz in Gold',
-    activeClass: 'border-yellow-500/80 bg-yellow-950/35 text-yellow-200',
-    iconClass: 'text-yellow-400',
+    activeClass: 'border-yellow-500/80 bg-yellow-50 dark:bg-yellow-950/35 text-yellow-800 dark:text-yellow-200',
+    iconClass: 'text-yellow-600 dark:text-yellow-400',
     fileSlug: 'Gold',
   },
 ];
@@ -198,7 +198,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
   const [selectedTier, setSelectedTier] = useState<MeritTier>('bronze');
   const [recipientRank, setRecipientRank] = useState('');
   const [recipientName, setRecipientName] = useState('');
-  const [awardDateIso, setAwardDateIso] = useState<string>(() => getTodayIsoDate());
+  const [awardDateIso, setAwardDateIso] = useState('');
   const [nameFontStyle, setNameFontStyle] = useState<NameFontStyle>('serif');
   const [textScale, setTextScale] = useState<TextScalePreset>('normal');
 
@@ -540,7 +540,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
   const handleReset = () => {
     setRecipientRank('');
     setRecipientName('');
-    setAwardDateIso(getTodayIsoDate());
+    setAwardDateIso('');
     setNameFontStyle('serif');
     setTextScale('normal');
   };
@@ -548,16 +548,16 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Eingabebereich direkt ÜBER der Blanko-Verleihungsurkunde */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6">
-        <div className="flex flex-col gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 border-b border-slate-200 dark:border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <Medal className="h-5 w-5 shrink-0 text-amber-400" />
-              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-white sm:text-2xl">
+              <Medal className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 Verdienstabzeichen
               </h2>
             </div>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               Berufsfeuerwehr Domstadt Köln · Sachgebiet 2 (Verwaltung) · Verleihungsurkunde für Bronze, Silber oder Gold ausstellen
             </p>
           </div>
@@ -566,7 +566,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Zurücksetzen
@@ -576,10 +576,10 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
               type="button"
               onClick={() => void handleCopyPngToClipboard()}
               disabled={!templateImg || templateLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {copiedImage ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
@@ -590,9 +590,9 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
               type="button"
               onClick={handleDownloadPng}
               disabled={!templateImg || templateLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:border-slate-600 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
             >
-              <Download className="h-3.5 w-3.5 text-amber-400" />
+              <Download className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               Als PNG laden
             </button>
 
@@ -610,7 +610,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
 
         {/* Auswahl des Verdienstabzeichens: Bronze, Silber, Gold */}
         <div className="mt-5">
-          <div className="mb-2 text-xs font-semibold text-slate-300">
+          <div className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
             Verdienstabzeichen auswählen
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -624,13 +624,13 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
                   className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${
                     active
                       ? tier.activeClass
-                      : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:bg-slate-950'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-950'
                   }`}
                 >
                   <Medal className={`mt-0.5 h-5 w-5 shrink-0 ${tier.iconClass}`} />
                   <div className="min-w-0">
                     <div className="text-sm font-semibold leading-snug">{tier.title}</div>
-                    <div className="mt-0.5 text-xs text-slate-400">{tier.subtitle}</div>
+                    <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{tier.subtitle}</div>
                   </div>
                 </button>
               );
@@ -644,9 +644,9 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
           <div className="md:col-span-3 space-y-1.5">
             <label
               htmlFor="merit-recipient-rank"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
             >
-              <Shield className="h-3.5 w-3.5 text-amber-400" />
+              <Shield className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               Dienstgrad (optional)
             </label>
             <input
@@ -655,7 +655,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
               value={recipientRank}
               onChange={(e) => setRecipientRank(e.target.value)}
               placeholder="z. B. Oberbrandmeister"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
             />
           </div>
 
@@ -664,9 +664,9 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="merit-recipient-name"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
-                <User className="h-3.5 w-3.5 text-amber-400" />
+                <User className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Name (Auszeichnung an)
               </label>
               {quickPickPersonnel.length > 0 && (
@@ -680,7 +680,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
                       setRecipientRank(picked.rank);
                     }
                   }}
-                  className="max-w-[175px] truncate rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300 focus:border-amber-500 focus:outline-none"
+                  className="max-w-[175px] truncate rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 focus:border-amber-500 focus:outline-none"
                 >
                   <option value="">Aus Personal wählen…</option>
                   {quickPickPersonnel.map((entry) => (
@@ -697,7 +697,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
               value={recipientName}
               onChange={(e) => setRecipientName(e.target.value)}
               placeholder="z. B. Max Mustermann"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
             />
           </div>
 
@@ -706,16 +706,16 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="merit-award-date"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
-                <Calendar className="h-3.5 w-3.5 text-amber-400" />
+                <Calendar className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Datum (Verliehen am)
               </label>
               <div className="flex items-center gap-2 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setAwardDateIso(getTodayIsoDate())}
-                  className="text-amber-400 transition-colors hover:text-amber-300"
+                  className="text-amber-600 dark:text-amber-400 transition-colors hover:text-amber-300"
                 >
                   Heute
                 </button>
@@ -723,7 +723,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setAwardDateIso('')}
-                  className="text-slate-400 transition-colors hover:text-slate-200"
+                  className="text-slate-600 dark:text-slate-400 transition-colors hover:text-slate-800 dark:hover:text-slate-200"
                 >
                   Leer
                 </button>
@@ -734,26 +734,26 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
               type="date"
               value={awardDateIso}
               onChange={(e) => setAwardDateIso(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-sm tabular-nums text-white focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
             />
           </div>
         </div>
 
         {/* Schriftstil & Schriftgröße */}
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-800/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-xs text-slate-400">
-            Aktuelle Vorlage: <span className="font-semibold text-slate-200">{activeTierConfig.title}</span>
+        <div className="mt-4 flex flex-col gap-3 border-t border-slate-200/80 dark:border-slate-800/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-xs text-slate-600 dark:text-slate-400">
+            Aktuelle Vorlage: <span className="font-semibold text-slate-800 dark:text-slate-200">{activeTierConfig.title}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5">
               <button
                 type="button"
                 onClick={() => setNameFontStyle('serif')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   nameFontStyle === 'serif'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Klassisch
@@ -763,8 +763,8 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
                 onClick={() => setNameFontStyle('italic')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   nameFontStyle === 'italic'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Kursiv
@@ -774,15 +774,15 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
                 onClick={() => setNameFontStyle('modern')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   nameFontStyle === 'modern'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Modern
               </button>
             </div>
 
-            <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5">
               {(['compact', 'normal', 'large'] as const).map((preset) => (
                 <button
                   key={preset}
@@ -790,8 +790,8 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
                   onClick={() => setTextScale(preset)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     textScale === preset
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   {preset === 'compact' ? 'Klein' : preset === 'normal' ? 'Standard' : 'Groß'}
@@ -802,7 +802,7 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
         </div>
 
         {exportStatus && (
-          <div className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-400">
+          <div className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
             <Check className="h-3.5 w-3.5 shrink-0" />
             <span>{exportStatus}</span>
           </div>
@@ -810,8 +810,8 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
       </section>
 
       {/* Live-Vorschau der ausgewählten Verleihungsurkunde direkt unter den Eingabefeldern */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
           <span>
             Live-Vorschau · {activeTierConfig.title} · Druckauflösung 1752 × 2343 px
           </span>
@@ -822,17 +822,17 @@ export const MeritCertificateView: React.FC<MeritCertificateViewProps> = ({
 
         <div className="flex justify-center">
           {templateError ? (
-            <div className="flex min-h-[360px] w-full max-w-[780px] flex-col items-center justify-center rounded-lg border border-red-900/60 bg-slate-950 p-8 text-center">
-              <Medal className="mb-3 h-10 w-10 text-red-400" />
-              <p className="text-sm font-semibold text-white">{templateError}</p>
-              <p className="mt-1 text-xs text-slate-400">
+            <div className="flex min-h-[360px] w-full max-w-[780px] flex-col items-center justify-center rounded-lg border border-red-300 dark:border-red-900/60 bg-slate-50 dark:bg-slate-950 p-8 text-center">
+              <Medal className="mb-3 h-10 w-10 text-red-600 dark:text-red-400" />
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">{templateError}</p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Bitte Seite neu laden oder erneut versuchen.
               </p>
             </div>
           ) : (
             <div className="relative w-full max-w-[780px] overflow-hidden rounded-lg border border-slate-700/80 bg-white shadow-2xl shadow-black/60">
               {(!templateImg || templateLoading) && (
-                <div className="flex aspect-[584/781] w-full items-center justify-center bg-slate-950 text-sm text-slate-400">
+                <div className="flex aspect-[584/781] w-full items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-400">
                   Vorlage ({activeTierConfig.title}) wird geladen…
                 </div>
               )}

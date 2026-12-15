@@ -305,30 +305,30 @@ export const HazmatDatabaseView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header Banner im Gefahrgut-Style */}
-      <section className="rounded-xl border border-orange-500/40 bg-slate-900 p-5 shadow-lg">
+      <section className="rounded-xl border border-orange-500/40 bg-white dark:bg-slate-900 p-5 shadow-lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-wider text-orange-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-wider text-orange-600 dark:text-orange-400">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>Gefahrguteinsatz · BAM DGG-Info & FwDV 500 (GTA RP)</span>
             </div>
-            <h1 className="font-display text-2xl font-bold text-white tracking-tight">
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
               Gefahrgutdatenbank
             </h1>
-            <p className="text-xs text-slate-400 max-w-2xl">
+            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
               Vollständiges ADR-Verzeichnis auf Basis der{' '}
               <a
                 href="https://www.dgg.bam.de/dgginfo/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-orange-300 hover:text-orange-200 underline underline-offset-2 font-semibold"
+                className="text-orange-800 dark:text-orange-300 hover:text-orange-200 underline underline-offset-2 font-semibold"
               >
                 BAM Datenbank GEFAHRGUT (DGG-Info)
               </a>
-              : Suche nach <strong className="text-slate-200">UN-Nummer</strong>,{' '}
-              <strong className="text-slate-200">Stoffnamen / Synonym</strong>,{' '}
-              <strong className="text-slate-200">CAS-Nummer</strong> oder{' '}
-              <strong className="text-slate-200">ADR-Code (Gefahrnummer)</strong> für sofortige
+              : Suche nach <strong className="text-slate-800 dark:text-slate-200">UN-Nummer</strong>,{' '}
+              <strong className="text-slate-800 dark:text-slate-200">Stoffnamen / Synonym</strong>,{' '}
+              <strong className="text-slate-800 dark:text-slate-200">CAS-Nummer</strong> oder{' '}
+              <strong className="text-slate-800 dark:text-slate-200">ADR-Code (Gefahrnummer)</strong> für sofortige
               Schutz- und Einsatzmaßnahmen.
             </p>
           </div>
@@ -343,7 +343,7 @@ export const HazmatDatabaseView: React.FC = () => {
         </div>
 
         {/* Unter-Navigation */}
-        <div className="mt-4 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -351,7 +351,7 @@ export const HazmatDatabaseView: React.FC = () => {
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 subTab === 'search'
                   ? 'bg-orange-500 text-slate-950'
-                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
+                  : 'bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
               <Search className="w-3.5 h-3.5" />
@@ -366,7 +366,7 @@ export const HazmatDatabaseView: React.FC = () => {
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 subTab === 'gams'
                   ? 'bg-orange-500 text-slate-950'
-                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
+                  : 'bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
@@ -379,7 +379,7 @@ export const HazmatDatabaseView: React.FC = () => {
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 subTab === 'adr_classes'
                   ? 'bg-orange-500 text-slate-950'
-                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800'
+                  : 'bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -391,9 +391,9 @@ export const HazmatDatabaseView: React.FC = () => {
             href="https://www.dgg.bam.de/dgginfo/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:border-orange-500/60 hover:text-orange-300 text-[11px] font-medium text-slate-300 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-orange-500/60 hover:text-orange-300 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition-colors"
           >
-            <Database className="w-3.5 h-3.5 text-orange-400" />
+            <Database className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
             <span>BAM DGG-Info ({bamMeta?.regulation || 'ADR 2027'})</span>
             <ExternalLink className="w-3 h-3 opacity-75" />
           </a>
@@ -403,23 +403,23 @@ export const HazmatDatabaseView: React.FC = () => {
       {subTab === 'search' && (
         <div className="space-y-5">
           {/* Suchfeld & Klassenfilter */}
-          <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-orange-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-orange-600 dark:text-orange-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Suche nach UN-Nummer (z. B. 1017, 1203), Stoffname (z. B. Chlor, Aceton), CAS-Nr. oder ADR-Code (33, 268, X423)..."
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-10 pr-9 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-10 pr-9 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label="Suche leeren"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -430,7 +430,7 @@ export const HazmatDatabaseView: React.FC = () => {
                 value={selectedClass}
                 onChange={(e) => setSelectedClass(e.target.value)}
                 aria-label="Nach ADR-Klasse filtern"
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-medium text-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
               >
                 <option value="all">Alle ADR-Klassen ({substances.length})</option>
                 {ADR_CLASSES.map((c) => (
@@ -452,7 +452,7 @@ export const HazmatDatabaseView: React.FC = () => {
                     setSelectedClass('all');
                     setQuery(preset.query);
                   }}
-                  className="px-2 py-1 rounded border border-slate-800 bg-slate-950 hover:border-orange-500/50 hover:text-orange-300 text-[11px] font-mono text-slate-300 transition-colors"
+                  className="px-2 py-1 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-orange-500/50 hover:text-orange-300 text-[11px] font-mono text-slate-700 dark:text-slate-300 transition-colors"
                 >
                   {preset.label}
                 </button>
@@ -461,9 +461,9 @@ export const HazmatDatabaseView: React.FC = () => {
 
             {/* Live BAM DGG-Info Vorschläge (inkl. CAS-Nummern & offizielle BAM-Synonyme) */}
             {(bamSuggestLoading || bamSuggestions.length > 0) && query.trim().length >= 2 && (
-              <div className="rounded-lg border border-slate-800 bg-slate-950/90 px-3 py-2.5 space-y-2">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/90 px-3 py-2.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-sky-300 font-semibold">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-sky-800 dark:text-sky-300 font-semibold">
                     {bamSuggestLoading ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     ) : (
@@ -475,7 +475,7 @@ export const HazmatDatabaseView: React.FC = () => {
                     href={buildBamSearchUrl(query)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-orange-300 hover:text-orange-200 underline underline-offset-2"
+                    className="inline-flex items-center gap-1 text-orange-800 dark:text-orange-300 hover:text-orange-200 underline underline-offset-2"
                   >
                     <span>Direkt in DGG-Info suchen</span>
                     <ExternalLink className="w-3 h-3" />
@@ -490,20 +490,20 @@ export const HazmatDatabaseView: React.FC = () => {
                           href={buildBamSearchUrl(s.value)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-slate-700 bg-slate-900 hover:border-sky-500/60 text-[11px] text-slate-200 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-sky-500/60 text-[11px] text-slate-800 dark:text-slate-200 transition-colors"
                         >
-                          <span className="font-mono text-[10px] text-sky-400">CAS {s.value}</span>
+                          <span className="font-mono text-[10px] text-sky-600 dark:text-sky-400">CAS {s.value}</span>
                           {s.name && <span className="truncate max-w-[180px]">{s.name}</span>}
-                          <ExternalLink className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                          <ExternalLink className="w-2.5 h-2.5 text-slate-600 dark:text-slate-400 shrink-0" />
                         </a>
                       ) : (
                         <button
                           key={`${s.type}-${s.value}-${idx}`}
                           type="button"
                           onClick={() => handleBamSuggestionClick(s)}
-                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-slate-700 bg-slate-900 hover:border-orange-500/60 text-[11px] text-slate-200 transition-colors text-left"
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-orange-500/60 text-[11px] text-slate-800 dark:text-slate-200 transition-colors text-left"
                         >
-                          <span className="font-mono text-[10px] text-orange-400">
+                          <span className="font-mono text-[10px] text-orange-600 dark:text-orange-400">
                             {s.type === 'UN' ? `UN ${s.value}` : s.type}
                           </span>
                           <span className="truncate max-w-[200px]">
@@ -519,7 +519,7 @@ export const HazmatDatabaseView: React.FC = () => {
 
             {/* Automatischer Live-Decoder, sobald ein gültiger ADR-Code (Kemler-Zahl) eingegeben wird */}
             {liveQueryDecoded && (
-              <div className="rounded-xl border border-orange-500/50 bg-orange-950/25 p-4 flex flex-wrap items-start gap-4">
+              <div className="rounded-xl border border-orange-500/50 bg-orange-50 dark:bg-orange-950/25 p-4 flex flex-wrap items-start gap-4">
                 <AdrWarningPlate
                   kemler={liveQueryDecoded.normalized}
                   unNumber="ADR"
@@ -527,7 +527,7 @@ export const HazmatDatabaseView: React.FC = () => {
                 />
                 <div className="flex-1 min-w-[240px] space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-orange-300">
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-orange-800 dark:text-orange-300">
                       ADR-Gefahrnummer entschlüsselt: {liveQueryDecoded.normalized}
                     </span>
                     {liveQueryDecoded.waterReactive && (
@@ -536,15 +536,15 @@ export const HazmatDatabaseView: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div className="text-sm font-semibold text-white">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
                     {liveQueryDecoded.summary}
                   </div>
-                  <ul className="text-xs text-slate-300 space-y-0.5 list-disc list-inside">
+                  <ul className="text-xs text-slate-700 dark:text-slate-300 space-y-0.5 list-disc list-inside">
                     {liveQueryDecoded.details.map((line, idx) => (
                       <li key={idx}>{line}</li>
                     ))}
                   </ul>
-                  <div className="pt-1 text-[11px] text-amber-200 flex flex-wrap gap-x-4 gap-y-1">
+                  <div className="pt-1 text-[11px] text-amber-800 dark:text-amber-200 flex flex-wrap gap-x-4 gap-y-1">
                     <span>
                       <strong>Schutz:</strong> {liveQueryDecoded.recommendedPpe}
                     </span>
@@ -560,12 +560,12 @@ export const HazmatDatabaseView: React.FC = () => {
           {/* Master-Detail-Ansicht */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Linke Trefferliste */}
-            <aside className="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between text-xs">
-                <span className="font-semibold text-white inline-flex items-center gap-2">
+            <aside className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-900 dark:text-white inline-flex items-center gap-2">
                   <span>Treffer ({filteredSubstances.length.toLocaleString('de-DE')})</span>
                   {loadingBamData && (
-                    <Loader2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 animate-spin" />
                   )}
                 </span>
                 <span className="text-slate-500 font-mono">BAM · UN/ADR</span>
@@ -573,13 +573,13 @@ export const HazmatDatabaseView: React.FC = () => {
 
               {filteredSubstances.length === 0 ? (
                 <div className="p-6 text-center space-y-3">
-                  <div className="text-sm font-semibold text-slate-200">
+                  <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                     Kein direkter UN-Eintrag gefunden
                   </div>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     Prüfe die Schreibweise, gib eine ADR-Gefahrnummer (z. B.{' '}
-                    <span className="font-mono text-orange-300">33</span>,{' '}
-                    <span className="font-mono text-orange-300">X80</span>) ein oder suche den
+                    <span className="font-mono text-orange-800 dark:text-orange-300">33</span>,{' '}
+                    <span className="font-mono text-orange-800 dark:text-orange-300">X80</span>) ein oder suche den
                     Begriff direkt in der BAM DGG-Info.
                   </p>
                   {query.trim() && (
@@ -595,7 +595,7 @@ export const HazmatDatabaseView: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="divide-y divide-slate-800/80 max-h-[720px] overflow-y-auto">
+                <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 max-h-[720px] overflow-y-auto">
                   {visibleSubstances.map((item) => {
                     const isSelected = activeSubstance?.unNumber === item.unNumber;
                     return (
@@ -606,7 +606,7 @@ export const HazmatDatabaseView: React.FC = () => {
                         className={`w-full text-left px-4 py-3 flex items-center gap-3 transition-colors ${
                           isSelected
                             ? 'bg-orange-500/15 border-l-4 border-l-orange-500'
-                            : 'hover:bg-slate-800/40 border-l-4 border-l-transparent'
+                            : 'hover:bg-slate-200/40 dark:hover:bg-slate-800/40 border-l-4 border-l-transparent'
                         }`}
                       >
                         <AdrWarningPlate
@@ -615,10 +615,10 @@ export const HazmatDatabaseView: React.FC = () => {
                           size="sm"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-white truncate">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                             {item.name}
                           </div>
-                          <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
                             Kl. {item.adrClassExact} · Code {item.classificationCode}
                             {item.tunnelCode && item.tunnelCode !== '-'
                               ? ` · Tunnel ${item.tunnelCode}`
@@ -626,12 +626,12 @@ export const HazmatDatabaseView: React.FC = () => {
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
                             {item.waterReactive && (
-                              <span className="px-1.5 py-0.5 rounded bg-red-600/25 border border-red-500/50 text-[10px] font-bold text-red-300">
+                              <span className="px-1.5 py-0.5 rounded bg-red-600/25 border border-red-500/50 text-[10px] font-bold text-red-800 dark:text-red-300">
                                 KEIN WASSER (X)
                               </span>
                             )}
                             {item.isCuratedDetailed && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-medium text-amber-300">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-medium text-amber-800 dark:text-amber-300">
                                 Einsatz-Profil
                               </span>
                             )}
@@ -642,11 +642,11 @@ export const HazmatDatabaseView: React.FC = () => {
                   })}
 
                   {filteredSubstances.length > visibleLimit && (
-                    <div className="p-3 bg-slate-950/60 text-center">
+                    <div className="p-3 bg-slate-50/60 dark:bg-slate-950/60 text-center">
                       <button
                         type="button"
                         onClick={() => setVisibleLimit((prev) => prev + 100)}
-                        className="w-full py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-orange-300 transition-colors"
+                        className="w-full py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold text-orange-800 dark:text-orange-300 transition-colors"
                       >
                         Weitere 100 Treffer anzeigen ({visibleSubstances.length} von{' '}
                         {filteredSubstances.length.toLocaleString('de-DE')})
@@ -660,21 +660,21 @@ export const HazmatDatabaseView: React.FC = () => {
             {/* Rechte Detailansicht mit allen Einsatzmaßnahmen & BAM ADR-Daten */}
             <section className="lg:col-span-8 space-y-4">
               {!activeSubstance ? (
-                <div className="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-600 dark:text-slate-400">
                   Wähle links einen Gefahrstoff aus oder nutze oben die Suche nach UN-Nummer,
                   Stoffname oder ADR-Code.
                 </div>
               ) : (
                 <>
                   {/* Stoff-Kopf */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded bg-orange-500/20 border border-orange-500/40 font-mono text-xs font-bold text-orange-300">
+                          <span className="px-2 py-0.5 rounded bg-orange-500/20 border border-orange-500/40 font-mono text-xs font-bold text-orange-800 dark:text-orange-300">
                             UN {activeSubstance.unNumber}
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs font-semibold text-slate-200">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
                             ADR-Code {activeSubstance.kemlerCode}
                           </span>
                           {activeClassInfo && (
@@ -685,11 +685,11 @@ export const HazmatDatabaseView: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <h2 className="font-display text-xl font-bold text-white">
+                        <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
                           {activeSubstance.name}
                         </h2>
                         {activeSubstance.synonyms.length > 0 && (
-                          <p className="text-xs text-slate-400">
+                          <p className="text-xs text-slate-600 dark:text-slate-400">
                             Offizielle Bezeichnungen / Synonyme:{' '}
                             {activeSubstance.synonyms.join(' · ')}
                           </p>
@@ -699,7 +699,7 @@ export const HazmatDatabaseView: React.FC = () => {
                             href={activeSubstance.bamSearchUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 text-[11px] font-semibold text-orange-300 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 text-[11px] font-semibold text-orange-800 dark:text-orange-300 transition-colors"
                           >
                             <Database className="w-3 h-3" />
                             <span>Vollständiges BAM DGG-Info Datenblatt öffnen</span>
@@ -716,38 +716,38 @@ export const HazmatDatabaseView: React.FC = () => {
                     </div>
 
                     {/* Eckdaten-Leiste (BAM ADR 2027) */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-800 text-xs">
-                      <div className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2">
                         <div className="text-[10px] text-slate-500 uppercase font-mono">
                           Aggregatzustand
                         </div>
-                        <div className="font-semibold text-slate-100 mt-0.5">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
                           {activeSubstance.state}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2">
                         <div className="text-[10px] text-slate-500 uppercase font-mono">
                           Klassifizierung
                         </div>
-                        <div className="font-semibold text-slate-100 mt-0.5 font-mono">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
                           {activeSubstance.classificationCode}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2">
                         <div className="text-[10px] text-slate-500 uppercase font-mono">
                           Verpackungsgruppe
                         </div>
-                        <div className="font-semibold text-slate-100 mt-0.5 font-mono">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
                           {activeSubstance.packingGroup}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2">
                         <div className="text-[10px] text-slate-500 uppercase font-mono">
                           Wasserreaktion
                         </div>
                         <div
                           className={`font-semibold mt-0.5 ${
-                            activeSubstance.waterReactive ? 'text-red-400' : 'text-emerald-400'
+                            activeSubstance.waterReactive ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
                           }`}
                         >
                           {activeSubstance.waterReactive ? 'JA – KEIN WASSER!' : 'Kein X-Verbot'}
@@ -761,22 +761,22 @@ export const HazmatDatabaseView: React.FC = () => {
                       activeSubstance.limitedQuantity ||
                       activeSubstance.tankCode) && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                        <div className="rounded-lg bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 px-3 py-2">
                           <div className="text-[10px] text-slate-500 uppercase font-mono">
                             Gefahrzettel (BAM)
                           </div>
-                          <div className="font-semibold text-orange-300 mt-0.5 font-mono">
+                          <div className="font-semibold text-orange-800 dark:text-orange-300 mt-0.5 font-mono">
                             {activeSubstance.hazardLabels.length > 0
                               ? activeSubstance.hazardLabels.join(' + ')
                               : '—'}
                           </div>
                         </div>
-                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                        <div className="rounded-lg bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 px-3 py-2">
                           <div className="text-[10px] text-slate-500 uppercase font-mono">
                             Tunnel-Code
                           </div>
                           <div
-                            className="font-semibold text-slate-100 mt-0.5 font-mono"
+                            className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 font-mono"
                             title={tunnelDescription || undefined}
                           >
                             {activeSubstance.tunnelCode && activeSubstance.tunnelCode !== '-'
@@ -784,22 +784,22 @@ export const HazmatDatabaseView: React.FC = () => {
                               : 'Keine Beschränkung'}
                           </div>
                         </div>
-                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                        <div className="rounded-lg bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 px-3 py-2">
                           <div className="text-[10px] text-slate-500 uppercase font-mono">
                             Begrenzte Menge (LQ)
                           </div>
-                          <div className="font-semibold text-slate-100 mt-0.5 font-mono">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
                             {activeSubstance.limitedQuantity || '—'}
                             {activeSubstance.transportCategory
                               ? ` · Kat. ${activeSubstance.transportCategory}`
                               : ''}
                           </div>
                         </div>
-                        <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2">
+                        <div className="rounded-lg bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 px-3 py-2">
                           <div className="text-[10px] text-slate-500 uppercase font-mono">
                             Tank / Fahrzeug
                           </div>
-                          <div className="font-semibold text-slate-100 mt-0.5 font-mono">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
                             {[activeSubstance.tankVehicle, activeSubstance.tankCode]
                               .filter(Boolean)
                               .join(' · ') || 'Stückgut / k. A.'}
@@ -809,13 +809,13 @@ export const HazmatDatabaseView: React.FC = () => {
                     )}
 
                     {tunnelDescription && (
-                      <div className="text-[11px] text-slate-400">
-                        <strong className="text-slate-200">Tunnelbeschränkung ({activeSubstance.tunnelCode}):</strong>{' '}
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                        <strong className="text-slate-800 dark:text-slate-200">Tunnelbeschränkung ({activeSubstance.tunnelCode}):</strong>{' '}
                         {tunnelDescription}
                         {activeSubstance.hazardLabels.length > 0 && (
                           <>
                             {' · '}
-                            <strong className="text-slate-200">Gefahrzettel:</strong>{' '}
+                            <strong className="text-slate-800 dark:text-slate-200">Gefahrzettel:</strong>{' '}
                             {activeSubstance.hazardLabels.map(describeHazardLabel).join(', ')}
                           </>
                         )}
@@ -823,8 +823,8 @@ export const HazmatDatabaseView: React.FC = () => {
                     )}
 
                     {activeSubstance.waterReactive && (
-                      <div className="rounded-lg border-2 border-red-500 bg-red-950/60 px-4 py-3 flex items-center gap-3 text-xs text-red-100 font-semibold">
-                        <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
+                      <div className="rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-950/60 px-4 py-3 flex items-center gap-3 text-xs text-red-800 dark:text-red-100 font-semibold">
+                        <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
                         <span>
                           ACHTUNG WASSERREAKTIV (X / KLASSE 4.3): Dieser Stoff reagiert gefährlich
                           mit Wasser! Kein Löschwasser und keinen Schaum einsetzen!
@@ -835,38 +835,38 @@ export const HazmatDatabaseView: React.FC = () => {
 
                   {/* Absperrradius & Schutzausrüstung (Sofortmaßnahmen) */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-4 space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                    <div className="rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-950/15 p-4 space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                         <Radar className="w-4 h-4 shrink-0" />
                         <span>Absperr- & Gefahrenbereich</span>
                       </div>
-                      <p className="text-xs leading-relaxed text-slate-100">
+                      <p className="text-xs leading-relaxed text-slate-900 dark:text-slate-100">
                         {activeSubstance.safetyRadius}
                       </p>
-                      <div className="inline-flex items-center gap-1.5 text-[11px] text-amber-200/80 pt-1">
+                      <div className="inline-flex items-center gap-1.5 text-[11px] text-amber-800 dark:text-amber-200/80 pt-1">
                         <Wind className="w-3.5 h-3.5 shrink-0" />
                         <span>Stets mit dem Wind annähern & Zündquellen prüfen!</span>
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-sky-500/35 bg-sky-950/15 p-4 space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-300">
+                    <div className="rounded-xl border border-sky-500/35 bg-sky-50 dark:bg-sky-950/15 p-4 space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
                         <ShieldAlert className="w-4 h-4 shrink-0" />
                         <span>Schutzausrüstung (PSA / PA / CSA)</span>
                       </div>
-                      <p className="text-xs leading-relaxed text-slate-100">
+                      <p className="text-xs leading-relaxed text-slate-900 dark:text-slate-100">
                         {activeSubstance.ppe}
                       </p>
                     </div>
                   </div>
 
                   {/* Gefahren */}
-                  <div className="rounded-xl border border-red-900/60 bg-slate-900 p-4 space-y-2.5">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-400">
+                  <div className="rounded-xl border border-red-300 dark:border-red-900/60 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>Haupt- & Zusatzgefahren</span>
                     </div>
-                    <ul className="space-y-1.5 text-xs text-slate-200 list-disc list-inside leading-relaxed">
+                    <ul className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 list-disc list-inside leading-relaxed">
                       {activeSubstance.hazards.map((h, i) => (
                         <li key={i}>{h}</li>
                       ))}
@@ -875,24 +875,24 @@ export const HazmatDatabaseView: React.FC = () => {
 
                   {/* Brandbekämpfung & Austritt */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
                         <Flame className="w-4 h-4 shrink-0" />
                         <span>Brandbekämpfung & Löschmittel</span>
                       </div>
-                      <ul className="space-y-1.5 text-xs text-slate-200 list-disc list-inside leading-relaxed">
+                      <ul className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 list-disc list-inside leading-relaxed">
                         {activeSubstance.firefighting.map((f, i) => (
                           <li key={i}>{f}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
                         <Droplets className="w-4 h-4 shrink-0" />
                         <span>Maßnahmen bei Austritt / Leckage</span>
                       </div>
-                      <ul className="space-y-1.5 text-xs text-slate-200 list-disc list-inside leading-relaxed">
+                      <ul className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 list-disc list-inside leading-relaxed">
                         {activeSubstance.leakageActions.map((l, i) => (
                           <li key={i}>{l}</li>
                         ))}
@@ -902,24 +902,24 @@ export const HazmatDatabaseView: React.FC = () => {
 
                   {/* Erste Hilfe & Dekontamination */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="rounded-xl border border-rose-900/50 bg-slate-900 p-4 space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-400">
+                    <div className="rounded-xl border border-rose-300 dark:border-rose-900/50 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
                         <HeartPulse className="w-4 h-4 shrink-0" />
                         <span>Erste Hilfe (Rettungsdienst / UKK)</span>
                       </div>
-                      <ul className="space-y-1.5 text-xs text-slate-200 list-disc list-inside leading-relaxed">
+                      <ul className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 list-disc list-inside leading-relaxed">
                         {activeSubstance.firstAid.map((fa, i) => (
                           <li key={i}>{fa}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="rounded-xl border border-emerald-900/50 bg-slate-900 p-4 space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
+                    <div className="rounded-xl border border-emerald-300 dark:border-emerald-900/50 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                         <Sparkles className="w-4 h-4 shrink-0" />
                         <span>Dekontamination & Nachbereitung</span>
                       </div>
-                      <p className="text-xs text-slate-200 leading-relaxed">
+                      <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
                         {activeSubstance.decon}
                       </p>
                     </div>
@@ -927,9 +927,9 @@ export const HazmatDatabaseView: React.FC = () => {
 
                   {/* Offizielle BAM ADR-Varianten (z. B. verschiedene Verpackungsgruppen / Gefahrnummern) */}
                   {activeSubstance.variants && activeSubstance.variants.length > 1 && (
-                    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                        <Database className="w-4 h-4 text-orange-400 shrink-0" />
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                        <Database className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0" />
                         <span>
                           BAM ADR-Einträge / Verpackungsgruppen zu UN {activeSubstance.unNumber}
                         </span>
@@ -937,7 +937,7 @@ export const HazmatDatabaseView: React.FC = () => {
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-[11px] border-collapse">
                           <thead>
-                            <tr className="border-b border-slate-800 text-slate-400 font-mono">
+                            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-mono">
                               <th className="py-1.5 pr-3">PG</th>
                               <th className="py-1.5 pr-3">ADR-Code</th>
                               <th className="py-1.5 pr-3">LQ</th>
@@ -946,19 +946,19 @@ export const HazmatDatabaseView: React.FC = () => {
                               <th className="py-1.5">Spezifikation</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                          <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60 text-slate-800 dark:text-slate-200">
                             {activeSubstance.variants.map((v, idx) => (
                               <tr key={idx}>
                                 <td className="py-1.5 pr-3 font-mono font-semibold">
                                   {v.pg || '—'}
                                 </td>
-                                <td className="py-1.5 pr-3 font-mono text-orange-300 font-bold">
+                                <td className="py-1.5 pr-3 font-mono text-orange-800 dark:text-orange-300 font-bold">
                                   {v.kem || '—'}
                                 </td>
                                 <td className="py-1.5 pr-3 font-mono">{v.lq || '—'}</td>
                                 <td className="py-1.5 pr-3 font-mono">{v.tunnel || '—'}</td>
                                 <td className="py-1.5 pr-3 font-mono">{v.tankCode || '—'}</td>
-                                <td className="py-1.5 text-slate-400">{v.spec || 'Standard'}</td>
+                                <td className="py-1.5 text-slate-600 dark:text-slate-400">{v.spec || 'Standard'}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -975,12 +975,12 @@ export const HazmatDatabaseView: React.FC = () => {
 
       {subTab === 'gams' && (
         <section className="space-y-4">
-          <div className="rounded-xl border border-orange-500/35 bg-slate-900 p-5">
-            <div className="flex items-center gap-2 text-sm font-bold text-white">
-              <BookOpen className="w-4 h-4 text-orange-400" />
+          <div className="rounded-xl border border-orange-500/35 bg-white dark:bg-slate-900 p-5">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <BookOpen className="w-4 h-4 text-orange-600 dark:text-orange-400" />
               <span>Die GAMS-Regel im Gefahrguteinsatz (FwDV 500)</span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
               Standard-Handlungsschema für erst-eintreffende Kräfte von Berufsfeuerwehr und
               Rettungsdienst, um Bevölkerung und eigenes Personal sofort bestmöglich zu schützen.
             </p>
@@ -990,7 +990,7 @@ export const HazmatDatabaseView: React.FC = () => {
             {GAMS_RULE_STEPS.map((step) => (
               <div
                 key={step.letter}
-                className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-3"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
               >
                 <div className="flex items-center gap-3">
                   <div
@@ -998,11 +998,11 @@ export const HazmatDatabaseView: React.FC = () => {
                   >
                     {step.letter}
                   </div>
-                  <h3 className="font-display text-base font-bold text-white">
+                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
                     {step.title}
                   </h3>
                 </div>
-                <ul className="space-y-2 text-xs text-slate-300 list-disc list-inside leading-relaxed">
+                <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300 list-disc list-inside leading-relaxed">
                   {step.points.map((p, idx) => (
                     <li key={idx}>{p}</li>
                   ))}
@@ -1011,10 +1011,10 @@ export const HazmatDatabaseView: React.FC = () => {
             ))}
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 flex items-start gap-3 text-xs text-slate-300">
-            <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex items-start gap-3 text-xs text-slate-700 dark:text-slate-300">
+            <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div className="font-semibold text-white">
+              <div className="font-semibold text-slate-900 dark:text-white">
                 Wichtiger Merksatz für den Erstangriff:
               </div>
               <p>
@@ -1031,19 +1031,19 @@ export const HazmatDatabaseView: React.FC = () => {
       {subTab === 'adr_classes' && (
         <section className="space-y-5">
           {/* Interaktiver ADR-Warntafel-Decoder */}
-          <div className="rounded-xl border border-orange-500/40 bg-slate-900 p-5 space-y-4">
+          <div className="rounded-xl border border-orange-500/40 bg-white dark:bg-slate-900 p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="font-display text-lg font-bold text-white">
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   ADR-Warntafel & Kemler-Zahl Decoder
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Gib eine beliebige Gefahrnummer (obere Zeile der orangenen Warntafel, z. B.{' '}
-                  <span className="font-mono text-orange-300">33</span>,{' '}
-                  <span className="font-mono text-orange-300">268</span>,{' '}
-                  <span className="font-mono text-orange-300">X80</span>,{' '}
-                  <span className="font-mono text-orange-300">225</span>,{' '}
-                  <span className="font-mono text-orange-300">99</span>) ein, um sofort jede Ziffer
+                  <span className="font-mono text-orange-800 dark:text-orange-300">33</span>,{' '}
+                  <span className="font-mono text-orange-800 dark:text-orange-300">268</span>,{' '}
+                  <span className="font-mono text-orange-800 dark:text-orange-300">X80</span>,{' '}
+                  <span className="font-mono text-orange-800 dark:text-orange-300">225</span>,{' '}
+                  <span className="font-mono text-orange-800 dark:text-orange-300">99</span>) ein, um sofort jede Ziffer
                   zu entschlüsseln.
                 </p>
               </div>
@@ -1060,14 +1060,14 @@ export const HazmatDatabaseView: React.FC = () => {
                 value={decoderInput}
                 onChange={(e) => setDecoderInput(e.target.value.slice(0, 6))}
                 placeholder="z. B. 33, X80, 268..."
-                className="w-44 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm font-bold text-orange-300 uppercase focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-44 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 font-mono text-sm font-bold text-orange-800 dark:text-orange-300 uppercase focus:outline-none focus:ring-2 focus:ring-orange-500"
               />
               {['23', '30', '33', '268', 'X423', '58', '80', 'X88', '90', '99'].map((sample) => (
                 <button
                   key={sample}
                   type="button"
                   onClick={() => setDecoderInput(sample)}
-                  className="px-2.5 py-1.5 rounded border border-slate-700 bg-slate-950 hover:border-orange-500 text-xs font-mono font-semibold text-slate-200 transition-colors"
+                  className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-orange-500 text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 transition-colors"
                 >
                   {sample}
                 </button>
@@ -1075,30 +1075,30 @@ export const HazmatDatabaseView: React.FC = () => {
             </div>
 
             {manualDecoded ? (
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2 text-xs">
-                <div className="text-sm font-bold text-orange-300">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 space-y-2 text-xs">
+                <div className="text-sm font-bold text-orange-800 dark:text-orange-300">
                   {manualDecoded.normalized}: {manualDecoded.summary}
                 </div>
-                <ul className="space-y-1 text-slate-200 list-disc list-inside">
+                <ul className="space-y-1 text-slate-800 dark:text-slate-200 list-disc list-inside">
                   {manualDecoded.details.map((d, i) => (
                     <li key={i}>{d}</li>
                   ))}
                 </ul>
-                <div className="pt-2 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-300">
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700 dark:text-slate-300">
                   <div>
-                    <strong className="text-sky-300">Empfohlene PSA:</strong>{' '}
+                    <strong className="text-sky-800 dark:text-sky-300">Empfohlene PSA:</strong>{' '}
                     {manualDecoded.recommendedPpe}
                   </div>
                   <div>
-                    <strong className="text-amber-300">Standard-Absperrung:</strong>{' '}
+                    <strong className="text-amber-800 dark:text-amber-300">Standard-Absperrung:</strong>{' '}
                     {manualDecoded.recommendedRadius}
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 Bitte gib eine gültige 2- oder 3-stellige Gefahrnummer ein (optional mit{' '}
-                <span className="font-mono text-red-300">X</span> davor, z. B. X80).
+                <span className="font-mono text-red-800 dark:text-red-300">X</span> davor, z. B. X80).
               </div>
             )}
           </div>
@@ -1108,7 +1108,7 @@ export const HazmatDatabaseView: React.FC = () => {
             {ADR_CLASSES.map((cls) => (
               <div
                 key={cls.id}
-                className="rounded-xl border border-slate-800 bg-slate-900 p-4 flex flex-col justify-between gap-3"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
                   <span
@@ -1116,15 +1116,15 @@ export const HazmatDatabaseView: React.FC = () => {
                   >
                     {cls.label}
                   </span>
-                  <h3 className="text-sm font-bold text-white">{cls.shortTitle}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">{cls.description}</p>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">{cls.shortTitle}</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{cls.description}</p>
                 </div>
-                <div className="pt-2.5 border-t border-slate-800 space-y-1 text-[11px] text-slate-300">
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1 text-[11px] text-slate-700 dark:text-slate-300">
                   <div>
-                    <strong className="text-slate-100">PSA:</strong> {cls.defaultPpe}
+                    <strong className="text-slate-900 dark:text-slate-100">PSA:</strong> {cls.defaultPpe}
                   </div>
                   <div>
-                    <strong className="text-slate-100">Absperrung:</strong> {cls.defaultRadius}
+                    <strong className="text-slate-900 dark:text-slate-100">Absperrung:</strong> {cls.defaultRadius}
                   </div>
                 </div>
               </div>
@@ -1134,14 +1134,14 @@ export const HazmatDatabaseView: React.FC = () => {
       )}
 
       {/* Offizielle BAM Open-Data Quellenangabe (Datenlizenz Deutschland – Namensnennung – Version 2.0) */}
-      <footer className="rounded-xl border border-slate-800/80 bg-slate-900/60 px-4 py-3 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+      <footer className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/60 px-4 py-3 text-[11px] text-slate-600 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
         <span>
           Quelle: Bundesanstalt für Materialforschung und -prüfung (BAM) – Datenbank GEFAHRGUT (
           <a
             href="https://tes.bam.de/datenbank-gefahrgut"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-slate-300 hover:text-orange-300 underline underline-offset-2"
+            className="text-slate-700 dark:text-slate-300 hover:text-orange-300 underline underline-offset-2"
           >
             tes.bam.de/datenbank-gefahrgut
           </a>
@@ -1150,7 +1150,7 @@ export const HazmatDatabaseView: React.FC = () => {
             href="https://www.dgg.bam.de/dgginfo/"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-slate-300 hover:text-orange-300 underline underline-offset-2"
+            className="text-slate-700 dark:text-slate-300 hover:text-orange-300 underline underline-offset-2"
           >
             dgg.bam.de/dgginfo
           </a>

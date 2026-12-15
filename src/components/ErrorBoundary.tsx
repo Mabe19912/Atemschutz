@@ -38,15 +38,15 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-slate-900 border border-red-800/70 rounded-xl p-6 space-y-4">
-            <div className="text-xs font-mono uppercase tracking-wider text-red-400">
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-white dark:bg-slate-900 border border-red-300 dark:border-red-800/70 rounded-xl p-6 space-y-4">
+            <div className="text-xs font-mono uppercase tracking-wider text-red-600 dark:text-red-400">
               Systemschutz · Fehler abgefangen
             </div>
-            <h1 className="text-xl font-semibold text-white">
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
               Synchronisation oder Ansicht unterbrochen
             </h1>
-            <p className="text-sm text-slate-300 leading-relaxed break-words">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed break-words">
               {parsedSummary}
             </p>
             <button

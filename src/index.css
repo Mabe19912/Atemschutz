@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Outfit", system-ui, sans-serif;
@@ -9,6 +10,11 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  html.dark {
     background-color: #020617;
     color: #f1f5f9;
   }

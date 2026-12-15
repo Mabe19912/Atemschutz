@@ -699,14 +699,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       return (
         <div className="space-y-5">
           {/* Kopfzeile für eingebettetes Google Formular */}
-          <div className="sticky top-16 z-20 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-xl backdrop-blur">
+          <div className="sticky top-16 z-20 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 p-4 shadow-xl backdrop-blur">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs font-medium text-sky-400">
+                <div className="flex items-center gap-2 text-xs font-medium text-sky-600 dark:text-sky-400">
                   <Globe className="h-3.5 w-3.5 shrink-0" />
                   <span>{activeExam.subtitle || 'Google Forms Prüfung'}</span>
                 </div>
-                <h2 className="font-['Outfit'] text-lg font-bold text-white truncate">
+                <h2 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white truncate">
                   {activeExam.title}
                 </h2>
               </div>
@@ -717,7 +717,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     href={safeGf.viewformUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/50 px-3.5 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900/60 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/50 px-3.5 py-1.5 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/60 whitespace-nowrap shrink-0"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     In Google Forms öffnen
@@ -727,7 +727,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveExam(null)}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 hover:text-white whitespace-nowrap shrink-0"
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
                 >
                   Zurück zur Übersicht
                 </button>
@@ -736,15 +736,15 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           </div>
 
           {activeExam.description && (
-            <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-4 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-400">
+            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-4 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400">
                 <span>Richtzeit: {activeExam.durationMinutes} Minuten</span>
                 <span aria-hidden="true">·</span>
                 <span>Bestehensgrenze: mind. {activeExam.passPercentage} %</span>
                 <span aria-hidden="true">·</span>
                 <span>Abgabe erfolgt direkt im Google Formular</span>
               </div>
-              <p className="text-sm text-slate-300 leading-relaxed">{activeExam.description}</p>
+              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{activeExam.description}</p>
             </section>
           )}
 
@@ -758,7 +758,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               />
             </div>
           ) : (
-            <div className="rounded-xl border border-red-800/70 bg-red-950/40 p-6 text-sm text-red-200">
+            <div className="rounded-xl border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 p-6 text-sm text-red-800 dark:text-red-200">
               Für diese Prüfung ist kein gültiger Google-Forms-Link hinterlegt.
             </div>
           )}
@@ -773,13 +773,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     return (
       <div className="space-y-5">
         {/* Fixierte Prüfungs-Statusleiste */}
-        <div className="sticky top-16 z-20 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-xl backdrop-blur">
+        <div className="sticky top-16 z-20 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 p-4 shadow-xl backdrop-blur">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-amber-400">
+              <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
                 {activeExam.subtitle || 'Theorieprüfung Feuerwehrschule Köln'}
               </div>
-              <h2 className="font-['Outfit'] text-lg font-bold text-white truncate">
+              <h2 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white truncate">
                 {activeExam.title}
               </h2>
             </div>
@@ -788,24 +788,24 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               <div
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-sm font-bold tabular-nums ${
                   isLowTime
-                    ? 'border-red-600/70 bg-red-950/70 text-red-200'
+                    ? 'border-red-600/70 bg-red-50 dark:bg-red-950/70 text-red-800 dark:text-red-200'
                     : isWarnTime
-                    ? 'border-amber-600/70 bg-amber-950/70 text-amber-200'
-                    : 'border-slate-700 bg-slate-950 text-slate-100'
+                    ? 'border-amber-600/70 bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100'
                 }`}
               >
                 <Clock className="h-4 w-4" />
                 <span>{formatTimer(remainingSeconds)}</span>
               </div>
 
-              <span className="font-mono text-xs tabular-nums text-slate-300">
+              <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
                 {answeredCount} / {activeExam.questions.length} beantwortet
               </span>
 
               <button
                 type="button"
                 onClick={() => setActiveExam(null)}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700 hover:text-white whitespace-nowrap shrink-0"
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
               >
                 Abbrechen
               </button>
@@ -823,15 +823,15 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           </div>
 
           {error && (
-            <div className="mt-3 rounded-lg border border-red-800/70 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+            <div className="mt-3 rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-800 dark:text-red-200">
               {error}
             </div>
           )}
         </div>
 
         {/* Prüfungs-Hinweisblock */}
-        <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 space-y-2">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 space-y-2">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
             <span>Prüfungsdauer: {activeExam.durationMinutes} Minuten</span>
             <span aria-hidden="true">·</span>
             <span>Bestehensgrenze: mind. {activeExam.passPercentage} %</span>
@@ -841,7 +841,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </span>
           </div>
           {activeExam.description && (
-            <p className="text-sm text-slate-300 leading-relaxed">{activeExam.description}</p>
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{activeExam.description}</p>
           )}
         </section>
 
@@ -850,18 +850,18 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           {activeExam.questions.map((q, idx) => (
             <section
               key={q.id}
-              className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-3"
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 p-5 space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <span className="font-mono tabular-nums text-amber-400">
+                  <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    <span className="font-mono tabular-nums text-amber-600 dark:text-amber-400">
                       Frage {idx + 1}
                     </span>
                     {q.required && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="text-red-400">Pflichtfeld</span>
+                        <span className="text-red-600 dark:text-red-400">Pflichtfeld</span>
                       </>
                     )}
                     {q.maxPoints > 0 && (
@@ -873,7 +873,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       </>
                     )}
                   </div>
-                  <h3 className="text-sm font-semibold text-white sm:text-base">{q.prompt}</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white sm:text-base">{q.prompt}</h3>
                 </div>
               </div>
 
@@ -886,8 +886,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         key={`${q.id}_opt_${optIdx}`}
                         className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm transition-colors ${
                           selected
-                            ? 'border-amber-500/70 bg-amber-500/10 text-white'
-                            : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:text-white'
+                            ? 'border-amber-500/70 bg-amber-500/10 text-slate-900 dark:text-white'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-950 dark:hover:text-white'
                         }`}
                       >
                         <input
@@ -912,7 +912,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
                   }
                   placeholder="Deine ausführliche Antwort…"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
                 />
               ) : (
                 <input
@@ -926,7 +926,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       ? 'z. B. 1042 · Max Mustermann'
                       : 'Deine Antwort…'
                   }
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
                 />
               )}
             </section>
@@ -934,8 +934,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         </div>
 
         {/* Untere Abgabe-Leiste */}
-        <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-xs text-slate-400">
+        <div className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-xs text-slate-600 dark:text-slate-400">
             Nach der Abgabe wird deine Prüfung automatisch an die Prüfer (Admins & Sachgebiet 1) zur Auswertung übermittelt.
           </div>
           <button
@@ -958,16 +958,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Kopfzeile + Reiter */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6 space-y-5">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6 space-y-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <GraduationCap className="h-5 w-5 shrink-0 text-amber-400" />
-              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-white sm:text-2xl">
+              <GraduationCap className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 Prüfungen · Feuerwehrschule Köln
               </h2>
             </div>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               Theorieprüfungen online ablegen · Zentrale Auswertung durch Administratoren und Sachgebiet 1
             </p>
           </div>
@@ -976,7 +976,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             <button
               type="button"
               onClick={() => void loadAllData(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Aktualisieren
@@ -987,7 +987,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openCreateExamModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/70 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/70 whitespace-nowrap shrink-0"
                 >
                   <Link2 className="h-3.5 w-3.5" />
                   Aus Google Forms einfügen
@@ -1006,14 +1006,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         </div>
 
         {/* Sub-Navigation */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-4">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200 dark:border-slate-800 pt-4">
           <button
             type="button"
             onClick={() => setSubTab('take')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               subTab === 'take'
-                ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
+                : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
             <Play className="h-3.5 w-3.5" />
@@ -1025,8 +1025,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             onClick={() => setSubTab('my_results')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               subTab === 'my_results'
-                ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
+                : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
             <FileCheck2 className="h-3.5 w-3.5" />
@@ -1040,8 +1040,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 onClick={() => setSubTab('evaluate')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   subTab === 'evaluate'
-                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
-                    : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40'
+                    : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 <ClipboardCheck className="h-3.5 w-3.5" />
@@ -1053,8 +1053,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 onClick={() => setSubTab('manage')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   subTab === 'manage'
-                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
-                    : 'text-slate-300 border border-transparent hover:bg-slate-800 hover:text-white'
+                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40'
+                    : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -1065,23 +1065,23 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         </div>
 
         {error && (
-          <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
+          <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-200">
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
+          <div className="rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
             {notice}
           </div>
         )}
         {justSubmittedExamTitle && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-emerald-700/60 bg-emerald-950/40 px-4 py-3 text-xs text-emerald-100">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-100">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <div>
               <div className="font-semibold">
                 Prüfung „{justSubmittedExamTitle}“ erfolgreich eingereicht!
               </div>
-              <p className="mt-0.5 text-emerald-200/80">
+              <p className="mt-0.5 text-emerald-800 dark:text-emerald-200/80">
                 Deine Antworten liegen nun den Prüfern (Admins & Sachgebiet 1) vor. Sobald die Korrektur abgeschlossen ist, erscheint dein Ergebnis unten in der Übersicht.
               </p>
             </div>
@@ -1093,16 +1093,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       {subTab === 'take' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {loading ? (
-            <div className="col-span-full py-10 text-center text-sm text-slate-400">
+            <div className="col-span-full py-10 text-center text-sm text-slate-600 dark:text-slate-400">
               Prüfungen werden geladen…
             </div>
           ) : activeExamsList.length === 0 ? (
-            <div className="col-span-full rounded-xl border border-slate-800 bg-slate-900/70 p-10 text-center">
+            <div className="col-span-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 p-10 text-center">
               <GraduationCap className="mx-auto mb-3 h-9 w-9 text-slate-600" />
-              <p className="text-sm font-semibold text-white">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
                 Aktuell sind keine Prüfungen freigeschaltet
               </p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Das Sachgebiet 1 schaltet die nächsten Prüfungstermine hier frei.
               </p>
             </div>
@@ -1113,34 +1113,34 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               return (
                 <article
                   key={exam.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/90 p-5 space-y-4"
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 space-y-4"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`text-xs font-medium ${
-                          isEmbeddedGoogleForm ? 'text-sky-400' : 'text-amber-400'
+                          isEmbeddedGoogleForm ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600 dark:text-amber-400'
                         }`}
                       >
                         {exam.subtitle ||
                           (isEmbeddedGoogleForm ? 'Google Forms Prüfung' : 'Theorieprüfung BF Köln')}
                       </span>
                       {exam.googleFormUrl && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 dark:text-sky-400">
                           <Globe className="h-3 w-3" />
                           Google Forms
                         </span>
                       )}
                     </div>
-                    <h3 className="font-['Outfit'] text-lg font-bold text-white">
+                    <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white">
                       {exam.title}
                     </h3>
                     {exam.description && (
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                         {exam.description}
                       </p>
                     )}
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-400 font-mono tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                       {isEmbeddedGoogleForm ? (
                         <>
                           <span>Google Formular · Eingebettet</span>
@@ -1167,7 +1167,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 border-t border-slate-800 pt-4">
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
                     <span className="text-[11px] text-slate-500">
                       Erstellt von {exam.createdByName}
                     </span>
@@ -1202,16 +1202,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
       {/* TAB 2: Meine Abgaben */}
       {subTab === 'my_results' && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-4">
-          <h3 className="font-['Outfit'] text-base font-semibold text-white">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 p-5 space-y-4">
+          <h3 className="font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
             Deine eingereichten Prüfungen
           </h3>
           {mySubmissions.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-400">
+            <p className="py-8 text-center text-sm text-slate-600 dark:text-slate-400">
               Du hast noch keine Prüfung eingereicht.
             </p>
           ) : (
-            <div className="divide-y divide-slate-800">
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {mySubmissions.map((sub) => {
                 const isGraded = sub.status !== 'submitted';
                 return (
@@ -1220,8 +1220,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     className="flex flex-col gap-3 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="space-y-1">
-                      <div className="text-sm font-semibold text-white">{sub.examTitle}</div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white">{sub.examTitle}</div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                         <span>
                           Eingereicht am{' '}
                           {new Date(sub.submittedAt).toLocaleString('de-DE', {
@@ -1238,7 +1238,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         </span>
                       </div>
                       {isGraded && sub.graderComment && (
-                        <p className="mt-1.5 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
+                        <p className="mt-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
                           Prüfer-Rückmeldung ({sub.gradedByName || 'SG 1'}): {sub.graderComment}
                         </p>
                       )}
@@ -1247,19 +1247,19 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                       {isGraded && (
                         <div className="text-right font-mono tabular-nums">
-                          <div className="text-sm font-bold text-white">
+                          <div className="text-sm font-bold text-slate-900 dark:text-white">
                             {sub.totalPoints} / {sub.maxPoints} Pkt.
                           </div>
-                          <div className="text-xs text-slate-400">{sub.percentage} %</div>
+                          <div className="text-xs text-slate-600 dark:text-slate-400">{sub.percentage} %</div>
                         </div>
                       )}
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
                           sub.status === 'passed'
-                            ? 'text-emerald-400'
+                            ? 'text-emerald-600 dark:text-emerald-400'
                             : sub.status === 'failed'
-                            ? 'text-red-400'
-                            : 'text-amber-300'
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-amber-800 dark:text-amber-300'
                         }`}
                       >
                         {sub.status === 'passed' ? (
@@ -1282,13 +1282,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
       {/* TAB 3: Auswertung & Korrektur (STRICTLY Admin & Mitarbeiter SG 1) */}
       {subTab === 'evaluate' && canEvaluate && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-5">
-          <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 p-5 space-y-5">
+          <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="font-['Outfit'] text-base font-semibold text-white">
+              <h3 className="font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
                 Prüfungsauswertung (Admins & Sachgebiet 1)
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 Multiple-Choice-Fragen sind automatisch vorgepunktet · Freitextfragen manuell bewerten und abschließen
               </p>
             </div>
@@ -1301,11 +1301,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   value={evalSearch}
                   onChange={(e) => setEvalSearch(e.target.value)}
                   placeholder="Teilnehmer oder Prüfung…"
-                  className="w-52 rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-52 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
-              <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5">
                 {(['all', 'submitted', 'passed', 'failed'] as const).map((st) => (
                   <button
                     key={st}
@@ -1313,8 +1313,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     onClick={() => setEvalStatusFilter(st)}
                     className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       evalStatusFilter === st
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     {st === 'all'
@@ -1331,13 +1331,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           </div>
 
           {filteredAllSubmissions.length === 0 ? (
-            <div className="py-10 text-center text-sm text-slate-400">
+            <div className="py-10 text-center text-sm text-slate-600 dark:text-slate-400">
               Keine Prüfungsabgaben für den aktuellen Filter vorhanden.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-slate-400">
+                <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
                   <tr>
                     <th className="py-2.5 pr-4 font-medium">Teilnehmer</th>
                     <th className="py-2.5 pr-4 font-medium">Prüfung</th>
@@ -1347,22 +1347,22 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     <th className="py-2.5 text-right font-medium">Aktionen</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
                   {filteredAllSubmissions.map((sub) => {
                     const isConfirmDel = confirmDeleteSubId === sub.id;
                     return (
-                      <tr key={sub.id} className="hover:bg-slate-800/30">
+                      <tr key={sub.id} className="hover:bg-slate-200/30 dark:hover:bg-slate-800/30">
                         <td className="py-3 pr-4">
-                          <div className="font-semibold text-white">
+                          <div className="font-semibold text-slate-900 dark:text-white">
                             {sub.candidateIdentifier || sub.rpName}
                           </div>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">
                             Konto: {sub.rpName}
                             {sub.rank ? ` · ${sub.rank}` : ''}
                           </div>
                         </td>
-                        <td className="py-3 pr-4 text-slate-200">{sub.examTitle}</td>
-                        <td className="py-3 pr-4 font-mono tabular-nums text-slate-400">
+                        <td className="py-3 pr-4 text-slate-800 dark:text-slate-200">{sub.examTitle}</td>
+                        <td className="py-3 pr-4 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                           <div>
                             {new Date(sub.submittedAt).toLocaleString('de-DE', {
                               day: '2-digit',
@@ -1377,19 +1377,19 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                           </div>
                         </td>
                         <td className="py-3 pr-4 text-right font-mono tabular-nums">
-                          <div className="font-semibold text-white">
+                          <div className="font-semibold text-slate-900 dark:text-white">
                             {sub.totalPoints} / {sub.maxPoints}
                           </div>
-                          <div className="text-[11px] text-slate-400">{sub.percentage} %</div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">{sub.percentage} %</div>
                         </td>
                         <td className="py-3 pr-4">
                           <span
                             className={`font-semibold ${
                               sub.status === 'passed'
-                                ? 'text-emerald-400'
+                                ? 'text-emerald-600 dark:text-emerald-400'
                                 : sub.status === 'failed'
-                                ? 'text-red-400'
-                                : 'text-amber-300'
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-amber-800 dark:text-amber-300'
                             }`}
                           >
                             {getStatusLabel(sub.status)}
@@ -1405,7 +1405,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                             <button
                               type="button"
                               onClick={() => openGradingDrawer(sub)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700/60 bg-emerald-950/50 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
                             >
                               <ClipboardCheck className="h-3.5 w-3.5" />
                               Auswerten
@@ -1423,7 +1423,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteSubId(null)}
-                                  className="rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-300"
+                                  className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300"
                                 >
                                   Nein
                                 </button>
@@ -1433,7 +1433,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 type="button"
                                 onClick={() => setConfirmDeleteSubId(sub.id)}
                                 aria-label="Prüfungsabgabe löschen"
-                                className="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:border-red-800/60 hover:bg-red-950/40 hover:text-red-300"
+                                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-300"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -1452,13 +1452,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
       {/* TAB 4: Prüfungen verwalten (STRICTLY Admin & Mitarbeiter SG 1) */}
       {subTab === 'manage' && canEvaluate && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900/85 p-5 space-y-4">
-          <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 p-5 space-y-4">
+          <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="font-['Outfit'] text-base font-semibold text-white">
+              <h3 className="font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
                 Prüfungsbögen verwalten
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 Prüfungen freischalten, sperren, aus Google Forms einfügen oder neu erstellen
               </p>
             </div>
@@ -1466,7 +1466,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               <button
                 type="button"
                 onClick={() => openCreateExamModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/70 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/70 whitespace-nowrap shrink-0"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 Aus Google Forms einfügen
@@ -1482,7 +1482,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </div>
           </div>
 
-          <div className="divide-y divide-slate-800">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {exams.map((exam) => {
               const isEmbeddedGf = exam.deliveryMode === 'google_form';
               const safeGf = getSafeGoogleFormUrls(exam.googleFormUrl);
@@ -1494,26 +1494,26 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-white">{exam.title}</span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white">{exam.title}</span>
                       {exam.subtitle && (
-                        <span className="text-xs text-slate-400">· {exam.subtitle}</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400">· {exam.subtitle}</span>
                       )}
                       {safeGf && (
                         <a
                           href={safeGf.viewformUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:text-sky-300"
                         >
                           <ExternalLink className="h-3 w-3" />
                           Google Forms
                         </a>
                       )}
                     </div>
-                    <div className="text-xs text-slate-400 font-mono tabular-nums">
+                    <div className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                       {isEmbeddedGf ? 'Google Formular (eingebettet)' : `${exam.questions.length} Fragen`} ·{' '}
                       {exam.durationMinutes} Min. · ab {exam.passPercentage}% bestanden · Status:{' '}
-                      <span className={exam.isActive ? 'text-emerald-400' : 'text-slate-500'}>
+                      <span className={exam.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}>
                         {exam.isActive ? 'Freigeschaltet' : 'Gesperrt'}
                       </span>
                     </div>
@@ -1525,8 +1525,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       onClick={() => void handleToggleExamActive(exam)}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         exam.isActive
-                          ? 'border-amber-700/60 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50'
-                          : 'border-emerald-700/60 bg-emerald-950/40 text-emerald-200 hover:bg-emerald-900/50'
+                          ? 'border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                          : 'border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
                       }`}
                     >
                       {exam.isActive ? 'Prüfung sperren' : 'Prüfung freischalten'}
@@ -1544,7 +1544,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteExamId(null)}
-                          className="rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:text-white"
+                          className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
                         >
                           Nein
                         </button>
@@ -1554,7 +1554,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         type="button"
                         onClick={() => setConfirmDeleteExamId(exam.id)}
                         aria-label={`Prüfung ${exam.title} löschen`}
-                        className="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:border-red-800/60 hover:bg-red-950/40 hover:text-red-300"
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-300"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1570,16 +1570,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       {/* MODAL: Korrektur- & Auswertungsbogen (Admin & SG 1) */}
       {gradingSubmission && canEvaluate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden my-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-6 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-6 py-4">
               <div className="min-w-0">
-                <div className="text-xs font-medium text-emerald-400">
+                <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                   Prüfungsauswertung · {gradingSubmission.examTitle}
                 </div>
-                <h3 className="font-['Outfit'] text-lg font-bold text-white mt-0.5">
+                <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white mt-0.5">
                   {gradingSubmission.candidateIdentifier || gradingSubmission.rpName}
                 </h3>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                   <span>Konto: {gradingSubmission.rpName}</span>
                   {gradingSubmission.rank && (
                     <>
@@ -1596,14 +1596,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
               <div className="flex items-center gap-3 shrink-0">
                 <div className="text-right font-mono tabular-nums">
-                  <div className="text-base font-bold text-white">
+                  <div className="text-base font-bold text-slate-900 dark:text-white">
                     {liveGradingTotals.total} / {liveGradingTotals.max} Pkt.
                   </div>
                   <div
                     className={`text-xs font-semibold ${
                       liveGradingTotals.pct >= gradingSubmission.passPercentage
-                        ? 'text-emerald-400'
-                        : 'text-red-400'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-red-600 dark:text-red-400'
                     }`}
                   >
                     {liveGradingTotals.pct} % (Grenze: {gradingSubmission.passPercentage} %)
@@ -1612,7 +1612,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setGradingSubmission(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1644,34 +1644,34 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 return (
                   <div
                     key={ans.questionId}
-                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3"
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 p-4 space-y-3"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <span className="font-mono text-[11px] text-amber-400">
+                        <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400">
                           Frage {idx + 1}
                         </span>
-                        <h4 className="text-sm font-semibold text-white">
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
                           {q?.prompt || ans.questionId}
                         </h4>
                       </div>
                       {maxPts > 0 && (
-                        <span className="font-mono text-xs tabular-nums text-slate-400">
+                        <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
                           max. {maxPts} Pkt.
                         </span>
                       )}
                     </div>
 
                     {/* Antwort des Teilnehmers */}
-                    <div className="rounded-lg border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100">
-                      <div className="mb-1 text-[11px] text-slate-400">Antwort des Prüflings:</div>
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100">
+                      <div className="mb-1 text-[11px] text-slate-600 dark:text-slate-400">Antwort des Prüflings:</div>
                       {isChoice ? (
                         <div className="flex items-center gap-2">
                           {typeof q?.correctOptionIndex === 'number' &&
                             (isChoiceCorrect ? (
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                             ) : (
-                              <XCircle className="h-4 w-4 shrink-0 text-red-400" />
+                              <XCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
                             ))}
                           <span>{chosenLabel ?? 'Keine Antwort gewählt'}</span>
                         </div>
@@ -1684,7 +1684,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
                     {/* Musterlösung / Hinweis für SG 1 & Admin */}
                     {(correctLabel || q?.sampleAnswer) && (
-                      <div className="rounded-lg border border-emerald-900/50 bg-emerald-950/25 px-3.5 py-2 text-xs text-emerald-200">
+                      <div className="rounded-lg border border-emerald-300 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/25 px-3.5 py-2 text-xs text-emerald-800 dark:text-emerald-200">
                         <span className="font-semibold">Musterlösung / Hinweis: </span>
                         {q?.sampleAnswer || correctLabel}
                       </div>
@@ -1694,7 +1694,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     {maxPts > 0 && (
                       <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
                         <div className="flex items-center gap-2 shrink-0">
-                          <label className="text-xs font-medium text-slate-300">Punkte:</label>
+                          <label className="text-xs font-medium text-slate-700 dark:text-slate-300">Punkte:</label>
                           <input
                             type="number"
                             min={0}
@@ -1707,7 +1707,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 [ans.questionId]: e.target.value,
                               }))
                             }
-                            className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs tabular-nums text-white focus:border-emerald-500 focus:outline-none"
+                            className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
                           />
                           <button
                             type="button"
@@ -1717,7 +1717,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 [ans.questionId]: String(maxPts),
                               }))
                             }
-                            className="rounded border border-emerald-800/60 bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-900/60"
+                            className="rounded border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
                           >
                             Voll ({maxPts})
                           </button>
@@ -1729,7 +1729,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 [ans.questionId]: '0',
                               }))
                             }
-                            className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                            className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
                           >
                             0
                           </button>
@@ -1745,7 +1745,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                             }))
                           }
                           placeholder="Optionaler Prüfer-Hinweis zu dieser Frage…"
-                          className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                         />
                       </div>
                     )}
@@ -1755,7 +1755,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
               {/* Gesamtkommentar */}
               <div className="space-y-1.5 pt-2">
-                <label className="block text-xs font-semibold text-slate-200">
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
                   Gesamtkommentar / Rückmeldung an den Prüfling
                 </label>
                 <textarea
@@ -1763,13 +1763,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   value={gradeOverallComment}
                   onChange={(e) => setGradeOverallComment(e.target.value)}
                   placeholder="z. B. Sehr gute taktische Begründung beim MELDEN-Schema. Herzlichen Glückwunsch!"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950/70 px-6 py-4">
-              <div className="text-xs text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-6 py-4">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 {liveGradingTotals.ungradedCount > 0
                   ? `${liveGradingTotals.ungradedCount} Freitextfrage(n) noch ohne Punkte`
                   : 'Alle bewertbaren Fragen sind ausgepunktet'}
@@ -1780,7 +1780,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   type="button"
                   disabled={savingGrade}
                   onClick={() => void handleSaveGrade('draft')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
                   Zwischenspeichern
@@ -1789,7 +1789,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   type="button"
                   disabled={savingGrade}
                   onClick={() => void handleSaveGrade('failed')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-700/60 bg-red-950/60 px-3.5 py-2 text-xs font-semibold text-red-200 hover:bg-red-900/70 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/60 px-3.5 py-2 text-xs font-semibold text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/70 disabled:opacity-50"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Nicht bestanden
@@ -1812,20 +1812,20 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       {/* MODAL: Neue Prüfung anlegen / aus Google Forms einfügen (Admin & SG 1) */}
       {showCreateExamModal && canEvaluate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4">
               <div>
-                <h3 className="font-['Outfit'] text-lg font-bold text-white">
+                <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white">
                   Prüfung erstellen oder aus Google Forms einfügen
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Google-Forms-Link einfügen, um Fragen automatisch einzulesen oder das Formular direkt einzubetten
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCreateExamModal(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1836,13 +1836,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               className="flex-1 overflow-y-auto px-6 py-5 space-y-5"
             >
               {/* Google Forms Import-Bereich */}
-              <div className="rounded-xl border border-sky-800/60 bg-sky-950/25 p-4 space-y-3">
+              <div className="rounded-xl border border-sky-300 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/25 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-200">
-                    <Link2 className="h-4 w-4 text-sky-400" />
+                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-800 dark:text-sky-200">
+                    <Link2 className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                     <span>Aus Google Forms übernehmen</span>
                   </div>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">
                     Unterstützt /edit- und /viewform-Links
                   </span>
                 </div>
@@ -1857,7 +1857,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       if (googleFormImportError) setGoogleFormImportError(null);
                     }}
                     placeholder="https://docs.google.com/forms/d/…/viewform"
-                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                    className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1871,14 +1871,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 </div>
 
                 {googleFormImportMessage && (
-                  <div className="flex items-start gap-2 rounded-lg border border-emerald-800/60 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <div className="flex items-start gap-2 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <span>{googleFormImportMessage}</span>
                   </div>
                 )}
 
                 {googleFormImportError && (
-                  <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3 py-2 text-xs text-red-200 space-y-2">
+                  <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200 space-y-2">
                     <p>{googleFormImportError}</p>
                     {getSafeGoogleFormUrls(googleFormInputUrl) && newExamDeliveryMode !== 'google_form' && (
                       <button
@@ -1887,7 +1887,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                           setNewExamDeliveryMode('google_form');
                           setGoogleFormImportError(null);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/60 bg-sky-950/60 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-900/70"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/70"
                       >
                         <Globe className="h-3 w-3" />
                         Stattdessen als Google Formular einbetten
@@ -1903,12 +1903,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     onClick={() => setNewExamDeliveryMode('native')}
                     className={`rounded-lg border px-3 py-2 text-left transition-colors ${
                       newExamDeliveryMode === 'native'
-                        ? 'border-amber-500/70 bg-amber-500/10 text-white'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        ? 'border-amber-500/70 bg-amber-500/10 text-slate-900 dark:text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     <div className="text-xs font-semibold">Integrierte Prüfung (Empfohlen)</div>
-                    <div className="mt-0.5 text-[11px] text-slate-400">
+                    <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                       Timer, Abgaben & Auswertung direkt in der App
                     </div>
                   </button>
@@ -1917,12 +1917,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     onClick={() => setNewExamDeliveryMode('google_form')}
                     className={`rounded-lg border px-3 py-2 text-left transition-colors ${
                       newExamDeliveryMode === 'google_form'
-                        ? 'border-sky-500/70 bg-sky-500/10 text-white'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        ? 'border-sky-500/70 bg-sky-500/10 text-slate-900 dark:text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     <div className="text-xs font-semibold">Google Formular direkt einbetten</div>
-                    <div className="mt-0.5 text-[11px] text-slate-400">
+                    <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                       Teilnehmer füllen das Google Formular im Portal aus
                     </div>
                   </button>
@@ -1931,7 +1931,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Prüfungstitel
                   </label>
                   <input
@@ -1941,11 +1941,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     value={newExamTitle}
                     onChange={(e) => setNewExamTitle(e.target.value)}
                     placeholder="z. B. Prüfung Gruppenführer (B3)"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Untertitel / Lehrgang
                   </label>
                   <input
@@ -1953,14 +1953,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     value={newExamSubtitle}
                     onChange={(e) => setNewExamSubtitle(e.target.value)}
                     placeholder="z. B. BF-B3 Theorieprüfung"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Prüfungsdauer (Minuten)
                   </label>
                   <input
@@ -1969,11 +1969,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     max={180}
                     value={newExamDuration}
                     onChange={(e) => setNewExamDuration(Number(e.target.value) || 45)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-white focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Bestehensgrenze (%)
                   </label>
                   <input
@@ -1982,13 +1982,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     max={100}
                     value={newExamPassPct}
                     onChange={(e) => setNewExamPassPct(Number(e.target.value) || 50)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-white focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Hinweistext für Prüflinge
                 </label>
                 <textarea
@@ -1996,23 +1996,23 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   value={newExamDescription}
                   onChange={(e) => setNewExamDescription(e.target.value)}
                   placeholder="Hinweise zu Ablauf, Zeitlimit und Bewertung…"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
               {newExamDeliveryMode === 'google_form' ? (
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-300 space-y-1.5">
-                  <div className="font-semibold text-sky-300">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 p-4 text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
+                  <div className="font-semibold text-sky-800 dark:text-sky-300">
                     Eingebettetes Google Formular aktiv
                   </div>
-                  <p className="text-slate-400 leading-relaxed">
+                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                     Wenn Mitarbeiter diese Prüfung starten, wird das oben angegebene Google Formular direkt im Prüfungsportal angezeigt (inkl. Direktlink zum Öffnen in einem neuen Tab). Die Antworten werden wie gewohnt in deinem Google-Forms-Konto gesammelt.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3 border-t border-slate-800 pt-4">
+                <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-200">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                       Prüfungsfragen ({newExamQuestions.length})
                     </span>
                     <button
@@ -2030,7 +2030,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                           },
                         ])
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-white hover:bg-slate-300 dark:hover:bg-slate-700"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Frage hinzufügen
@@ -2040,10 +2040,10 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   {newExamQuestions.map((q, idx) => (
                     <div
                       key={q.id}
-                      className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-2.5"
+                      className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 p-3.5 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs text-amber-400">
+                        <span className="font-mono text-xs text-amber-600 dark:text-amber-400">
                           Frage {idx + 1}
                           {q.isIdentifierField ? ' · Kennungsfeld (0 Pkt.)' : ''}
                         </span>
@@ -2072,7 +2072,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                           )
                         }
                         placeholder="Fragetext eingeben…"
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                       />
 
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -2099,7 +2099,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                               )
                             );
                           }}
-                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                         >
                           <option value="short_text">Kurzantwort (Freitext)</option>
                           <option value="long_text">Langtext (Freitext)</option>
@@ -2120,7 +2120,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                             )
                           }
                           placeholder="Punkte"
-                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white"
+                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:text-white"
                         />
 
                         <input
@@ -2134,13 +2134,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                             )
                           }
                           placeholder="Musterlösung (für SG 1)"
-                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
 
                       {q.type === 'single_choice' && (
                         <div className="space-y-1.5 pt-1">
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">
                             Antwortoptionen (richtige Antwort markieren):
                           </div>
                           {(q.options || []).map((opt, optIdx) => (
@@ -2171,7 +2171,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                     })
                                   )
                                 }
-                                className="flex-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
+                                className="flex-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs text-slate-900 dark:text-white"
                               />
                             </div>
                           ))}
@@ -2192,7 +2192,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 )
                               )
                             }
-                            className="text-[11px] text-amber-400 hover:text-amber-300"
+                            className="text-[11px] text-amber-600 dark:text-amber-400 hover:text-amber-300"
                           >
                             + Weitere Antwortoption
                           </button>
@@ -2204,16 +2204,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               )}
 
               {error && (
-                <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
+                <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-200">
                   {error}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
+              <div className="flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800 pt-4">
                 <button
                   type="button"
                   onClick={() => setShowCreateExamModal(false)}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-4 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700"
                 >
                   Abbrechen
                 </button>

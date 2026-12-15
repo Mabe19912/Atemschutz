@@ -60,6 +60,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
+  const [confirmPermanentDeleteId, setConfirmPermanentDeleteId] = useState<string | null>(null);
+  const [permanentDeleteBusyId, setPermanentDeleteBusyId] = useState<string | null>(null);
 
   const [orgFilter, setOrgFilter] = useState<'all' | UserOrg>('all');
   const [search, setSearch] = useState('');
@@ -519,17 +521,42 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     }
   };
 
+  const handlePermanentDeleteUser = async (target: AdminUserRow) => {
+    setError(null);
+    setNotice(null);
+    setPermanentDeleteBusyId(target.id);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}/permanent`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Benutzer konnte nicht endgültig gelöscht werden.');
+        return;
+      }
+      setConfirmPermanentDeleteId(null);
+      setDeletedUsers((prev) => prev.filter((u) => u.id !== target.id));
+      setNotice(`Benutzer „${target.rpName}“ wurde endgültig gelöscht.`);
+      onUsersChanged?.();
+    } catch {
+      setError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setPermanentDeleteBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-mono text-amber-400">
+          <div className="text-xs font-mono text-amber-600 dark:text-amber-400">
             Administratorbereich · Berufsfeuerwehr Köln & Unfallklinikum Köln
           </div>
-          <h2 className="font-display text-xl font-semibold text-white mt-0.5">
+          <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white mt-0.5">
             Personal- & Benutzerverwaltung (BF & UKK)
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
             Alle Administratoren (BF Köln und UKK Köln) können bestehende Mitarbeiter bearbeiten, der richtigen Organisation (BF oder UKK) zuordnen sowie Dienstgrad, Wache und Rolle anpassen.
           </p>
         </div>
@@ -537,7 +564,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         <button
           type="button"
           onClick={() => void loadUsers(false)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs text-slate-200 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Aktualisieren</span>
@@ -545,36 +572,36 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-4 py-2.5 text-xs text-red-200">
+        <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-xs text-red-800 dark:text-red-200">
           {error}
         </div>
       )}
 
       {notice && (
-        <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200">
+        <div className="rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
           {notice}
         </div>
       )}
 
       {/* Aktuell im Dienst – Dienstzeit direkt beenden */}
-      <section className="rounded-xl border border-amber-500/35 bg-slate-900 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-amber-950/15">
+      <section className="rounded-xl border border-amber-500/35 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/15">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-amber-400" />
-            <span className="text-sm font-semibold text-white">
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
               Aktuell im Dienst – Dienstzeit beenden ({clockedInUsers.length})
             </span>
           </div>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-slate-600 dark:text-slate-400">
             Vergessene Schichten hier mit 1 Klick beenden & verbuchen
           </span>
         </div>
         {clockedInUsers.length === 0 ? (
-          <div className="px-5 py-3.5 text-xs text-slate-400">
+          <div className="px-5 py-3.5 text-xs text-slate-600 dark:text-slate-400">
             Aktuell ist kein Mitarbeiter im Dienst eingestempelt. Sobald Spieler eingestempelt sind, kannst du hier ihre Dienstzeit direkt beenden.
           </div>
         ) : (
-          <div className="divide-y divide-slate-800">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {clockedInUsers.map((u) => {
               const isSelf = u.id === currentUser.id;
               const isUkk = u.org === 'ukk';
@@ -587,27 +614,27 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               return (
                 <div
                   key={u.id}
-                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-slate-800/30"
+                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-slate-200/30 dark:hover:bg-slate-800/30"
                 >
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                    <span className="font-semibold text-white">{u.rpName}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">{u.rpName}</span>
                     {isSelf && (
-                      <span className="text-[10px] font-mono text-amber-400">(Du)</span>
+                      <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">(Du)</span>
                     )}
                     <span
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium border ${
                         isUkk
-                          ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
-                          : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                          ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
+                          : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
                       }`}
                     >
                       {isUkk ? 'UKK Köln' : 'BF Köln'}
                     </span>
-                    <span className="text-slate-400">
+                    <span className="text-slate-600 dark:text-slate-400">
                       {[u.rank, u.station].filter(Boolean).join(' · ')}
                     </span>
-                    <span className="font-mono tabular-nums text-emerald-300 bg-emerald-950/40 border border-emerald-700/40 px-2 py-0.5 rounded">
+                    <span className="font-mono tabular-nums text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/40 px-2 py-0.5 rounded">
                       {sinceLabel ? `seit ${sinceLabel} · ` : ''}
                       {formatShiftDuration(u.clockedInAt)}
                     </span>
@@ -632,9 +659,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         disabled={forceLogoutBusyId === u.id}
                         onClick={() => void handleForceLogoutUser(u)}
                         title="Dienstzeit beenden UND Spielersitzung komplett abmelden"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-[11px] font-medium text-slate-200 transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-50 text-[11px] font-medium text-slate-800 dark:text-slate-200 transition-colors"
                       >
-                        <LogOut className="w-3.5 h-3.5 text-amber-400" />
+                        <LogOut className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         <span>
                           {forceLogoutBusyId === u.id ? 'Meldet ab...' : 'Komplett abmelden'}
                         </span>
@@ -648,9 +675,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         )}
       </section>
 
-      <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white">
-          <UserPlus className="w-4 h-4 text-amber-400" />
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+          <UserPlus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <span>Neuen RP-Zugang anlegen</span>
         </div>
 
@@ -659,11 +686,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
         >
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Organisation</label>
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Organisation</label>
             <select
               value={org}
               onChange={(e) => setOrg(e.target.value === 'ukk' ? 'ukk' : 'bf')}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
               <option value="bf">BF Köln</option>
               <option value="ukk">UKK Köln</option>
@@ -671,7 +698,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">RP-Name</label>
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">RP-Name</label>
             <input
               type="text"
               required
@@ -680,12 +707,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               value={rpName}
               onChange={(e) => setRpName(e.target.value)}
               placeholder="Vorname Nachname"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Passwort</label>
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Passwort</label>
             <input
               type="password"
               required
@@ -694,24 +721,24 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Mind. 6 Zeichen"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Dienstgrad (optional)</label>
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Dienstgrad (optional)</label>
             <input
               type="text"
               maxLength={48}
               value={rank}
               onChange={(e) => setRank(e.target.value)}
               placeholder={org === 'ukk' ? 'z. B. NotSan / NA' : 'z. B. Brandmeister'}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
               {org === 'ukk' ? 'Standort (optional)' : 'Wache (optional)'}
             </label>
             <input
@@ -720,15 +747,15 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               value={station}
               onChange={(e) => setStation(e.target.value)}
               placeholder={org === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
               Rolle
               {canManageAdminRoles(currentUser.role) && (
-                <span className="ml-1.5 text-[10px] font-mono text-violet-300">
+                <span className="ml-1.5 text-[10px] font-mono text-violet-800 dark:text-violet-300">
                   ({users.filter((x) => normalizeUserRole(x.role) === 'superadmin').length}/{MAX_SUPERADMINS} Superadmins)
                 </span>
               )}
@@ -736,7 +763,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             <select
               value={role}
               onChange={(e) => setRole(normalizeUserRole(e.target.value))}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
               {getAssignableRoleOptions(currentUser.role).map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -778,22 +805,22 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         </form>
       </section>
 
-      <section className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Shield className="w-4 h-4 text-amber-400" />
-            <span className="text-sm font-semibold text-white">
+            <Shield className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
               Aktive RP-Konten ({filteredUsers.length} / {users.length})
             </span>
 
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 ml-1">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ml-1">
               <button
                 type="button"
                 onClick={() => setOrgFilter('all')}
                 className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
                   orgFilter === 'all'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Alle ({users.length})
@@ -803,8 +830,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 onClick={() => setOrgFilter('bf')}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
                   orgFilter === 'bf'
-                    ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                    : 'text-slate-400 hover:text-amber-300'
+                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-amber-300'
                 }`}
               >
                 <Building2 className="w-3 h-3" />
@@ -815,8 +842,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 onClick={() => setOrgFilter('ukk')}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
                   orgFilter === 'ukk'
-                    ? 'bg-rose-500/20 text-rose-200 border border-rose-500/40'
-                    : 'text-slate-400 hover:text-rose-300'
+                    ? 'bg-rose-500/20 text-rose-800 dark:text-rose-200 border border-rose-500/40'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-rose-300'
                 }`}
               >
                 <HeartPulse className="w-3 h-3" />
@@ -832,21 +859,21 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Name, Dienstgrad oder Wache..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="p-6 text-xs text-slate-400">Benutzerkonten werden geladen...</div>
+          <div className="p-6 text-xs text-slate-600 dark:text-slate-400">Benutzerkonten werden geladen...</div>
         ) : filteredUsers.length === 0 ? (
-          <div className="p-6 text-xs text-slate-400">
+          <div className="p-6 text-xs text-slate-600 dark:text-slate-400">
             Keine Mitarbeiter für diesen Filter gefunden.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+              <thead className="bg-slate-50/60 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="px-5 py-3 font-medium">RP-Name</th>
                   <th className="px-4 py-3 font-medium">Organisation</th>
@@ -857,7 +884,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   <th className="px-5 py-3 font-medium text-right">Aktionen</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUser.id;
                   const isConfirming = confirmDeactivateId === u.id;
@@ -882,43 +909,43 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     normalizedTargetRole
                   );
                   return (
-                    <tr key={u.id} className="hover:bg-slate-800/30">
-                      <td className="px-5 py-3 font-medium text-white">
+                    <tr key={u.id} className="hover:bg-slate-200/30 dark:hover:bg-slate-800/30">
+                      <td className="px-5 py-3 font-medium text-slate-900 dark:text-white">
                         {u.rpName}
                         {isSelf && (
-                          <span className="ml-2 text-[10px] font-mono text-amber-400">(Du)</span>
+                          <span className="ml-2 text-[10px] font-mono text-amber-600 dark:text-amber-400">(Du)</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border ${
                             isUkk
-                              ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
-                              : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
+                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
                           }`}
                         >
                           {isUkk ? (
-                            <HeartPulse className="w-3 h-3 shrink-0 text-rose-400" />
+                            <HeartPulse className="w-3 h-3 shrink-0 text-rose-600 dark:text-rose-400" />
                           ) : (
-                            <Building2 className="w-3 h-3 shrink-0 text-amber-400" />
+                            <Building2 className="w-3 h-3 shrink-0 text-amber-600 dark:text-amber-400" />
                           )}
                           <span>{isUkk ? 'UKK Köln' : 'BF Köln'}</span>
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-300">
+                      <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
                         <div>{[u.rank, u.station].filter(Boolean).join(' · ') || '—'}</div>
                         {isUkk && u.rdQualifications && u.rdQualifications.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
                             {u.rdQualifications.slice(0, 4).map((q) => (
                               <span
                                 key={q}
-                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-200"
+                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-800 dark:text-rose-200"
                               >
                                 {q}
                               </span>
                             ))}
                             {u.rdQualifications.length > 4 && (
-                              <span className="text-[10px] text-slate-400">
+                              <span className="text-[10px] text-slate-600 dark:text-slate-400">
                                 +{u.rdQualifications.length - 4}
                               </span>
                             )}
@@ -928,7 +955,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       <td className="px-4 py-3">
                         {u.clockedIn ? (
                           <div className="flex flex-col items-start gap-1.5">
-                            <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                               <span>
                                 Eingestempelt ({formatShiftDuration(u.clockedInAt)})
@@ -956,24 +983,24 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
                             normalizedTargetRole === 'owner'
-                              ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 font-semibold'
+                              ? 'bg-amber-400/20 text-amber-800 dark:text-amber-200 border border-amber-400/50 font-semibold'
                               : normalizedTargetRole === 'superadmin'
-                              ? 'bg-violet-500/20 text-violet-200 border border-violet-500/45 font-semibold'
+                              ? 'bg-violet-500/20 text-violet-800 dark:text-violet-200 border border-violet-500/45 font-semibold'
                               : normalizedTargetRole === 'admin'
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
                               : normalizedTargetRole === 'sg1'
-                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
                               : normalizedTargetRole === 'sg2'
-                              ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                              ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30'
                               : normalizedTargetRole === 'sg3'
-                              ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                              : 'bg-slate-800 text-slate-300'
+                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           {getUserRoleLabel(u.role)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-400">
+                      <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-400">
                         {new Date(u.createdAt).toLocaleDateString('de-DE')}
                       </td>
                       <td className="px-5 py-3 text-right">
@@ -991,8 +1018,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           }
                           className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-40 ${
                             isUkk
-                              ? 'border-amber-600/50 bg-amber-950/40 hover:bg-amber-900/60 text-amber-200'
-                              : 'border-rose-600/50 bg-rose-950/40 hover:bg-rose-900/60 text-rose-200'
+                              ? 'border-amber-600/50 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200'
+                              : 'border-rose-600/50 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-200'
                           }`}
                         >
                           <span>{isUkk ? '→ BF' : '→ UKK'}</span>
@@ -1007,7 +1034,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                               ? 'Geschütztes Konto höherer Berechtigungsstufe'
                               : 'Mitarbeiter bearbeiten'
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 disabled:opacity-40 text-[11px] font-medium text-sky-200 transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/60 disabled:opacity-40 text-[11px] font-medium text-sky-800 dark:text-sky-200 transition-colors"
                         >
                           <Pencil className="w-3 h-3" />
                           <span>Bearbeiten</span>
@@ -1019,7 +1046,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             disabled={forceLogoutBusyId === u.id}
                             onClick={() => void handleForceLogoutUser(u)}
                             title="Spieler ausstempeln, aus Fahrzeugen entfernen und Sitzung komplett abmelden"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300 text-[11px] font-medium transition-colors disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-amber-600/50 hover:bg-amber-100 dark:hover:bg-amber-950/40 hover:text-amber-200 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition-colors disabled:opacity-50"
                           >
                             <LogOut className="w-3 h-3" />
                             <span>
@@ -1044,7 +1071,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           onChange={(e) =>
                             void handleChangeRole(u, normalizeUserRole(e.target.value))
                           }
-                          className="px-2 py-1 rounded border border-slate-700 bg-slate-950 hover:border-slate-600 disabled:opacity-40 text-[11px] text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-slate-300 hover:dark:border-slate-600 disabled:opacity-40 text-[11px] text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
                         >
                           {rowRoleOptions.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -1065,7 +1092,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmDeactivateId(null)}
-                              className="px-2 py-1 rounded border border-slate-700 bg-slate-900 text-[11px] text-slate-300"
+                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-300"
                             >
                               Abbrechen
                             </button>
@@ -1082,7 +1109,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 ? 'Konto durch Berechtigungsstufe geschützt'
                                 : 'Konto sicher deaktivieren (wiederherstellbar)'
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/50 disabled:opacity-40 text-[11px] text-red-200 transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/50 disabled:opacity-40 text-[11px] text-red-800 dark:text-red-200 transition-colors"
                           >
                             <Trash2 className="w-3 h-3" />
                             <span>Deaktivieren</span>
@@ -1101,9 +1128,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
       {/* Deaktivierte / Gelöschte Benutzer -> Wiederherstellen */}
       {deletedUsers.length > 0 && (
-        <section className="rounded-xl border border-amber-700/50 bg-slate-900 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-amber-300">
+        <section className="rounded-xl border border-amber-300 dark:border-amber-700/50 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
               <RotateCcw className="w-4 h-4" />
               <span>Deaktivierte / Gelöschte Benutzer ({deletedUsers.length})</span>
             </div>
@@ -1116,45 +1143,98 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               <span>Alle wiederherstellen</span>
             </button>
           </div>
-          <div className="divide-y divide-slate-800">
-            {deletedUsers.map((u) => (
-              <div
-                key={u.id}
-                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-              >
-                <div>
-                  <div className="font-medium text-white">
-                    {u.rpName}{' '}
-                    <span className="text-[10px] font-mono text-slate-400">
-                      ({u.org === 'ukk' ? 'UKK Köln' : 'BF Köln'})
-                    </span>
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            {deletedUsers.map((u) => {
+              const normalizedTargetRole = normalizeUserRole(u.role);
+              const actorTier = getRoleTier(currentUser.role);
+              const targetTier = getRoleTier(normalizedTargetRole);
+              const canPermanentDelete =
+                u.id !== currentUser.id &&
+                normalizedTargetRole !== 'owner' &&
+                targetTier <= actorTier &&
+                (canManageAdminRoles(currentUser.role) || !isAdminOrHigher(normalizedTargetRole));
+              const isConfirmingPerm = confirmPermanentDeleteId === u.id;
+              const isBusyPerm = permanentDeleteBusyId === u.id;
+
+              return (
+                <div
+                  key={u.id}
+                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="font-medium text-slate-900 dark:text-white">
+                      {u.rpName}{' '}
+                      <span className="text-[10px] font-mono text-slate-600 dark:text-slate-400">
+                        ({u.org === 'ukk' ? 'UKK Köln' : 'BF Köln'})
+                      </span>
+                    </div>
+                    <div className="text-slate-600 dark:text-slate-400">
+                      {[u.rank, u.station].filter(Boolean).join(' · ') || 'Keine Zusatzdaten'}
+                    </div>
                   </div>
-                  <div className="text-slate-400">
-                    {[u.rank, u.station].filter(Boolean).join(' · ') || 'Keine Zusatzdaten'}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusyPerm}
+                      onClick={() => void handleRestoreUser(u)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50 text-xs font-medium text-emerald-800 dark:text-emerald-200 transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Wiederherstellen</span>
+                    </button>
+
+                    {isConfirmingPerm ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusyPerm}
+                          onClick={() => void handlePermanentDeleteUser(u)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{isBusyPerm ? 'Wird gelöscht...' : 'Wirklich endgültig löschen?'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusyPerm}
+                          onClick={() => setConfirmPermanentDeleteId(null)}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                          Abbrechen
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canPermanentDelete}
+                        onClick={() => setConfirmPermanentDeleteId(u.id)}
+                        title={
+                          canPermanentDelete
+                            ? 'Benutzer unwiderruflich aus der Datenbank entfernen'
+                            : 'Konto durch Berechtigungsstufe geschützt'
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 disabled:opacity-40 text-xs font-medium text-red-800 dark:text-red-200 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Endgültig löschen</span>
+                      </button>
+                    )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleRestoreUser(u)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-700/70 bg-emerald-950/40 hover:bg-emerald-900/50 text-xs font-medium text-emerald-200 transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Wiederherstellen</span>
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
 
       {/* Benutzer-Backup (Nur Admin) */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <HardDrive className="w-4 h-4 text-amber-400" />
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <HardDrive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             <span>Benutzer-Backup</span>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Alle Konten inkl. BF/UKK-Zuordnung dauerhaft gespeichert · optional zusätzlich als JSON exportieren oder einspielen.
           </p>
         </div>
@@ -1162,15 +1242,15 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           <button
             type="button"
             onClick={() => void handleExportBackup()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-amber-400" />
+            <Download className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>Backup speichern (JSON)</span>
           </button>
           <button
             type="button"
             onClick={() => backupFileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-700/70 bg-emerald-950/40 hover:bg-emerald-900/50 text-xs font-medium text-emerald-200 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-medium text-emerald-800 dark:text-emerald-200 transition-colors"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Backup einspielen</span>

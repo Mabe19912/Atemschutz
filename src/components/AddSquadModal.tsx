@@ -127,20 +127,20 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-5 my-8">
-        <div className="flex items-center justify-between gap-4 border-b border-slate-800 pb-3">
+      <div className="w-full max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5 my-8">
+        <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
           <div>
-            <h2 className="font-display text-lg font-semibold text-white">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               Atemschutztrupp anmelden
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Kurzprüfung nach FwDV 7 · Mindestdruck 90 % ({minBar} bar)
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
             aria-label="Schließen"
           >
             <X className="w-4 h-4" />
@@ -150,7 +150,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Fahrzeug / Funkrufname
               </label>
               <select
@@ -166,7 +166,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                     setCallsign(val);
                   }
                 }}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
                 <option value="">Fahrzeug auswählen...</option>
                 {vehicleOptions.map((c) => (
@@ -184,19 +184,19 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                   value={callsign}
                   onChange={(e) => setCallsign(e.target.value)}
                   placeholder="Eigenen Funkrufnamen eingeben..."
-                  className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="mt-2 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Taktische Funktion
               </label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as SquadRole)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
                 {Object.entries(ROLE_LABELS).map(([k, label]) => (
                   <option key={k} value={k}>
@@ -209,13 +209,13 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Gerätetyp (PA)
               </label>
               <select
                 value={scbaType}
                 onChange={(e) => handleScbaChange(e.target.value as ScbaType)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
                 {Object.values(SCBA_SPECS).map((spec) => (
                   <option key={spec.id} value={spec.id}>
@@ -226,13 +226,13 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Erwartete Belastung
               </label>
               <select
                 value={workload}
                 onChange={(e) => setWorkload(e.target.value as WorkloadLevel)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
                 {Object.values(WORKLOAD_SPECS).map((w) => (
                   <option key={w.id} value={w.id}>
@@ -243,7 +243,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Funkkanal
               </label>
               <input
@@ -252,13 +252,13 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                 maxLength={48}
                 value={radioChannel}
                 onChange={(e) => setRadioChannel(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
               Einsatzauftrag / Abschnitt
             </label>
             <input
@@ -268,22 +268,22 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
               value={task}
               onChange={(e) => setTask(e.target.value)}
               placeholder="z. B. Innenangriff 2. OG · Menschenrettung"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
           {/* Squad Members */}
-          <div className="border-t border-slate-800 pt-4 space-y-3">
+          <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-200">
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                 Truppbesatzung & Anfangsdruck
               </span>
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800">
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setMemberCount(2)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                    memberCount === 2 ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white'
+                    memberCount === 2 ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   2er-Trupp
@@ -292,7 +292,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                   type="button"
                   onClick={() => setMemberCount(3)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                    memberCount === 3 ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white'
+                    memberCount === 3 ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   3er-Trupp
@@ -320,7 +320,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
 
             <div className="space-y-1.5">
               <div className="grid grid-cols-12 gap-2 items-center">
-                <span className="col-span-2 text-xs font-mono text-slate-400">TF</span>
+                <span className="col-span-2 text-xs font-mono text-slate-600 dark:text-slate-400">TF</span>
                 <input
                   type="text"
                   required
@@ -329,7 +329,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                   value={tfName}
                   onChange={(e) => setTfName(e.target.value)}
                   placeholder="Name Truppführer"
-                  className="col-span-5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="col-span-5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
                 <input
                   type="text"
@@ -337,7 +337,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                   value={tfDevice}
                   onChange={(e) => setTfDevice(e.target.value)}
                   placeholder="Gerät-Nr."
-                  className="col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
                 <div className="col-span-3 flex items-center gap-1">
                   <input
@@ -347,9 +347,9 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                     required
                     value={tfBar}
                     onChange={(e) => setTfBar(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
-                  <span className="text-xs text-slate-400">bar</span>
+                  <span className="text-xs text-slate-600 dark:text-slate-400">bar</span>
                 </div>
               </div>
               {allQuickUsers.length > 0 && (
@@ -362,8 +362,8 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                       onClick={() => setTfName(u.rpName)}
                       className={`px-2 py-0.5 rounded text-[11px] transition-colors ${
                         u.isClockedIn
-                          ? 'bg-emerald-950/70 border border-emerald-700/60 hover:bg-emerald-900/70 text-emerald-200'
-                          : 'bg-slate-800 hover:bg-slate-700 text-amber-300'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-amber-800 dark:text-amber-300'
                       }`}
                     >
                       {u.rpName}
@@ -375,7 +375,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
 
             <div className="space-y-1.5">
               <div className="grid grid-cols-12 gap-2 items-center">
-                <span className="col-span-2 text-xs font-mono text-slate-400">TM1</span>
+                <span className="col-span-2 text-xs font-mono text-slate-600 dark:text-slate-400">TM1</span>
                 <input
                   type="text"
                   required
@@ -384,7 +384,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                   value={tm1Name}
                   onChange={(e) => setTm1Name(e.target.value)}
                   placeholder="Name Truppmann 1"
-                  className="col-span-5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="col-span-5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
                 <input
                   type="text"
@@ -392,7 +392,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                   value={tm1Device}
                   onChange={(e) => setTm1Device(e.target.value)}
                   placeholder="Gerät-Nr."
-                  className="col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
                 <div className="col-span-3 flex items-center gap-1">
                   <input
@@ -402,9 +402,9 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                     required
                     value={tm1Bar}
                     onChange={(e) => setTm1Bar(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
-                  <span className="text-xs text-slate-400">bar</span>
+                  <span className="text-xs text-slate-600 dark:text-slate-400">bar</span>
                 </div>
               </div>
               {allQuickUsers.length > 0 && (
@@ -417,8 +417,8 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                       onClick={() => setTm1Name(u.rpName)}
                       className={`px-2 py-0.5 rounded text-[11px] transition-colors ${
                         u.isClockedIn
-                          ? 'bg-emerald-950/70 border border-emerald-700/60 hover:bg-emerald-900/70 text-emerald-200'
-                          : 'bg-slate-800 hover:bg-slate-700 text-amber-300'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-amber-800 dark:text-amber-300'
                       }`}
                     >
                       {u.rpName}
@@ -431,7 +431,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
             {memberCount === 3 && (
               <div className="space-y-1.5">
                 <div className="grid grid-cols-12 gap-2 items-center">
-                  <span className="col-span-2 text-xs font-mono text-slate-400">TM2</span>
+                  <span className="col-span-2 text-xs font-mono text-slate-600 dark:text-slate-400">TM2</span>
                   <input
                     type="text"
                     required
@@ -440,7 +440,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                     value={tm2Name}
                     onChange={(e) => setTm2Name(e.target.value)}
                     placeholder="Name Truppmann 2"
-                    className="col-span-5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="col-span-5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <input
                     type="text"
@@ -448,7 +448,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                     value={tm2Device}
                     onChange={(e) => setTm2Device(e.target.value)}
                     placeholder="Gerät-Nr."
-                    className="col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <div className="col-span-3 flex items-center gap-1">
                     <input
@@ -458,9 +458,9 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                       required
                       value={tm2Bar}
                       onChange={(e) => setTm2Bar(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
-                    <span className="text-xs text-slate-400">bar</span>
+                    <span className="text-xs text-slate-600 dark:text-slate-400">bar</span>
                   </div>
                 </div>
                 {allQuickUsers.length > 0 && (
@@ -473,8 +473,8 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
                         onClick={() => setTm2Name(u.rpName)}
                         className={`px-2 py-0.5 rounded text-[11px] transition-colors ${
                           u.isClockedIn
-                            ? 'bg-emerald-950/70 border border-emerald-700/60 hover:bg-emerald-900/70 text-emerald-200'
-                            : 'bg-slate-800 hover:bg-slate-700 text-amber-300'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200'
+                            : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-amber-800 dark:text-amber-300'
                         }`}
                       >
                         {u.rpName}
@@ -487,8 +487,8 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
           </div>
 
           {(hasUnderpressure || lockedSelected) && (
-            <div className="rounded-lg border border-amber-700/70 bg-amber-950/30 p-3 flex items-start gap-2.5 text-xs text-amber-200">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="rounded-lg border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/30 p-3 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 {hasUnderpressure && (
                   <p>
@@ -504,13 +504,13 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={startImmediately}
                 onChange={(e) => setStartImmediately(e.target.checked)}
-                className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                className="rounded border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-amber-500 focus:ring-amber-500"
               />
               <span>Uhr sofort beim Anschließen starten</span>
             </label>
@@ -519,7 +519,7 @@ export const AddSquadModal: React.FC<AddSquadModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors"
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
               >
                 Abbrechen
               </button>

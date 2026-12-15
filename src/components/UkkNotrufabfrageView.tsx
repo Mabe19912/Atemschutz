@@ -710,16 +710,16 @@ export const UkkNotrufabfrageView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-xl border border-rose-900/50 bg-slate-900 p-5 flex flex-wrap items-start justify-between gap-4">
+      <div className="rounded-xl border border-rose-300 dark:border-rose-900/50 bg-white dark:bg-slate-900 p-5 flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-mono text-rose-400 uppercase tracking-wider">
+          <div className="inline-flex items-center gap-2 text-xs font-mono text-rose-600 dark:text-rose-400 uppercase tracking-wider">
             <PhoneCall className="w-4 h-4" />
             <span>Unfallklinikum Köln · Disponenten-Abfrage (112)</span>
           </div>
-          <h1 className="font-display text-2xl font-bold text-white">
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
             Notrufabfrage Rettungsdienst & UKK-Disposition
           </h1>
-          <p className="text-xs text-slate-400 max-w-2xl">
+          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
             Strukturierte Notrufabfrage mit sofortigen <strong>Alarmvorschlägen für Rettungsdienst und Feuerwehr</strong> (da das UKK Disponenten stellt). Aktuell bewusst ohne direkte Leitstellen-Anbindung.
           </p>
         </div>
@@ -728,7 +728,7 @@ export const UkkNotrufabfrageView: React.FC = () => {
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Neue Abfrage</span>
@@ -737,9 +737,9 @@ export const UkkNotrufabfrageView: React.FC = () => {
       </div>
 
       {/* W-Fragen Kopf: Einsatzort & Melder */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1">
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             Wo ist der Notfall? (Einsatzort / Adresse)
           </label>
           <input
@@ -748,7 +748,7 @@ export const UkkNotrufabfrageView: React.FC = () => {
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="z. B. Uniklinik Köln, Schildergasse 42, A3 AK Köln-Ost..."
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
           />
           <datalist id="ukk-cologne-locations">
             {COLOGNE_LOCATION_PRESETS.map((loc) => (
@@ -757,7 +757,7 @@ export const UkkNotrufabfrageView: React.FC = () => {
           </datalist>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1">
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             Wer ruft an? / Rückrufnummer (optional)
           </label>
           <input
@@ -765,7 +765,7 @@ export const UkkNotrufabfrageView: React.FC = () => {
             value={callerName}
             onChange={(e) => setCallerName(e.target.value)}
             placeholder="z. B. Ersthelfer vor Ort / Angehörige"
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
           />
         </div>
       </section>
@@ -775,7 +775,7 @@ export const UkkNotrufabfrageView: React.FC = () => {
         <div className="space-y-5">
           {/* Rettungsdienst-Kategorien */}
           <section className="space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-rose-400">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400">
               <HeartPulse className="w-4 h-4" />
               <span>Rettungsdienst & Medizinische Notfälle</span>
             </div>
@@ -785,13 +785,13 @@ export const UkkNotrufabfrageView: React.FC = () => {
                   key={cat.id}
                   type="button"
                   onClick={() => handleSelectCategory(cat)}
-                  className="text-left rounded-xl border border-rose-800/50 bg-slate-900 hover:border-rose-500 p-4 transition-colors space-y-1.5"
+                  className="text-left rounded-xl border border-rose-300 dark:border-rose-800/50 bg-white dark:bg-slate-900 hover:border-rose-500 p-4 transition-colors space-y-1.5"
                 >
-                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                    <Stethoscope className="w-4 h-4 text-rose-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Stethoscope className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                     <span>{cat.title}</span>
                   </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">{cat.subtitle}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{cat.subtitle}</p>
                 </button>
               ))}
             </div>
@@ -799,7 +799,7 @@ export const UkkNotrufabfrageView: React.FC = () => {
 
           {/* Feuerwehr-Kategorien für UKK-Disponenten */}
           <section className="space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-400">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
               <Flame className="w-4 h-4" />
               <span>Feuerwehr- & Kombilagen (für UKK-Disponenten)</span>
             </div>
@@ -809,19 +809,19 @@ export const UkkNotrufabfrageView: React.FC = () => {
                   key={cat.id}
                   type="button"
                   onClick={() => handleSelectCategory(cat)}
-                  className="text-left rounded-xl border border-amber-700/50 bg-slate-900 hover:border-amber-500 p-4 transition-colors space-y-1.5"
+                  className="text-left rounded-xl border border-amber-300 dark:border-amber-700/50 bg-white dark:bg-slate-900 hover:border-amber-500 p-4 transition-colors space-y-1.5"
                 >
-                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                     {cat.id === 'fw_brand' ? (
-                      <Flame className="w-4 h-4 text-red-400 shrink-0" />
+                      <Flame className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                     ) : cat.id === 'fw_vu_th' ? (
-                      <Wrench className="w-4 h-4 text-amber-400 shrink-0" />
+                      <Wrench className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     ) : (
-                      <AlertTriangle className="w-4 h-4 text-yellow-400 shrink-0" />
+                      <AlertTriangle className="w-4 h-4 text-yellow-600 dark:text-yellow-400 shrink-0" />
                     )}
                     <span>{cat.title}</span>
                   </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">{cat.subtitle}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{cat.subtitle}</p>
                 </button>
               ))}
             </div>
@@ -831,13 +831,13 @@ export const UkkNotrufabfrageView: React.FC = () => {
 
       {/* Schritt 2: Fragen-Dialog */}
       {selectedCategory && currentStep && !proposal && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-xs font-mono text-rose-400">{selectedCategory.title}</div>
+            <div className="text-xs font-mono text-rose-600 dark:text-rose-400">{selectedCategory.title}</div>
             <button
               type="button"
               onClick={handleBack}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs text-slate-300"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs text-slate-700 dark:text-slate-300"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Zurück</span>
@@ -845,11 +845,11 @@ export const UkkNotrufabfrageView: React.FC = () => {
           </div>
 
           <div className="space-y-1">
-            <h2 className="font-display text-xl font-semibold text-white">
+            <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
               {currentStep.question}
             </h2>
             {currentStep.hint && (
-              <p className="text-xs text-amber-300/90">{currentStep.hint}</p>
+              <p className="text-xs text-amber-800 dark:text-amber-300/90">{currentStep.hint}</p>
             )}
           </div>
 
@@ -859,11 +859,11 @@ export const UkkNotrufabfrageView: React.FC = () => {
                 key={opt.id}
                 type="button"
                 onClick={() => handleSelectOption(opt)}
-                className="text-left rounded-xl border border-slate-700 bg-slate-950 hover:border-rose-500 hover:bg-slate-900 p-4 transition-colors space-y-1"
+                className="text-left rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-rose-500 hover:bg-slate-100 dark:hover:bg-slate-900 p-4 transition-colors space-y-1"
               >
-                <div className="text-sm font-semibold text-white">{opt.label}</div>
+                <div className="text-sm font-semibold text-slate-900 dark:text-white">{opt.label}</div>
                 {opt.description && (
-                  <div className="text-xs text-slate-400">{opt.description}</div>
+                  <div className="text-xs text-slate-600 dark:text-slate-400">{opt.description}</div>
                 )}
               </button>
             ))}
@@ -873,23 +873,23 @@ export const UkkNotrufabfrageView: React.FC = () => {
 
       {/* Schritt 3: Alarmvorschlag (RD + Feuerwehr, OHNE Leitstellen-Anbindung) */}
       {proposal && (
-        <section className="rounded-xl border border-rose-600/60 bg-slate-900 p-5 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
+        <section className="rounded-xl border border-rose-600/60 bg-white dark:bg-slate-900 p-5 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-rose-400">
+              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400">
                 <Siren className="w-4 h-4" />
                 <span>Alarmvorschlag (AAO-Empfehlung · ohne Leitstellen-Übergabe)</span>
               </div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
                 {proposal.keyword}
               </h2>
-              <p className="text-xs text-slate-300">{proposal.summary}</p>
+              <p className="text-xs text-slate-700 dark:text-slate-300">{proposal.summary}</p>
             </div>
             <span
               className={`px-3 py-1 rounded-lg border text-xs font-semibold shrink-0 ${
                 proposal.priority === 'sosi'
-                  ? 'border-red-500/70 bg-red-950/50 text-red-200'
-                  : 'border-sky-500/60 bg-sky-950/40 text-sky-200'
+                  ? 'border-red-500/70 bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200'
+                  : 'border-sky-500/60 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-200'
               }`}
             >
               {proposal.urgencyLabel}
@@ -898,21 +898,21 @@ export const UkkNotrufabfrageView: React.FC = () => {
 
           {/* Getrennte Alarmvorschläge: Rettungsdienst & Feuerwehr */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-rose-800/60 bg-slate-950/80 p-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-rose-300 uppercase tracking-wider">
+            <div className="rounded-xl border border-rose-300 dark:border-rose-800/60 bg-slate-50/80 dark:bg-slate-950/80 p-4 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-rose-800 dark:text-rose-300 uppercase tracking-wider">
                 <HeartPulse className="w-4 h-4" />
                 <span>Alarmvorschlag Rettungsdienst</span>
               </div>
               {proposal.rdUnits.length === 0 ? (
-                <p className="text-xs text-slate-400">Kein Rettungsdienst erforderlich.</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">Kein Rettungsdienst erforderlich.</p>
               ) : (
                 <ul className="space-y-1.5">
                   {proposal.rdUnits.map((u, idx) => (
                     <li
                       key={idx}
-                      className="flex items-center gap-2 text-sm font-semibold text-white"
+                      className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white"
                     >
-                      <Truck className="w-4 h-4 text-rose-400 shrink-0" />
+                      <Truck className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                       <span>{u}</span>
                     </li>
                   ))}
@@ -920,13 +920,13 @@ export const UkkNotrufabfrageView: React.FC = () => {
               )}
             </div>
 
-            <div className="rounded-xl border border-amber-800/60 bg-slate-950/80 p-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-amber-300 uppercase tracking-wider">
+            <div className="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-slate-50/80 dark:bg-slate-950/80 p-4 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
                 <Flame className="w-4 h-4" />
                 <span>Alarmvorschlag Feuerwehr</span>
               </div>
               {proposal.fwUnits.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Keine Feuerwehr erforderlich (bei Bedarf Tragehilfe / Türöffnung nachalarmieren).
                 </p>
               ) : (
@@ -934,9 +934,9 @@ export const UkkNotrufabfrageView: React.FC = () => {
                   {proposal.fwUnits.map((u, idx) => (
                     <li
                       key={idx}
-                      className="flex items-center gap-2 text-sm font-semibold text-white"
+                      className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white"
                     >
-                      <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                      <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span>{u}</span>
                     </li>
                   ))}
@@ -947,38 +947,38 @@ export const UkkNotrufabfrageView: React.FC = () => {
 
           {/* Hinweise an Anrufer + Disponenten-Notiz */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2">
-              <div className="text-xs font-semibold text-emerald-300">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 space-y-2">
+              <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 Soforthinweise an den Anrufer (Disponenten-Leitfaden)
               </div>
-              <ul className="space-y-1.5 text-xs text-slate-200">
+              <ul className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200">
                 {proposal.callerInstructions.map((tip, idx) => (
                   <li key={idx} className="flex items-start gap-2 leading-snug">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>{tip}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 space-y-2">
-              <div className="text-xs font-semibold text-slate-300">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 space-y-2">
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Disponenten-Zusammenfassung & Funkhinweis
               </div>
-              <p className="text-xs text-amber-300">{proposal.radioNote}</p>
-              <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap bg-slate-900/90 border border-slate-800 rounded-lg p-3">
+              <p className="text-xs text-amber-800 dark:text-amber-300">{proposal.radioNote}</p>
+              <pre className="text-[11px] font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
                 {copySummaryText}
               </pre>
             </div>
           </div>
 
           {/* Aktionen (OHNE Leitstellen-Button!) */}
-          <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleBack}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Antwort ändern</span>
@@ -986,7 +986,7 @@ export const UkkNotrufabfrageView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-300"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Neue Abfrage</span>

@@ -435,16 +435,16 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Kopfzeile Dateiablage SG 1 */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <FolderOpen className="h-5 w-5 shrink-0 text-emerald-400" />
-              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-white sm:text-2xl">
+              <FolderOpen className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 Dateiablage · Sachgebiet 1
               </h2>
             </div>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               Feuerwehrschule & Vorbeugende Gefahrenabwehr · PDF-Dokumente & Google-Links · Nur für Admins und Mitarbeiter SG 1
             </p>
           </div>
@@ -453,7 +453,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
             <button
               type="button"
               onClick={() => void loadRepository(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Aktualisieren
@@ -462,7 +462,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
             <button
               type="button"
               onClick={() => openAddModal('google_link')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/50 px-3.5 py-2 text-xs font-semibold text-sky-200 transition-colors hover:border-sky-500 hover:bg-sky-900/60 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/50 px-3.5 py-2 text-xs font-semibold text-sky-800 dark:text-sky-200 transition-colors hover:border-sky-500 hover:bg-sky-100 dark:hover:bg-sky-900/60 whitespace-nowrap shrink-0"
             >
               <Link2 className="h-3.5 w-3.5" />
               Google-Link hinzufügen
@@ -480,12 +480,12 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
         </div>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-red-800/70 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
+          <div className="mt-4 rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-200">
             {error}
           </div>
         )}
         {notice && (
-          <div className="mt-4 rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
+          <div className="mt-4 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
             {notice}
           </div>
         )}
@@ -495,9 +495,9 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Linke Spalte: Ordner */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-300">
+              <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Ordner ({folders.length})
               </h3>
               <button
@@ -509,7 +509,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   setModalError(null);
                   setFolderModalMode('create');
                 }}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 whitespace-nowrap shrink-0"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
                 Neuer Ordner
@@ -522,15 +522,15 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                 onClick={() => setSelectedFolderId('all')}
                 className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                   selectedFolderId === 'all'
-                    ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/40'
-                    : 'text-slate-300 border border-transparent hover:bg-slate-800/70 hover:text-white'
+                    ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40'
+                    : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200/70 dark:hover:bg-slate-800/70 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <FolderOpen className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <FolderOpen className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span className="truncate">Alle Ordner</span>
                 </span>
-                <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                <span className="font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-400">
                   {items.length}
                 </span>
               </button>
@@ -546,7 +546,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                     className={`rounded-lg border transition-colors ${
                       isSelected
                         ? 'border-emerald-500/40 bg-emerald-500/10'
-                        : 'border-slate-800/80 bg-slate-950/40 hover:border-slate-700'
+                        : 'border-slate-200/80 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-950/40 hover:border-slate-300 hover:dark:border-slate-700'
                     }`}
                   >
                     <button
@@ -557,30 +557,30 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                       <span className="flex items-start gap-2 min-w-0">
                         <Folder
                           className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            isSelected ? 'text-emerald-400' : 'text-amber-400'
+                            isSelected ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
                           }`}
                         />
                         <span className="min-w-0">
                           <span
                             className={`block text-xs font-semibold leading-snug ${
-                              isSelected ? 'text-emerald-100' : 'text-slate-200'
+                              isSelected ? 'text-emerald-800 dark:text-emerald-100' : 'text-slate-800 dark:text-slate-200'
                             }`}
                           >
                             {folder.name}
                           </span>
                           {folder.description && (
-                            <span className="mt-0.5 block text-[11px] text-slate-400 line-clamp-2">
+                            <span className="mt-0.5 block text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
                               {folder.description}
                             </span>
                           )}
                         </span>
                       </span>
-                      <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
+                      <span className="font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
                         {count}
                       </span>
                     </button>
 
-                    <div className="flex items-center justify-end gap-1 border-t border-slate-800/70 px-2.5 py-1.5">
+                    <div className="flex items-center justify-end gap-1 border-t border-slate-200/70 dark:border-slate-800/70 px-2.5 py-1.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -590,7 +590,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                           setModalError(null);
                           setFolderModalMode('rename');
                         }}
-                        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200"
                       >
                         <Pencil className="h-3 w-3" />
                         Umbenennen
@@ -609,7 +609,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteFolderId(null)}
-                              className="rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300"
+                              className="rounded border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-700 dark:text-slate-300"
                             >
                               Abbrechen
                             </button>
@@ -618,7 +618,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteFolderId(folder.id)}
-                            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-400 hover:bg-red-950/60 hover:text-red-300"
+                            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-400 hover:bg-red-100 dark:hover:bg-red-950/60 hover:text-red-300"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
@@ -632,13 +632,13 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
         </aside>
 
         {/* Rechte Spalte: Dateien & Google-Links */}
-        <section className="lg:col-span-8 xl:col-span-9 rounded-xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
-          <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <section className="lg:col-span-8 xl:col-span-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 p-5 space-y-4">
+          <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h3 className="font-['Outfit'] text-base font-semibold text-white">
+              <h3 className="font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
                 {activeFolder ? activeFolder.name : 'Alle Ordner · Gesamtübersicht'}
               </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                 {activeFolder?.description ||
                   `${filteredItems.length} Einträge sichtbar · ${items.length} gesamt`}
               </p>
@@ -652,11 +652,11 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Dateien oder Links suchen…"
-                  className="w-52 rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-52 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
-              <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5">
                 {(['all', 'pdf', 'google_link'] as const).map((t) => (
                   <button
                     key={t}
@@ -664,8 +664,8 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                     onClick={() => setTypeFilter(t)}
                     className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       typeFilter === t
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     {t === 'all' ? 'Alle' : t === 'pdf' ? 'PDFs' : 'Google-Links'}
@@ -676,18 +676,18 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-sm text-slate-400">
+            <div className="py-12 text-center text-sm text-slate-600 dark:text-slate-400">
               Dateiablage wird geladen…
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-800 bg-slate-950/50 px-6 py-12 text-center">
+            <div className="rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 px-6 py-12 text-center">
               <FolderOpen className="mx-auto mb-3 h-9 w-9 text-slate-600" />
-              <p className="text-sm font-semibold text-slate-200">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                 {items.length === 0
                   ? 'Dieser Ordner ist noch leer'
                   : 'Keine passenden Einträge gefunden'}
               </p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Lade PDF-Unterlagen hoch oder hinterlege Google-Docs-, Drive- oder Forms-Links für das Sachgebiet 1.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
@@ -702,7 +702,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openAddModal('google_link')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/50 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/50 px-3.5 py-2 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/60"
                 >
                   <Link2 className="h-3.5 w-3.5" />
                   Google-Link hinzufügen
@@ -710,7 +710,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="divide-y divide-slate-800/80">
+            <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
               {filteredItems.map((item) => {
                 const isPdf = item.type === 'pdf';
                 const folderLabel = folderNameMap.get(item.folderId) || 'Ordner';
@@ -725,8 +725,8 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                       <div
                         className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
                           isPdf
-                            ? 'border-red-800/60 bg-red-950/40 text-red-300'
-                            : 'border-sky-800/60 bg-sky-950/40 text-sky-300'
+                            ? 'border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300'
+                            : 'border-sky-300 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300'
                         }`}
                       >
                         {isPdf ? (
@@ -737,15 +737,15 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                       </div>
 
                       <div className="min-w-0 space-y-1">
-                        <div className="text-sm font-semibold text-white break-words">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white break-words">
                           {item.title}
                         </div>
                         {item.description && (
-                          <p className="text-xs text-slate-400 leading-relaxed">
+                          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                             {item.description}
                           </p>
                         )}
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
                           <span>{isPdf ? 'PDF-Dokument' : getGoogleServiceLabel(item.externalUrl)}</span>
                           <span aria-hidden="true">·</span>
                           <span>{folderLabel}</span>
@@ -772,17 +772,17 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleOpenPdfPreview(item, false)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:border-slate-600 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                           >
-                            <Eye className="h-3.5 w-3.5 text-emerald-400" />
+                            <Eye className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                             Vorschau
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleOpenPdfPreview(item, true)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                           >
-                            <Download className="h-3.5 w-3.5 text-amber-400" />
+                            <Download className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                             Laden
                           </button>
                         </>
@@ -793,7 +793,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                               href={item.externalUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/60 bg-sky-950/50 px-3 py-1.5 text-xs font-semibold text-sky-200 transition-colors hover:border-sky-500 hover:bg-sky-900/60 whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/50 px-3 py-1.5 text-xs font-semibold text-sky-800 dark:text-sky-200 transition-colors hover:border-sky-500 hover:bg-sky-100 dark:hover:bg-sky-900/60 whitespace-nowrap shrink-0"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
                               Link öffnen
@@ -802,10 +802,10 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleCopyUrl(item)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 transition-colors hover:bg-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                           >
                             {copiedId === item.id ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )}
@@ -826,7 +826,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteItemId(null)}
-                            className="rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-300"
+                            className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300"
                           >
                             Nein
                           </button>
@@ -836,7 +836,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                           type="button"
                           onClick={() => setConfirmDeleteItemId(item.id)}
                           aria-label="Eintrag löschen"
-                          className="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 transition-colors hover:border-red-800/60 hover:bg-red-950/40 hover:text-red-300"
+                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 transition-colors hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -853,42 +853,42 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
       {/* Modal: PDF hochladen oder Google-Link hinzufügen */}
       {addModalMode && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-2xl space-y-4 my-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="font-['Outfit'] text-lg font-semibold text-white">
+                <h3 className="font-['Outfit'] text-lg font-semibold text-slate-900 dark:text-white">
                   {addModalMode === 'pdf'
                     ? 'PDF in Dateiablage SG 1 hochladen'
                     : 'Google-Link in Dateiablage SG 1 speichern'}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   Sichtbar ausschließlich für Admins und Mitarbeiter des Sachgebietes 1
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setAddModalMode(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {modalError && (
-              <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+              <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                 {modalError}
               </div>
             )}
 
             <form onSubmit={(e) => void handleSubmitItem(e)} className="space-y-3.5">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Zielordner
                 </label>
                 <select
                   value={itemFolderId}
                   onChange={(e) => setItemFolderId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
                 >
                   {folders.map((f) => (
                     <option key={f.id} value={f.id}>
@@ -899,7 +899,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Titel
                 </label>
                 <input
@@ -914,13 +914,13 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                       ? 'z. B. FwDV 100 – Führung und Leitung im Einsatz'
                       : 'z. B. Google Drive – Lehrgangsunterlagen B4'
                   }
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
               {addModalMode === 'google_link' ? (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Google-Link / URL (https://)
                   </label>
                   <input
@@ -929,12 +929,12 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                     value={itemUrl}
                     onChange={(e) => setItemUrl(e.target.value)}
                     placeholder="https://docs.google.com/... oder https://drive.google.com/..."
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
               ) : (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     PDF-Datei (max. 5 MB)
                   </label>
                   <input
@@ -947,9 +947,9 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-700 bg-slate-950/70 px-4 py-5 text-xs font-medium text-slate-300 transition-colors hover:border-emerald-500/60 hover:text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/70 px-4 py-5 text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors hover:border-emerald-500/60 hover:text-slate-950 dark:hover:text-white"
                   >
-                    <Upload className="h-4 w-4 text-emerald-400" />
+                    <Upload className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                     {pdfFileName
                       ? `${pdfFileName} (${formatBytes(pdfSizeBytes)})`
                       : 'PDF-Datei vom Gerät auswählen…'}
@@ -958,7 +958,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
               )}
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Beschreibung / Hinweis (optional)
                 </label>
                 <textarea
@@ -967,7 +967,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   value={itemDescription}
                   onChange={(e) => setItemDescription(e.target.value)}
                   placeholder="Kurze Notiz zum Inhalt oder Einsatzbereich…"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
@@ -975,7 +975,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setAddModalMode(null)}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-4 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700"
                 >
                   Abbrechen
                 </button>
@@ -995,29 +995,29 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
       {/* Modal: Ordner erstellen / umbenennen */}
       {folderModalMode && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-['Outfit'] text-base font-semibold text-white">
+          <div className="w-full max-w-md rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
                 {folderModalMode === 'rename' ? 'Ordner bearbeiten' : 'Neuen Ordner anlegen'}
               </h3>
               <button
                 type="button"
                 onClick={() => setFolderModalMode(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {modalError && (
-              <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+              <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                 {modalError}
               </div>
             )}
 
             <form onSubmit={(e) => void handleSaveFolder(e)} className="space-y-3.5">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Ordnername
                 </label>
                 <input
@@ -1028,12 +1028,12 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   value={folderName}
                   onChange={(e) => setFolderName(e.target.value)}
                   placeholder="z. B. Vorbeugender Brandschutz"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Beschreibung (optional)
                 </label>
                 <textarea
@@ -1042,7 +1042,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   value={folderDescription}
                   onChange={(e) => setFolderDescription(e.target.value)}
                   placeholder="Welche PDFs und Google-Links gehören in diesen Ordner?"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
@@ -1050,7 +1050,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setFolderModalMode(null)}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-4 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700"
                 >
                   Abbrechen
                 </button>
@@ -1070,13 +1070,13 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
       {/* Modal: Inline PDF-Vorschau */}
       {previewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="flex h-[88vh] w-full max-w-5xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-3.5">
+          <div className="flex h-[88vh] w-full max-w-5xl flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
               <div className="min-w-0">
-                <h3 className="truncate font-['Outfit'] text-base font-semibold text-white">
+                <h3 className="truncate font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
                   {previewItem.title}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   {previewItem.fileName} · {formatBytes(previewItem.fileSizeBytes)}
                 </p>
               </div>
@@ -1084,9 +1084,9 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleOpenPdfPreview(previewItem, true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-white hover:bg-slate-300 dark:hover:bg-slate-700"
                 >
-                  <Download className="h-3.5 w-3.5 text-amber-400" />
+                  <Download className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   Herunterladen
                 </button>
                 <button
@@ -1098,16 +1098,16 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                       setPreviewBlobUrl(null);
                     }
                   }}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 bg-slate-950">
+            <div className="flex-1 bg-slate-50 dark:bg-slate-950">
               {previewLoading ? (
-                <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                <div className="flex h-full items-center justify-center text-sm text-slate-600 dark:text-slate-400">
                   PDF wird sicher geladen…
                 </div>
               ) : previewBlobUrl ? (
@@ -1117,7 +1117,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   className="h-full w-full border-0"
                 />
               ) : (
-                <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                <div className="flex h-full items-center justify-center text-sm text-slate-600 dark:text-slate-400">
                   Vorschau nicht verfügbar – bitte PDF herunterladen.
                 </div>
               )}

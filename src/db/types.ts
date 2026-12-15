@@ -130,6 +130,7 @@ export interface AppStore {
   deactivateUser(id: string, deletedAt: string): Promise<boolean>;
   restoreDeletedUser(id: string): Promise<boolean>;
   restoreAllDeletedUsers(): Promise<number>;
+  permanentlyDeleteUser(id: string): Promise<boolean>;
 
   // AppMeta
   getMeta(key: string): Promise<string | null>;

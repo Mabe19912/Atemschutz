@@ -51,37 +51,37 @@ const VEST_STYLES: Record<
 > = {
   yellow: {
     bar: 'bg-yellow-400',
-    badge: 'bg-yellow-500/20 text-yellow-200 border-yellow-400/50',
+    badge: 'bg-yellow-500/20 text-yellow-800 dark:text-yellow-200 border-yellow-400/50',
     dot: 'bg-yellow-400',
     ring: 'hover:border-yellow-400/70',
   },
   white: {
     bar: 'bg-slate-100',
-    badge: 'bg-slate-100/15 text-white border-slate-300/60',
+    badge: 'bg-slate-100/15 text-slate-900 dark:text-white border-slate-300/60',
     dot: 'bg-slate-100',
     ring: 'hover:border-slate-300/70',
   },
   blue: {
     bar: 'bg-sky-500',
-    badge: 'bg-sky-500/20 text-sky-200 border-sky-400/50',
+    badge: 'bg-sky-500/20 text-sky-800 dark:text-sky-200 border-sky-400/50',
     dot: 'bg-sky-400',
     ring: 'hover:border-sky-400/70',
   },
   green: {
     bar: 'bg-emerald-500',
-    badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50',
+    badge: 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-400/50',
     dot: 'bg-emerald-400',
     ring: 'hover:border-emerald-400/70',
   },
   red: {
     bar: 'bg-rose-500',
-    badge: 'bg-rose-500/20 text-rose-200 border-rose-400/50',
+    badge: 'bg-rose-500/20 text-rose-800 dark:text-rose-200 border-rose-400/50',
     dot: 'bg-rose-500',
     ring: 'hover:border-rose-400/70',
   },
   slate: {
     bar: 'bg-slate-500',
-    badge: 'bg-slate-800 text-slate-300 border-slate-600',
+    badge: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600',
     dot: 'bg-slate-400',
     ring: 'hover:border-rose-400/60',
   },
@@ -92,24 +92,24 @@ const UNIT_ACCENT_STYLES: Record<
   { headerBg: string; border: string; badge: string }
 > = {
   red: {
-    headerBg: 'bg-rose-950/60 border-b border-rose-800/60',
-    border: 'border-rose-900/60',
-    badge: 'text-rose-300',
+    headerBg: 'bg-rose-50 dark:bg-rose-950/60 border-b border-rose-300 dark:border-rose-800/60',
+    border: 'border-rose-300 dark:border-rose-900/60',
+    badge: 'text-rose-800 dark:text-rose-300',
   },
   amber: {
-    headerBg: 'bg-amber-950/50 border-b border-amber-800/60',
-    border: 'border-amber-900/50',
-    badge: 'text-amber-300',
+    headerBg: 'bg-amber-50 dark:bg-amber-950/50 border-b border-amber-300 dark:border-amber-800/60',
+    border: 'border-amber-300 dark:border-amber-900/50',
+    badge: 'text-amber-800 dark:text-amber-300',
   },
   sky: {
-    headerBg: 'bg-sky-950/50 border-b border-sky-800/60',
-    border: 'border-sky-900/50',
-    badge: 'text-sky-300',
+    headerBg: 'bg-sky-50 dark:bg-sky-950/50 border-b border-sky-300 dark:border-sky-800/60',
+    border: 'border-sky-300 dark:border-sky-900/50',
+    badge: 'text-sky-800 dark:text-sky-300',
   },
   emerald: {
-    headerBg: 'bg-emerald-950/50 border-b border-emerald-800/60',
-    border: 'border-emerald-900/50',
-    badge: 'text-emerald-300',
+    headerBg: 'bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-300 dark:border-emerald-800/60',
+    border: 'border-emerald-300 dark:border-emerald-900/50',
+    badge: 'text-emerald-800 dark:text-emerald-300',
   },
 };
 
@@ -270,9 +270,9 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
         className={`group relative rounded-xl border transition-all cursor-pointer overflow-hidden ${
           isFilled
             ? isMine
-              ? 'border-emerald-500/70 bg-slate-900 shadow-[0_0_0_1px_rgba(16,185,129,0.2)]'
-              : 'border-slate-700/90 bg-slate-900 hover:border-rose-400/70'
-            : `border-dashed border-slate-700/80 bg-slate-950/75 ${vest.ring}`
+              ? 'border-emerald-500/70 bg-white dark:bg-slate-900 shadow-[0_0_0_1px_rgba(16,185,129,0.2)]'
+              : 'border-slate-300/90 dark:border-slate-700/90 bg-white dark:bg-slate-900 hover:border-rose-400/70'
+            : `border-dashed border-slate-300/80 dark:border-slate-700/80 bg-slate-50/75 dark:bg-slate-950/75 ${vest.ring}`
         }`}
       >
         <div className={`h-1 w-full ${vest.bar}`} />
@@ -287,10 +287,10 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                   {slot.shortCode}
                 </span>
                 {isMine && (
-                  <span className="text-[10px] font-semibold text-emerald-400">· Du</span>
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">· Du</span>
                 )}
               </div>
-              <div className="mt-1 text-xs font-semibold text-white leading-snug">
+              <div className="mt-1 text-xs font-semibold text-slate-900 dark:text-white leading-snug">
                 {slot.title}
               </div>
             </div>
@@ -303,7 +303,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                   void handleQuickSelfAssign(slot);
                 }}
                 title="Mich selbst eintragen"
-                className="no-print shrink-0 px-2 py-1 rounded-md border border-slate-700 bg-slate-900 hover:border-rose-400 hover:text-rose-300 text-[10px] font-medium text-slate-300 transition-colors whitespace-nowrap"
+                className="no-print shrink-0 px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-rose-400 hover:text-rose-300 text-[10px] font-medium text-slate-700 dark:text-slate-300 transition-colors whitespace-nowrap"
               >
                 + Ich
               </button>
@@ -311,28 +311,28 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
           </div>
 
           {isFilled ? (
-            <div className="pt-1.5 border-t border-slate-800/90 space-y-0.5">
+            <div className="pt-1.5 border-t border-slate-200/90 dark:border-slate-800/90 space-y-0.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-100 truncate">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                   {assignment.name}
                 </span>
                 {assignment.rank && (
-                  <span className="text-[10px] text-slate-400 truncate max-w-[120px]">
+                  <span className="text-[10px] text-slate-600 dark:text-slate-400 truncate max-w-[120px]">
                     {assignment.rank}
                   </span>
                 )}
               </div>
               {assignment.note && (
-                <div className="text-[11px] text-amber-300/90 truncate">{assignment.note}</div>
+                <div className="text-[11px] text-amber-800 dark:text-amber-300/90 truncate">{assignment.note}</div>
               )}
               {otherRoles.length > 0 && (
-                <div className="text-[10px] text-amber-400/90">
+                <div className="text-[10px] text-amber-600 dark:text-amber-400/90">
                   Auch eingeteilt: {otherRoles.join(', ')}
                 </div>
               )}
             </div>
           ) : (
-            <div className="pt-1.5 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500">
+            <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500">
               <span>Unbesetzt · zum Einteilen klicken</span>
               <UserPlus className="w-3.5 h-3.5 text-slate-600 group-hover:text-rose-400 transition-colors" />
             </div>
@@ -359,20 +359,20 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
         return (
           <div
             key={unit.unitId}
-            className={`rounded-xl border ${accent.border} bg-slate-900/70 overflow-hidden flex flex-col`}
+            className={`rounded-xl border ${accent.border} bg-white/70 dark:bg-slate-900/70 overflow-hidden flex flex-col`}
           >
             <div className={`${accent.headerBg} px-4 py-3 flex items-start justify-between gap-2`}>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <Truck className={`w-4 h-4 shrink-0 ${accent.badge}`} />
-                  <span className="text-sm font-bold text-white truncate">{unit.callsign}</span>
+                  <span className="text-sm font-bold text-slate-900 dark:text-white truncate">{unit.callsign}</span>
                 </div>
-                <div className="text-[11px] text-slate-300 truncate mt-0.5">{unit.unitType}</div>
-                <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                <div className="text-[11px] text-slate-700 dark:text-slate-300 truncate mt-0.5">{unit.unitType}</div>
+                <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400 mt-0.5">
                   Stärke {unit.crewStrength}
                 </div>
               </div>
-              <span className="font-mono text-xs font-bold tabular-nums text-white bg-slate-950/70 border border-slate-700/80 px-2 py-0.5 rounded shrink-0">
+              <span className="font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-white bg-slate-50/70 dark:bg-slate-950/70 border border-slate-300/80 dark:border-slate-700/80 px-2 py-0.5 rounded shrink-0">
                 {unitFilled}/{unit.slots.length}
               </span>
             </div>
@@ -389,17 +389,17 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Kopfbereich */}
-      <div className="rounded-xl border border-rose-900/50 bg-slate-900 p-5 space-y-4">
+      <div className="rounded-xl border border-rose-300 dark:border-rose-900/50 bg-white dark:bg-slate-900 p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-xs font-mono text-rose-400 uppercase tracking-wider">
+            <div className="inline-flex items-center gap-2 text-xs font-mono text-rose-600 dark:text-rose-400 uppercase tracking-wider">
               <HeartPulse className="w-4 h-4" />
               <span>Unfallklinikum Köln · Rettungsdienst-Rangsystem</span>
             </div>
-            <h1 className="font-display text-2xl font-bold text-white">
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
               Fahrzeugeinteilung Rettungsdienst
             </h1>
-            <p className="text-xs text-slate-400 max-w-2xl">
+            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
               Hierarchische Besetzung von oben nach unten: LNA & OrgL RD an der Spitze, darunter Notarzt vom Dienst, Wachleitung & UKK-Disposition sowie NEF, ITW, RTW und KTW. Änderungen werden für alle Kollegen live synchronisiert.
             </p>
           </div>
@@ -409,7 +409,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Aktualisieren</span>
@@ -417,7 +417,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Drucken</span>
@@ -426,7 +426,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-800/70 bg-red-950/40 hover:bg-red-900/50 text-xs font-medium text-red-200 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 text-xs font-medium text-red-800 dark:text-red-200 transition-colors whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Schicht leeren</span>
@@ -436,13 +436,13 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
         </div>
 
         {/* Schichtwahl & Kennzahlen */}
-        <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4">
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-400">Dienstschicht:</span>
+            <span className="text-xs text-slate-600 dark:text-slate-400">Dienstschicht:</span>
             <select
               value={roster.shiftName}
               onChange={(e) => void onUpdateMeta({ shiftName: e.target.value })}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
             >
               {SHIFT_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
@@ -452,21 +452,21 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-amber-400" />
+              <Shield className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>
                 Führung & Koordination:{' '}
-                <strong className="font-mono tabular-nums text-white">
+                <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
                   {filledLeadershipCount}/{leadershipSlots.length}
                 </strong>
               </span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-emerald-400" />
+              <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>
                 Gesamt besetzt:{' '}
-                <strong className="font-mono tabular-nums text-white">
+                <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
                   {filledCount}/{allSlots.length}
                 </strong>
               </span>
@@ -478,10 +478,10 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
       {/* EBENE 1: LNA & OrgL RD */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-yellow-500/20 border border-yellow-500/40 font-mono text-[10px] font-bold text-yellow-300">
+          <span className="px-2 py-0.5 rounded bg-yellow-500/20 border border-yellow-500/40 font-mono text-[10px] font-bold text-yellow-800 dark:text-yellow-300">
             EBENE 1
           </span>
-          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-300">
+          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
             Medizinische & Organisatorische Einsatzleitung (LNA · OrgL RD)
           </h2>
         </div>
@@ -492,16 +492,16 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
 
       {/* Verbindungslinie */}
       <div className="flex justify-center" aria-hidden="true">
-        <div className="w-px h-6 bg-slate-700" />
+        <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
       </div>
 
       {/* EBENE 2: NA, Wachleiter RD & Disponent UKK */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 font-mono text-[10px] font-bold text-rose-300">
+          <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 font-mono text-[10px] font-bold text-rose-800 dark:text-rose-300">
             EBENE 2
           </span>
-          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-300">
+          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
             Notarzt vom Dienst · Wachleitung RD · Disponent UKK
           </h2>
         </div>
@@ -512,16 +512,16 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
 
       {/* Verbindungslinie */}
       <div className="flex justify-center" aria-hidden="true">
-        <div className="w-px h-6 bg-slate-700" />
+        <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
       </div>
 
       {/* EBENE 3: NEF 1, NEF 2, ITW 1 */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 font-mono text-[10px] font-bold text-sky-300">
+          <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 font-mono text-[10px] font-bold text-sky-800 dark:text-sky-300">
             EBENE 3
           </span>
-          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-300">
+          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
             Notarzteinsatzfahrzeuge & Intensivtransport (NEF 1–2 · ITW 1)
           </h2>
         </div>
@@ -530,16 +530,16 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
 
       {/* Verbindungslinie */}
       <div className="flex justify-center" aria-hidden="true">
-        <div className="w-px h-6 bg-slate-700" />
+        <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
       </div>
 
       {/* EBENE 4: RTW 1–4 & KTW 1 */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300">
+          <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
             EBENE 4
           </span>
-          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-300">
+          <h2 className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
             Rettungswagen & Krankentransport (RTW 1–4 · KTW 1)
           </h2>
         </div>
@@ -554,22 +554,22 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-4 border-b border-slate-800 flex items-start justify-between gap-3">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
               <div>
-                <div className="text-[11px] font-mono text-rose-400">
+                <div className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
                   {editingSlot.shortCode} · {editingSlot.rdRef}
                 </div>
-                <h3 className="font-display text-lg font-semibold text-white">
+                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   {editingSlot.title}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">{editingSlot.duties}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{editingSlot.duties}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingSlot(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -580,7 +580,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
               className="flex-1 overflow-y-auto p-5 space-y-4"
             >
               {modalError && (
-                <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+                <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                   {modalError}
                 </div>
               )}
@@ -588,11 +588,11 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
               {/* Schnellwahl: Eingestempelte & Registrierte Kollegen */}
               {(clockedInUsers.length > 0 || registeredUsers.length > 0) && (
                 <div className="space-y-2">
-                  <div className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <div className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>Kollegen direkt auswählen</span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-lg border border-slate-800 bg-slate-950">
+                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
                     {registeredUsers.map((u) => {
                       const active =
                         draftName.trim().toLowerCase() === u.rpName.trim().toLowerCase();
@@ -607,8 +607,8 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                           }}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors ${
                             active
-                              ? 'border-rose-500 bg-rose-500/20 text-white font-semibold'
-                              : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-500/20 text-slate-900 dark:text-white font-semibold'
+                              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-950 dark:hover:text-white'
                           }`}
                         >
                           {u.clockedIn && (
@@ -618,7 +618,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                             />
                           )}
                           <span>{u.rpName}</span>
-                          {u.rank && <span className="text-[10px] text-slate-400">· {u.rank}</span>}
+                          {u.rank && <span className="text-[10px] text-slate-600 dark:text-slate-400">· {u.rank}</span>}
                         </button>
                       );
                     })}
@@ -628,7 +628,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Name / Einsatzkraft
                   </label>
                   <input
@@ -640,11 +640,11 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                     }}
                     placeholder="z. B. Dr. Anna Weber"
                     maxLength={64}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Qualifikation / Dienstgrad
                   </label>
                   <input
@@ -653,13 +653,13 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                     onChange={(e) => setDraftRank(e.target.value)}
                     placeholder="z. B. Notarzt, NotSan, RS"
                     maxLength={48}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Hinweis / Funkrufname (optional)
                 </label>
                 <input
@@ -668,17 +668,17 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                   onChange={(e) => setDraftNote(e.target.value)}
                   placeholder="z. B. Rufbereitschaft, Schockraum-Team, 12h-Schicht"
                   maxLength={120}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
                 />
               </div>
 
-              <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 {roster.assignments[editingSlot.slotId]?.name ? (
                   <button
                     type="button"
                     disabled={saving}
                     onClick={() => void handleClearSingleSlot()}
-                    className="px-3 py-2 rounded-lg border border-red-800/70 bg-red-950/40 hover:bg-red-900/50 text-xs font-medium text-red-200 whitespace-nowrap"
+                    className="px-3 py-2 rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 text-xs font-medium text-red-800 dark:text-red-200 whitespace-nowrap"
                   >
                     Position freigeben
                   </button>
@@ -690,7 +690,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingSlot(null)}
-                    className="px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                    className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
                   >
                     Abbrechen
                   </button>
@@ -717,22 +717,22 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 p-5 space-y-4"
+            className="w-full max-w-md rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-4"
           >
-            <div className="flex items-center gap-2 text-red-400">
+            <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
               <Stethoscope className="w-5 h-5" />
-              <h3 className="font-display text-base font-semibold text-white">
+              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                 Gesamte RD-Fahrzeugeinteilung leeren?
               </h3>
             </div>
-            <p className="text-xs text-slate-300">
+            <p className="text-xs text-slate-700 dark:text-slate-300">
               Alle eingetragenen Besatzungen (LNA, OrgL RD, NA, NEF, ITW, RTW und KTW) werden für den Schichtwechsel zurückgesetzt.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmClear(false)}
-                className="px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
               >
                 Abbrechen
               </button>

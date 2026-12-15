@@ -62,9 +62,9 @@ const QUICK_KEYWORDS = [
 ];
 
 const VEHICLE_STATUS_TEXT: Record<VehicleRecord['status'], { label: string; color: string }> = {
-  einsatzbereit: { label: 'S2 Frei', color: 'text-emerald-400' },
-  im_einsatz: { label: 'S4 Einsatz', color: 'text-amber-400' },
-  ausser_dienst: { label: 'S6 a. D.', color: 'text-slate-400' },
+  einsatzbereit: { label: 'S2 Frei', color: 'text-emerald-600 dark:text-emerald-400' },
+  im_einsatz: { label: 'S4 Einsatz', color: 'text-amber-600 dark:text-amber-400' },
+  ausser_dienst: { label: 'S6 a. D.', color: 'text-slate-600 dark:text-slate-400' },
 };
 
 export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
@@ -239,10 +239,10 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
       {/* Kopfzeile Leitstelle */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
+          <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
             Leitstelle & FME-Alarmierung
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
             Disponent: {currentUserName} · Einsatz anlegen, Fahrzeuge auswählen und Besatzungen direkt über den Funkmeldeempfänger alarmieren.
           </p>
         </div>
@@ -259,16 +259,16 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           <button
             type="button"
             onClick={handleTestFme}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap"
           >
-            <Volume2 className="w-3.5 h-3.5 text-amber-400" />
+            <Volume2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>FME-Melder testen</span>
           </button>
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Aktualisieren</span>
@@ -281,16 +281,16 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
         {/* Linke Spalte: Einsatz anlegen & Fahrzeuge disponieren */}
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="xl:col-span-7 rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-5"
+          className="xl:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-5"
         >
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-2">
-              <BellRing className="w-4 h-4 text-amber-400 shrink-0" />
-              <h2 className="text-sm font-semibold text-white">
+              <BellRing className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Neuen Einsatz disponieren & alarmieren
               </h2>
             </div>
-            <span className="text-xs text-slate-400 font-mono tabular-nums">
+            <span className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
               {selectedVehicles.length} Kfz · {totalTargetedCrew} Kräfte
             </span>
           </div>
@@ -299,8 +299,8 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
             <div
               className={`rounded-lg border px-3.5 py-2.5 text-xs ${
                 feedback.type === 'ok'
-                  ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-200'
-                  : 'border-red-700/60 bg-red-950/40 text-red-200'
+                  ? 'border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                  : 'border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200'
               }`}
             >
               {feedback.text}
@@ -311,7 +311,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           <div className="space-y-2">
             <label
               htmlFor="lst-keyword"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
               Einsatzstichwort
             </label>
@@ -323,7 +323,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="z. B. Feuer 2 · Wohnungsbrand"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               {QUICK_KEYWORDS.map((kw) => {
@@ -335,8 +335,8 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                     onClick={() => setKeyword(kw)}
                     className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors ${
                       active
-                        ? 'border-amber-500 bg-amber-500/20 text-amber-300'
-                        : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 hover:text-white'
+                        ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     {kw.split(' · ')[0]}
@@ -351,7 +351,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
             <div className="space-y-1.5">
               <label
                 htmlFor="lst-location"
-                className="block text-xs font-medium text-slate-300"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
                 Einsatzort / Straße / Objekt
               </label>
@@ -363,14 +363,14 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="z. B. Venloer Straße 240, Köln-Ehrenfeld"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="lst-preset"
-                className="block text-xs font-medium text-slate-300"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
                 Kölner Objekt-Vorlage (optional)
               </label>
@@ -378,7 +378,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                 id="lst-preset"
                 value=""
                 onChange={(e) => handlePresetLocation(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
                 <option value="">Objekt auswählen...</option>
                 {COLOGNE_LOCATION_PRESETS.map((p) => (
@@ -393,17 +393,17 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           {/* Sondersignal & Funkkanal */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div className="space-y-1.5">
-              <div className="text-xs font-medium text-slate-300">
+              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Alarmierungsart / Sondersignal
               </div>
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-950 border border-slate-800">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setPriority('sosi')}
                   className={`py-1.5 px-2.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                     priority === 'sosi'
                       ? 'bg-red-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   Mit Sonderrechten (SoSi)
@@ -414,7 +414,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                   className={`py-1.5 px-2.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                     priority === 'info'
                       ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   Ohne SoSi / Info
@@ -425,7 +425,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
             <div className="space-y-1.5">
               <label
                 htmlFor="lst-radio"
-                className="block text-xs font-medium text-slate-300"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
                 Funkgruppe / Kanal
               </label>
@@ -435,7 +435,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                 maxLength={64}
                 value={radioChannel}
                 onChange={(e) => setRadioChannel(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
           </div>
@@ -444,7 +444,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           <div className="space-y-1.5">
             <label
               htmlFor="lst-details"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
               Lagemeldung / Zusatzinfos für den Melder (optional)
             </label>
@@ -455,21 +455,21 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder="z. B. Starke Rauchentwicklung im 2. OG, Anrufer meldet vermisste Person, Zufahrt über Hinterhof."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
           {/* Fahrzeugauswahl mit live aufgesessener Besatzung */}
-          <div className="space-y-2.5 pt-1 border-t border-slate-800">
+          <div className="space-y-2.5 pt-1 border-t border-slate-200 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-white">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
                 Fahrzeuge auswählen — alle aufgesessenen Kräfte erhalten den FME-Alarm
               </div>
               <div className="flex items-center gap-2 text-[11px]">
                 <button
                   type="button"
                   onClick={selectAllFreeVehicles}
-                  className="text-amber-400 hover:text-amber-300 font-medium"
+                  className="text-amber-600 dark:text-amber-400 hover:text-amber-300 font-medium"
                 >
                   Alle freien (S2) wählen
                 </button>
@@ -479,7 +479,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedVehicleIds([])}
-                      className="text-slate-400 hover:text-white"
+                      className="text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     >
                       Auswahl leeren
                     </button>
@@ -489,7 +489,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
             </div>
 
             {vehicles.length === 0 ? (
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-xs text-slate-400">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-xs text-slate-600 dark:text-slate-400">
                 Noch keine Fahrzeuge angelegt. Lege zuerst ein Fahrzeug unter „Kfz anlegen“ an.
               </div>
             ) : (
@@ -504,8 +504,8 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                       onClick={() => toggleVehicle(veh.id)}
                       className={`text-left rounded-lg border p-3 transition-colors space-y-1.5 ${
                         selected
-                          ? 'border-red-500 bg-red-950/30 ring-1 ring-red-500/40'
-                          : 'border-slate-800 bg-slate-950 hover:border-slate-700'
+                          ? 'border-red-500 bg-red-50 dark:bg-red-950/30 ring-1 ring-red-500/40'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-slate-300 hover:dark:border-slate-700'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -513,14 +513,14 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                           <div className="flex items-center gap-1.5">
                             <Truck
                               className={`w-3.5 h-3.5 shrink-0 ${
-                                selected ? 'text-red-400' : 'text-slate-400'
+                                selected ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-400'
                               }`}
                             />
-                            <span className="text-xs font-semibold text-white truncate">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                               {veh.callsign}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
                             <span>{veh.vehicleType || 'Einsatzfahrzeug'}</span>
                             <span aria-hidden="true">·</span>
                             <span className={st.color}>{st.label}</span>
@@ -531,7 +531,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                           className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                             selected
                               ? 'border-red-500 bg-red-600 text-white'
-                              : 'border-slate-700 bg-slate-900 text-transparent'
+                              : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-transparent'
                           }`}
                         >
                           <Check className="w-3.5 h-3.5" />
@@ -542,7 +542,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                         const crewList = veh.crew ?? [];
                         const maxSeats = veh.maxCrew ?? 6;
                         return (
-                          <div className="pt-1 border-t border-slate-800/80 flex items-start gap-1.5 text-[11px]">
+                          <div className="pt-1 border-t border-slate-200/80 dark:border-slate-800/80 flex items-start gap-1.5 text-[11px]">
                             <Users className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
                             <div className="min-w-0">
                               {crewList.length === 0 ? (
@@ -550,8 +550,8 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                                   Unbesetzt (0/{maxSeats})
                                 </span>
                               ) : (
-                                <span className="text-slate-200 leading-snug block truncate">
-                                  <span className="font-mono tabular-nums text-amber-300 mr-1">
+                                <span className="text-slate-800 dark:text-slate-200 leading-snug block truncate">
+                                  <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300 mr-1">
                                     {crewList.length}/{maxSeats}
                                   </span>
                                   {crewList.map((m) => m.name).join(', ')}
@@ -569,13 +569,13 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           </div>
 
           {/* Option + Auslöse-Button */}
-          <div className="pt-2 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={setVehiclesToInUse}
                 onChange={(e) => setSetVehiclesToInUse(e.target.checked)}
-                className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                className="rounded border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-950 text-amber-500 focus:ring-amber-500"
               />
               <span>Alarmierte Fahrzeuge automatisch auf S4 (Im Einsatz) setzen</span>
             </label>
@@ -596,23 +596,23 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
         </form>
 
         {/* Rechte Spalte: Laufende Einsätze & FME-Quittierungen */}
-        <section className="xl:col-span-5 rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <section className="xl:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-2">
-              <Radio className="w-4 h-4 text-amber-400 shrink-0" />
-              <h2 className="text-sm font-semibold text-white">
+              <Radio className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Einsatzliste & Quittierungen
               </h2>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setAlarmFilter('active')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
                   alarmFilter === 'active'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Aktiv ({activeAlarms.length})
@@ -622,8 +622,8 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                 onClick={() => setAlarmFilter('all')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
                   alarmFilter === 'all'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Alle ({alarms.length})
@@ -632,13 +632,13 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           </div>
 
           {visibleAlarms.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-6 text-center space-y-2">
-              <div className="text-sm font-medium text-slate-200">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 p-6 text-center space-y-2">
+              <div className="text-sm font-medium text-slate-800 dark:text-slate-200">
                 {alarmFilter === 'active'
                   ? 'Aktuell keine offenen Leitstellen-Einsätze'
                   : 'Noch keine Einsätze alarmiert'}
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 Wähle links Stichwort, Einsatzort und Fahrzeuge aus und löse die Alarmierung aus.
               </p>
             </div>
@@ -661,15 +661,15 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                     className={`rounded-lg border p-3.5 space-y-2.5 ${
                       isActive
                         ? alarm.priority === 'sosi'
-                          ? 'border-red-700/60 bg-slate-950'
-                          : 'border-amber-700/60 bg-slate-950'
-                        : 'border-slate-800 bg-slate-950/60 opacity-80'
+                          ? 'border-red-300 dark:border-red-700/60 bg-slate-50 dark:bg-slate-950'
+                          : 'border-amber-300 dark:border-amber-700/60 bg-slate-50 dark:bg-slate-950'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 opacity-80'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 font-mono tabular-nums">
-                          <span className="text-amber-400 font-semibold">{alarm.alarmNumber}</span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                          <span className="text-amber-600 dark:text-amber-400 font-semibold">{alarm.alarmNumber}</span>
                           <span aria-hidden="true">·</span>
                           <span>{timeStr}</span>
                           <span aria-hidden="true">·</span>
@@ -677,8 +677,8 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                             className={
                               isActive
                                 ? alarm.priority === 'sosi'
-                                  ? 'text-red-400 font-semibold'
-                                  : 'text-amber-300 font-semibold'
+                                  ? 'text-red-600 dark:text-red-400 font-semibold'
+                                  : 'text-amber-800 dark:text-amber-300 font-semibold'
                                 : 'text-slate-500'
                             }
                           >
@@ -689,7 +689,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                               : 'Beendet'}
                           </span>
                         </div>
-                        <div className="text-sm font-semibold text-white mt-0.5 break-words">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5 break-words">
                           {alarm.keyword}
                         </div>
                       </div>
@@ -708,26 +708,26 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                           }}
                           title="Eintrag entfernen"
                           aria-label="Einsatz aus Liste entfernen"
-                          className="p-1.5 rounded border border-slate-800 text-slate-500 hover:text-red-400 hover:border-red-900 transition-colors"
+                          className="p-1.5 rounded border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-red-400 hover:border-red-900 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
 
-                    <div className="text-xs text-slate-300 flex items-start gap-1.5">
+                    <div className="text-xs text-slate-700 dark:text-slate-300 flex items-start gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
                       <span className="break-words">{alarm.location}</span>
                     </div>
 
                     {alarm.details && (
-                      <p className="text-xs text-slate-400 leading-relaxed break-words">
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed break-words">
                         {alarm.details}
                       </p>
                     )}
 
                     {/* Alarmierte Fahrzeuge */}
-                    <div className="text-[11px] text-slate-300">
+                    <div className="text-[11px] text-slate-700 dark:text-slate-300">
                       <span className="text-slate-500">Kfz: </span>
                       <span className="font-medium">
                         {alarm.vehicles.map((v) => v.callsign).join(' · ')}
@@ -735,9 +735,9 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                     </div>
 
                     {/* Aufgesessene Empfänger & Quittierungsstatus */}
-                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                    <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">
+                        <span className="text-slate-600 dark:text-slate-400">
                           FME-Empfänger ({alarm.acks.length}/{alarm.recipients.length} quittiert)
                         </span>
                         <span className="text-slate-500">Disponent: {alarm.dispatchedByName}</span>
@@ -763,13 +763,13 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                                 key={`${rec.vehicleId}_${rec.name}_${idx}`}
                                 className="flex items-center justify-between gap-2 text-[11px]"
                               >
-                                <span className="text-slate-200 truncate">
+                                <span className="text-slate-800 dark:text-slate-200 truncate">
                                   {rec.rank ? `${rec.rank} ` : ''}
                                   {rec.name}{' '}
                                   <span className="text-slate-500">({rec.vehicleCallsign})</span>
                                 </span>
                                 {acked ? (
-                                  <span className="inline-flex items-center gap-1 text-emerald-400 font-mono tabular-nums shrink-0">
+                                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-mono tabular-nums shrink-0">
                                     <CheckCircle2 className="w-3 h-3" />
                                     <span>
                                       {ackRecord
@@ -781,7 +781,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                                     </span>
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 text-amber-400 shrink-0">
+                                  <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 shrink-0">
                                     <Clock className="w-3 h-3" />
                                     <span>Offen</span>
                                   </span>
@@ -795,11 +795,11 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
 
                     {/* Aktionen für laufende Einsätze */}
                     {isActive && (
-                      <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+                      <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => onAdoptIntoMonitor(alarm)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-semibold text-amber-300 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-semibold text-amber-800 dark:text-amber-300 transition-colors"
                         >
                           <ShieldAlert className="w-3.5 h-3.5" />
                           <span>In ASÜ übernehmen</span>
@@ -815,9 +815,9 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
                               setBusyAlarmId(null);
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] font-medium text-slate-200 transition-colors disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-800 dark:text-slate-200 transition-colors disabled:opacity-50"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           <span>Einsatz beenden (Kfz S2)</span>
                         </button>
                       </div>
@@ -838,7 +838,7 @@ export const LeitstelleView: React.FC<LeitstelleViewProps> = ({
           aria-label="Standardisierte Notrufabfrage"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto"
         >
-          <div className="w-full max-w-4xl my-6 rounded-2xl border border-slate-700 bg-slate-950 p-5 md:p-6 shadow-2xl">
+          <div className="w-full max-w-4xl my-6 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-5 md:p-6 shadow-2xl">
             <NotrufabfrageView
               vehicles={vehicles}
               initialLocation={location}

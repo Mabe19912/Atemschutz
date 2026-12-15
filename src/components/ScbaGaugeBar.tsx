@@ -26,7 +26,7 @@ export const ScbaGaugeBar: React.FC<ScbaGaugeBarProps> = ({
   }
 
   return (
-    <div className="relative h-2.5 w-full rounded-sm bg-slate-800 overflow-hidden">
+    <div className="relative h-2.5 w-full rounded-sm bg-slate-100 dark:bg-slate-800 overflow-hidden">
       <div
         className={`h-full transition-all duration-300 ${fillClass}`}
         style={{ width: `${pct}%` }}

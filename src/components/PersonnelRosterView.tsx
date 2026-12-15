@@ -292,10 +292,10 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-xl font-semibold text-white">
+          <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
             AGT-Personalstamm & G26.3 Überwachung (BF Köln)
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Atemschutzgeräteträger & Personal der Berufsfeuerwehr Köln · Administratoren können Mitarbeiter vollständig bearbeiten, löschen oder dem UKK Köln zuweisen
           </p>
         </div>
@@ -305,7 +305,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
             <button
               type="button"
               onClick={onResetDemoRoster}
-              className="px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
+              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
             >
               BF-Köln-Beispielkader laden
             </button>
@@ -326,7 +326,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   confirmClearAll
                     ? 'border-red-500 bg-red-600 text-white hover:bg-red-500'
-                    : 'border-red-500/40 bg-red-950/30 text-red-300 hover:bg-red-950/60'
+                    : 'border-red-500/40 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/60'
                 }`}
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -348,12 +348,12 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-4 py-2.5 text-xs text-red-200">
+        <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-xs text-red-800 dark:text-red-200">
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200">
+        <div className="rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
           {notice}
         </div>
       )}
@@ -361,11 +361,11 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
       {showAddForm && (
         <form
           onSubmit={handleAdd}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4"
+          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Organisation</label>
+              <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Organisation</label>
               <select
                 value={org}
                 onChange={(e) => {
@@ -382,14 +382,14 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                     setRank('Brandmeister');
                   }
                 }}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
                 <option value="bf">BF Köln</option>
                 <option value="ukk">UKK Köln</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Name (Einsatzkraft)</label>
+              <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Name (Einsatzkraft)</label>
               <input
                 type="text"
                 required
@@ -397,11 +397,11 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="z. B. Max Mustermann"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">
+              <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
                 {org === 'ukk' ? 'RD-Funktion / Rang' : 'Dienstgrad'}
               </label>
               <input
@@ -410,18 +410,18 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                 maxLength={48}
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Wache / Standort</label>
+              <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Wache / Standort</label>
               <input
                 type="text"
                 required
                 maxLength={64}
                 value={station}
                 onChange={(e) => setStation(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
           </div>
@@ -429,30 +429,30 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
           {org === 'bf' ? (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">G26.3 gültig bis</label>
+                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">G26.3 gültig bis</label>
                 <input
                   type="date"
                   required
                   value={g263ValidUntil}
                   onChange={(e) => setG263ValidUntil(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Letzte Belastungsübung</label>
+                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Letzte Belastungsübung</label>
                 <input
                   type="date"
                   value={lastDrillDate}
                   onChange={(e) => setLastDrillDate(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Standard-Gerät</label>
+                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Standard-Gerät</label>
                 <select
                   value={defaultScbaType}
                   onChange={(e) => setDefaultScbaType(e.target.value as ScbaType)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 >
                   {Object.values(SCBA_SPECS).map((s) => (
                     <option key={s.id} value={s.id}>
@@ -478,11 +478,11 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
             />
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
             >
               Abbrechen
             </button>
@@ -499,17 +499,17 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
       {/* Search & Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-600 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Name, Dienstgrad oder Wache suchen..."
-            className="w-full rounded-lg border border-slate-800 bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800">
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           {(
             [
               ['all', 'Alle'],
@@ -523,8 +523,8 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
               onClick={() => setStatusFilter(k)}
               className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                 statusFilter === k
-                  ? 'bg-slate-800 text-white'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               {label}
@@ -534,16 +534,16 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
       </div>
 
       {/* BF Table */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
+          <div className="p-10 text-center text-sm text-slate-600 dark:text-slate-400">
             Keine BF-Einsatzkräfte gefunden. Füge oben neue Atemschutzgeräteträger hinzu.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400 bg-slate-950/60">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-50/60 dark:bg-slate-950/60">
                   <th className="py-3 px-4">Name</th>
                   <th className="py-3 px-4">Dienstgrad</th>
                   <th className="py-3 px-4">Wache</th>
@@ -554,29 +554,29 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                   {isAdmin && <th className="py-3 px-4 text-right">Admin-Aktionen</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 text-xs">
+              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
                 {filtered.map((ff) => (
-                  <tr key={ff.id} className="hover:bg-slate-800/40">
-                    <td className="py-3 px-4 font-medium text-white">{ff.name}</td>
-                    <td className="py-3 px-4 text-slate-300">{ff.rank}</td>
-                    <td className="py-3 px-4 text-slate-300">{ff.station}</td>
-                    <td className="py-3 px-4 font-mono tabular-nums text-slate-300">
+                  <tr key={ff.id} className="hover:bg-slate-200/40 dark:hover:bg-slate-800/40">
+                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-white">{ff.name}</td>
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ff.rank}</td>
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ff.station}</td>
+                    <td className="py-3 px-4 font-mono tabular-nums text-slate-700 dark:text-slate-300">
                       {ff.g263ValidUntil}
                     </td>
-                    <td className="py-3 px-4 font-mono tabular-nums text-slate-400">
+                    <td className="py-3 px-4 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                       {ff.lastDrillDate}
                     </td>
-                    <td className="py-3 px-4 text-slate-300">
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
                       {SCBA_SPECS[ff.defaultScbaType]?.shortLabel || ff.defaultScbaType}
                     </td>
                     <td className="py-3 px-4">
                       <span
                         className={
                           ff.status === 'ready'
-                            ? 'text-emerald-400 font-medium'
+                            ? 'text-emerald-600 dark:text-emerald-400 font-medium'
                             : ff.status === 'locked'
-                            ? 'text-red-400 font-medium'
-                            : 'text-amber-400 font-medium'
+                            ? 'text-red-600 dark:text-red-400 font-medium'
+                            : 'text-amber-600 dark:text-amber-400 font-medium'
                         }
                       >
                         {STATUS_TEXT[ff.status]}
@@ -589,7 +589,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                             type="button"
                             onClick={() => handleQuickMoveFfToUkk(ff)}
                             title="Zu UKK Köln zuweisen"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-rose-700/60 bg-rose-950/40 hover:bg-rose-900/60 text-[11px] font-medium text-rose-200 transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-rose-300 dark:border-rose-700/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-[11px] font-medium text-rose-800 dark:text-rose-200 transition-colors"
                           >
                             <HeartPulse className="w-3 h-3" />
                             <span>→ UKK</span>
@@ -598,7 +598,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                             type="button"
                             onClick={() => openEditFf(ff)}
                             title="Mitarbeiter bearbeiten"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-[11px] font-medium text-sky-800 dark:text-sky-200 transition-colors"
                           >
                             <Pencil className="w-3 h-3" />
                             <span>Bearbeiten</span>
@@ -607,12 +607,12 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                             type="button"
                             onClick={() => toggleStatus(ff)}
                             title={ff.status === 'ready' ? 'Sperren' : 'Freigeben'}
-                            className="p-1.5 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                            className="p-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors"
                           >
                             {ff.status === 'ready' ? (
-                              <UserX className="w-3.5 h-3.5 text-amber-400" />
+                              <UserX className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                             ) : (
-                              <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+                              <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                             )}
                           </button>
                           {confirmDeleteFfId === ff.id ? (
@@ -631,7 +631,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteFfId(null)}
-                                className="px-1.5 py-1 rounded border border-slate-700 bg-slate-800 text-[11px] text-slate-300"
+                                className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300"
                               >
                                 Nein
                               </button>
@@ -641,7 +641,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                               type="button"
                               onClick={() => setConfirmDeleteFfId(ff.id)}
                               title="Entfernen"
-                              className="p-1.5 rounded-md border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300 transition-colors"
+                              className="p-1.5 rounded-md border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-800 dark:text-red-300 transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -659,13 +659,13 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
 
       {/* Registrierte BF RP-Nutzer */}
       {registeredUsers.length > 0 && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-white">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Registrierte Mitarbeiter · Berufsfeuerwehr Köln ({registeredUsers.length})
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 Alle registrierten BF-Konten sind direkt in Einsätzen & auf der DRAGER REGIS 300 Tafel verfügbar. Administratoren können Mitarbeiter vollständig bearbeiten, löschen oder direkt dem UKK Köln zuweisen.
               </p>
             </div>
@@ -673,7 +673,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400 bg-slate-950/60">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-50/60 dark:bg-slate-950/60">
                   <th className="py-2.5 px-4">RP-Name</th>
                   <th className="py-2.5 px-4">Dienstgrad</th>
                   <th className="py-2.5 px-4">Wache</th>
@@ -681,29 +681,29 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                   {isAdmin && <th className="py-2.5 px-4 text-right">Admin-Aktionen</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
                 {registeredUsers.map((u) => {
                   const isSelf = u.id === rpUser?.id;
                   return (
-                    <tr key={u.id} className="hover:bg-slate-800/30">
-                      <td className="py-2.5 px-4 font-medium text-white">
+                    <tr key={u.id} className="hover:bg-slate-200/30 dark:hover:bg-slate-800/30">
+                      <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-white">
                         {u.rpName}
                         {isAdminOrHigher(u.role) && (
                           <span
                             className={`ml-1.5 text-[10px] font-mono ${
-                              u.role === 'superadmin' ? 'text-violet-300' : 'text-amber-300'
+                              u.role === 'superadmin' ? 'text-violet-800 dark:text-violet-300' : 'text-amber-800 dark:text-amber-300'
                             }`}
                           >
                             ({getUserRoleLabel(u.role)})
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-slate-300">{u.rank || '—'}</td>
-                      <td className="py-2.5 px-4 text-slate-300">{u.station || 'Feuerwache 2'}</td>
+                      <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300">{u.rank || '—'}</td>
+                      <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300">{u.station || 'Feuerwache 2'}</td>
                       <td className="py-2.5 px-4">
                         <span
                           className={
-                            u.clockedIn ? 'text-emerald-400 font-medium' : 'text-slate-400'
+                            u.clockedIn ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-600 dark:text-slate-400'
                           }
                         >
                           {u.clockedIn ? 'Eingestempelt (Im Dienst)' : 'Registriert (Verfügbar)'}
@@ -717,7 +717,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                               disabled={busyUserId === u.id}
                               onClick={() => void handleQuickMoveRpUserToUkk(u)}
                               title="Zu UKK Köln zuweisen"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-700/60 bg-rose-950/40 hover:bg-rose-900/60 disabled:opacity-50 text-[11px] font-medium text-rose-200 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-300 dark:border-rose-700/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 disabled:opacity-50 text-[11px] font-medium text-rose-800 dark:text-rose-200 transition-colors"
                             >
                               <HeartPulse className="w-3 h-3" />
                               <span>→ UKK</span>
@@ -725,7 +725,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingRpUser(u)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[11px] font-medium text-sky-200 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-[11px] font-medium text-sky-800 dark:text-sky-200 transition-colors"
                             >
                               <Pencil className="w-3 h-3" />
                               <span>Bearbeiten</span>
@@ -738,8 +738,8 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                                 title="Spieler ausstempeln, aus Fahrzeugen entfernen und sofort abmelden"
                                 className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-50 ${
                                   u.clockedIn
-                                    ? 'border-amber-500/60 bg-amber-950/50 hover:bg-amber-900/70 text-amber-200'
-                                    : 'border-slate-700 bg-slate-950 hover:border-amber-600/50 hover:bg-amber-950/40 hover:text-amber-200 text-slate-300'
+                                    ? 'border-amber-500/60 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/70 text-amber-800 dark:text-amber-200'
+                                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-amber-600/50 hover:bg-amber-100 dark:hover:bg-amber-950/40 hover:text-amber-200 text-slate-700 dark:text-slate-300'
                                 }`}
                               >
                                 <LogOut className="w-3 h-3" />
@@ -760,7 +760,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteUserId(null)}
-                                    className="px-1.5 py-1 rounded border border-slate-700 bg-slate-800 text-[11px] text-slate-300"
+                                    className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300"
                                   >
                                     Nein
                                   </button>
@@ -770,7 +770,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                                   type="button"
                                   onClick={() => setConfirmDeleteUserId(u.id)}
                                   title="Mitarbeiter löschen"
-                                  className="p-1.5 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300 transition-colors"
+                                  className="p-1.5 rounded border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-800 dark:text-red-300 transition-colors"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -790,20 +790,20 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
       {/* Edit Firefighter Modal (BF fields or UKK RD Ausbildungen when switched) */}
       {editingFf && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-xl rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="w-full max-w-xl rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 space-y-4 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
-                <div className="text-[11px] font-mono text-sky-400">
+                <div className="text-[11px] font-mono text-sky-600 dark:text-sky-400">
                   Einsatzkraft vollständig bearbeiten
                 </div>
-                <h3 className="font-display text-lg font-semibold text-white mt-0.5">
+                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white mt-0.5">
                   {editingFf.name}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingFf(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800"
                 aria-label="Schließen"
               >
                 <X className="w-4 h-4" />
@@ -812,7 +812,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
 
             <form onSubmit={handleSaveEditFf} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Zuweisung zur Organisation
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -821,11 +821,11 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                     onClick={() => setEOrg('bf')}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                       eOrg === 'bf'
-                        ? 'border-amber-500 bg-amber-950/50 text-amber-100'
-                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-100'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
+                    <Building2 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span>BF Köln</span>
                   </button>
                   <button
@@ -833,18 +833,18 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                     onClick={() => setEOrg('ukk')}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                       eOrg === 'ukk'
-                        ? 'border-rose-500 bg-rose-950/50 text-rose-100'
-                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                        ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-100'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <HeartPulse className="w-4 h-4 text-rose-400 shrink-0" />
+                    <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                     <span>UKK Köln</span>
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Name</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Name</label>
                 <input
                   type="text"
                   required
@@ -852,13 +852,13 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                   maxLength={80}
                   value={eName}
                   onChange={(e) => setEName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {eOrg === 'ukk' ? 'RD-Funktion / Rang' : 'Dienstgrad'}
                   </label>
                   <input
@@ -867,11 +867,11 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                     maxLength={48}
                     value={eRank}
                     onChange={(e) => setERank(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Wache / Standort
                   </label>
                   <input
@@ -880,7 +880,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                     maxLength={64}
                     value={eStation}
                     onChange={(e) => setEStation(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
               </div>
@@ -889,38 +889,38 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                         G26.3 gültig bis
                       </label>
                       <input
                         type="date"
                         value={eG263}
                         onChange={(e) => setEG263(e.target.value)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                         Letzte Übung
                       </label>
                       <input
                         type="date"
                         value={eDrill}
                         onChange={(e) => setEDrill(e.target.value)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                         Standard-Gerät
                       </label>
                       <select
                         value={eScba}
                         onChange={(e) => setEScba(e.target.value as ScbaType)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                       >
                         {Object.values(SCBA_SPECS).map((s) => (
                           <option key={s.id} value={s.id}>
@@ -930,11 +930,11 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">Status</label>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Status</label>
                       <select
                         value={eStatus}
                         onChange={(e) => setEStatus(e.target.value as FirefighterStatus)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                       >
                         <option value="ready">Einsatzbereit</option>
                         <option value="training">In Übung</option>
@@ -959,7 +959,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                 />
               )}
 
-              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-800">
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
@@ -967,7 +967,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                     setNotice(`„${editingFf.name}“ wurde entfernt.`);
                     setEditingFf(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-xs font-medium text-red-200 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/60 text-xs font-medium text-red-800 dark:text-red-200 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Löschen</span>
@@ -976,7 +976,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingFf(null)}
-                    className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
                   >
                     Abbrechen
                   </button>

@@ -57,8 +57,8 @@ const STATUS_META: Record<
     label: 'Außer Dienst (S6)',
     short: 'S6 a. D.',
     dot: 'bg-slate-500',
-    cardBorder: 'border-slate-800',
-    activeBtn: 'bg-slate-700 border-slate-500 text-white',
+    cardBorder: 'border-slate-200 dark:border-slate-800',
+    activeBtn: 'bg-slate-200 dark:bg-slate-700 border-slate-500 text-slate-900 dark:text-white',
   },
 };
 
@@ -150,43 +150,43 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
   };
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/90 overflow-hidden">
+    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 overflow-hidden">
       {/* Section Header */}
-      <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <Truck className="w-4 h-4 text-amber-400 shrink-0" />
+          <Truck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
           <div>
-            <h2 className="font-display text-base font-semibold text-white">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
               Fahrzeug-Übersicht & Besatzung (Alle Fahrzeuge auf einen Blick)
             </h2>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
               Mit 1 Klick einsatzbereit melden · Direkt auf jedem Fahrzeug selbst zusteigen oder Personal zuordnen
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="text-xs font-mono text-slate-300">
-            <strong className="text-emerald-400">{readyCount}</strong> / {vehicles.length} Einsatzbereit
+          <span className="text-xs font-mono text-slate-700 dark:text-slate-300">
+            <strong className="text-emerald-600 dark:text-emerald-400">{readyCount}</strong> / {vehicles.length} Einsatzbereit
           </span>
           <button
             type="button"
             onClick={onOpenCreateVehicle}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
           >
-            <Plus className="w-3.5 h-3.5 text-amber-400" />
+            <Plus className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>Kfz anlegen</span>
           </button>
         </div>
       </div>
 
       {feedbackError && (
-        <div className="mx-4 mt-4 rounded-lg border border-red-800 bg-red-950/50 px-3.5 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
+        <div className="mx-4 mt-4 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3.5 py-2 text-xs text-red-800 dark:text-red-200 flex items-center justify-between gap-2">
           <span>{feedbackError}</span>
           <button
             type="button"
             onClick={() => setFeedbackError(null)}
-            className="text-red-300 hover:text-white"
+            className="text-red-800 dark:text-red-300 hover:text-slate-950 dark:hover:text-white"
             aria-label="Fehler schließen"
           >
             <X className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
       )}
 
       {vehicles.length === 0 ? (
-        <div className="p-6 text-center text-xs text-slate-400 space-y-2">
+        <div className="p-6 text-center text-xs text-slate-600 dark:text-slate-400 space-y-2">
           <p>Noch keine Fahrzeuge angelegt.</p>
           <button
             type="button"
@@ -238,7 +238,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
             return (
               <div
                 key={v.id}
-                className={`rounded-xl border bg-slate-950/80 p-3.5 flex flex-col justify-between gap-3 transition-colors ${meta.cardBorder}`}
+                className={`rounded-xl border bg-slate-50/80 dark:bg-slate-950/80 p-3.5 flex flex-col justify-between gap-3 transition-colors ${meta.cardBorder}`}
               >
                 {/* Top: Callsign + Occupancy Badge */}
                 <div className="space-y-2.5">
@@ -246,11 +246,11 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${meta.dot}`} />
-                        <h3 className="font-display text-sm font-semibold text-white truncate">
+                        <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
                           {v.callsign}
                         </h3>
                       </div>
-                      <div className="text-[11px] font-mono text-slate-400 truncate mt-0.5 pl-4">
+                      <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate mt-0.5 pl-4">
                         {v.vehicleType || 'Kfz'} · {v.station} · {v.crewSize}
                       </div>
                     </div>
@@ -258,11 +258,11 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                     <span
                       className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${
                         isFull
-                          ? 'bg-emerald-950/70 border-emerald-700/70 text-emerald-300'
-                          : 'bg-slate-900 border-slate-700 text-slate-200'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-300 dark:border-emerald-700/70 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                       }`}
                     >
-                      <Users className="w-3 h-3 text-amber-400" />
+                      <Users className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                       <span>
                         {crew.length}/{maxCrew}
                       </span>
@@ -289,8 +289,8 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                             isCurrent
                               ? STATUS_META[st].activeBtn
                               : st === 'einsatzbereit'
-                              ? 'border-emerald-800/70 bg-emerald-950/30 hover:bg-emerald-900/50 text-emerald-200'
-                              : 'border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-300'
+                              ? 'border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200'
+                              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           {st === 'einsatzbereit' && isCurrent && (
@@ -303,7 +303,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                   </div>
 
                   {/* Occupancy Progress Bar */}
-                  <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full transition-all duration-300 ${
                         isFull ? 'bg-emerald-500' : 'bg-amber-500'
@@ -315,7 +315,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                   </div>
 
                   {/* Seated Crew List */}
-                  <div className="rounded-lg border border-slate-800/80 bg-slate-900/60 p-2 min-h-[58px]">
+                  <div className="rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/60 p-2 min-h-[58px]">
                     {crew.length === 0 ? (
                       <div className="text-[11px] text-slate-500 py-2 text-center">
                         Noch keine Besatzung eingeteilt
@@ -325,9 +325,9 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                         {crew.map((member, idx) => (
                           <span
                             key={member.id}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 max-w-full"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-[11px] text-slate-900 dark:text-slate-100 max-w-full"
                           >
-                            <span className="font-mono text-[10px] text-amber-400 font-bold">
+                            <span className="font-mono text-[10px] text-amber-600 dark:text-amber-400 font-bold">
                               #{idx + 1}
                             </span>
                             <span className="truncate max-w-[130px]" title={member.name}>
@@ -353,7 +353,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                 </div>
 
                 {/* Bottom Actions: Self-Board + Assign Toggle */}
-                <div className="space-y-2 pt-1 border-t border-slate-800/70">
+                <div className="space-y-2 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
                   <div className="grid grid-cols-2 gap-1.5">
                     {selfName ? (
                       isSelfOnBoard ? (
@@ -361,9 +361,9 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void runAction(v.id, () => onLeaveVehicle(v.id))}
-                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-100 transition-colors disabled:opacity-50"
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-900 dark:text-slate-100 transition-colors disabled:opacity-50"
                         >
-                          <LogOut className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <LogOut className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                           <span className="truncate">Aussteigen</span>
                         </button>
                       ) : (
@@ -395,11 +395,11 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                       }}
                       className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-45 ${
                         isAssignOpen
-                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                          : 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200'
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
                       }`}
                     >
-                      <UserPlus className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <UserPlus className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span className="truncate">{isAssignOpen ? 'Schließen' : 'Zuordnen'}</span>
                     </button>
                   </div>
@@ -415,7 +415,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                         value={selectedCandidate}
                         onChange={(e) => setSelectedCandidate(e.target.value)}
                         aria-label={`Personal für ${v.callsign} auswählen`}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                       >
                         <option value="">Personal auswählen...</option>
                         {availableClockedIn.length > 0 && (
@@ -457,7 +457,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                           value={manualName}
                           onChange={(e) => setManualName(e.target.value)}
                           placeholder="Name der Einsatzkraft..."
-                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />
                       )}
 
@@ -468,9 +468,9 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                           !selectedCandidate ||
                           (selectedCandidate === '__manual__' && manualName.trim().length < 2)
                         }
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-45 text-xs font-semibold text-white transition-colors"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 disabled:opacity-45 text-xs font-semibold text-slate-900 dark:text-white transition-colors"
                       >
-                        <UserPlus className="w-3.5 h-3.5 text-amber-400" />
+                        <UserPlus className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         <span>Auf {v.callsign} einteilen</span>
                       </button>
                     </form>

@@ -405,14 +405,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   return (
     <div className="space-y-6 max-w-3xl mx-auto">
       <div>
-        <h1 className="font-display text-2xl font-semibold text-white">
+        <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">
           {mode === 'user'
             ? 'Benutzer anlegen'
             : mode === 'personnel'
             ? 'Personal anlegen'
             : 'Kfz anlegen'}
         </h1>
-        <p className="text-xs text-slate-400 mt-1">
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
           {mode === 'user'
             ? 'Nur für Administratoren · Neue RP-Benutzer stehen sofort in Einsätzen, Dienstzeiten, Tafel und Benutzerverwaltung bereit.'
             : mode === 'personnel'
@@ -424,15 +424,15 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
       <div>
         {/* Card: Benutzer anlegen (nur Admin) */}
         {mode === 'user' && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3.5">
             <div className="flex items-center gap-2.5">
-              <UserPlus className="w-5 h-5 text-amber-400 shrink-0" />
+              <UserPlus className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   Neuen Benutzer anlegen
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Neue Benutzer sind direkt in allen Einsätzen, der Tafel und der Benutzerverwaltung verfügbar.
                 </p>
               </div>
@@ -441,7 +441,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToAdmin}
-                className="inline-flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 shrink-0"
+                className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-300 shrink-0"
               >
                 <span>Alle ({registeredUsers.length})</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -450,31 +450,31 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           </div>
 
           {!isAdmin ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-2 text-xs text-slate-300">
-              <div className="flex items-center gap-2 font-semibold text-amber-300">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
                 <Shield className="w-4 h-4 shrink-0" />
                 <span>Administratorrechte erforderlich</span>
               </div>
-              <p className="text-slate-400 leading-relaxed">
+              <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                 Das direkte Anlegen von RP-Konten auf dieser Seite ist Administratoren vorbehalten. Neue Einsatzkräfte können sich jederzeit selbst über den Login-Dialog registrieren und stehen sofort danach in allen Einsätzen bereit.
               </p>
             </div>
           ) : (
             <form onSubmit={(e) => void handleCreateUser(e)} className="space-y-3.5">
               {uError && (
-                <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+                <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                   {uError}
                 </div>
               )}
               {uSuccess && (
-                <div className="rounded-lg border border-emerald-800 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200 flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <span>{uSuccess}</span>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   RP-Name (Vor- und Nachname)
                 </label>
                 <input
@@ -485,12 +485,12 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   value={uName}
                   onChange={(e) => setUName(e.target.value)}
                   placeholder="z. B. Max Mustermann"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Startpasswort (mind. 6 Zeichen)
                 </label>
                 <input
@@ -501,14 +501,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   value={uPassword}
                   onChange={(e) => setUPassword(e.target.value)}
                   placeholder="Mindestens 6 Zeichen"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Organisation <span className="text-red-400">*</span>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Organisation <span className="text-red-600 dark:text-red-400">*</span>
                   </label>
                   <select
                     value={uOrg}
@@ -526,20 +526,20 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                         setURank('Brandmeister');
                       }
                     }}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
                     <option value="bf">Berufsfeuerwehr Köln (BF)</option>
                     <option value="ukk">Unfallklinikum Köln (UKK)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Rolle
                   </label>
                   <select
                     value={uRole}
                     onChange={(e) => setURole(normalizeUserRole(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
                     {getAssignableRoleOptions(rpUser?.role).map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -552,7 +552,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Dienstgrad
                   </label>
                   <input
@@ -561,11 +561,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     value={uRank}
                     onChange={(e) => setURank(e.target.value)}
                     placeholder={uOrg === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. BM / HBM'}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {uOrg === 'ukk' ? 'Standort / Wache' : 'Wache'}
                   </label>
                   <input
@@ -574,7 +574,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     value={uStation}
                     onChange={(e) => setUStation(e.target.value)}
                     placeholder={uOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
               </div>
@@ -607,14 +607,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           )}
 
           {/* Compact overview of existing registered users */}
-          <div className="border-t border-slate-800 pt-3.5 space-y-2">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+          <div className="border-t border-slate-200 dark:border-slate-800 pt-3.5 space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Aktive RP-Benutzer ({registeredUsers.length})
             </div>
             {registeredUsers.length === 0 ? (
               <div className="text-xs text-slate-500">Noch keine RP-Benutzer geladen.</div>
             ) : (
-              <div className="max-h-56 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60">
                 {registeredUsers.map((u) => {
                   const isUkk = u.org === 'ukk';
                   return (
@@ -626,15 +626,15 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                         <span
                           className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${
                             isUkk
-                              ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
-                              : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
+                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
                           }`}
                         >
                           {isUkk ? 'UKK' : 'BF'}
                         </span>
-                        <span className="font-medium text-slate-100 truncate">{u.rpName}</span>
+                        <span className="font-medium text-slate-900 dark:text-slate-100 truncate">{u.rpName}</span>
                         {(u.rank || u.station) && (
-                          <span className="text-slate-400 truncate">
+                          <span className="text-slate-600 dark:text-slate-400 truncate">
                             · {[u.rank, u.station].filter(Boolean).join(' / ')}
                           </span>
                         )}
@@ -642,7 +642,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span
                           className={`text-[10px] font-mono ${
-                            u.clockedIn ? 'text-emerald-400' : 'text-slate-500'
+                            u.clockedIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'
                           }`}
                         >
                           {u.clockedIn ? 'Im Dienst' : 'Bereit'}
@@ -658,8 +658,8 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                               title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
                               className={`px-1.5 py-0.5 rounded border text-[10px] font-medium transition-colors disabled:opacity-50 ${
                                 isUkk
-                                  ? 'border-amber-600/50 bg-amber-950/40 text-amber-200 hover:bg-amber-900/60'
-                                  : 'border-rose-600/50 bg-rose-950/40 text-rose-200 hover:bg-rose-900/60'
+                                  ? 'border-amber-600/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                                  : 'border-rose-600/50 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/60'
                               }`}
                             >
                               {isUkk ? '→ BF' : '→ UKK'}
@@ -667,7 +667,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingRpUser(u)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-[10px] font-medium text-sky-800 dark:text-sky-200 transition-colors"
                             >
                               <Pencil className="w-2.5 h-2.5" />
                               <span>Bearbeiten</span>
@@ -687,7 +687,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                                   type="button"
                                   onClick={() => setConfirmDeleteUserId(u.id)}
                                   title="Löschen"
-                                  className="p-1 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300"
+                                  className="p-1 rounded border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-800 dark:text-red-300"
                                 >
                                   <Trash2 className="w-2.5 h-2.5" />
                                 </button>
@@ -706,15 +706,15 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
         {/* Card: Fahrzeug anlegen */}
         {mode === 'vehicle' && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3.5">
             <div className="flex items-center gap-2.5">
-              <Truck className="w-5 h-5 text-amber-400 shrink-0" />
+              <Truck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   Neues Fahrzeug anlegen
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Angelegte Fahrzeuge erscheinen unmittelbar im Dropdown der ASÜ-Tafel.
                 </p>
               </div>
@@ -722,7 +722,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             <button
               type="button"
               onClick={onNavigateToVehicles}
-              className="inline-flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 shrink-0"
+              className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-300 shrink-0"
             >
               <span>Fuhrpark ({vehicles.length})</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -731,19 +731,19 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
           <form onSubmit={(e) => void handleCreateVehicle(e)} className="space-y-3.5">
             {vError && (
-              <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+              <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                 {vError}
               </div>
             )}
             {vSuccess && (
-              <div className="rounded-lg border border-emerald-800 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200 flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{vSuccess}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Funkrufname / Fahrzeugname
               </label>
               <input
@@ -754,19 +754,19 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 value={vCallsign}
                 onChange={(e) => setVCallsign(e.target.value)}
                 placeholder="z. B. Florian Köln 2 HLF 3"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Fahrzeugtyp
                 </label>
                 <select
                   value={vType}
                   onChange={(e) => setVType(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 >
                   {VEHICLE_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -776,7 +776,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Wache / Standort
                 </label>
                 <input
@@ -785,14 +785,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   value={vStation}
                   onChange={(e) => setVStation(e.target.value)}
                   placeholder="Feuerwache 2"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Besatzung
                 </label>
                 <input
@@ -801,17 +801,17 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   value={vCrewSize}
                   onChange={(e) => setVCrewSize(e.target.value)}
                   placeholder="z. B. 1/5"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Status
                 </label>
                 <select
                   value={vStatus}
                   onChange={(e) => setVStatus(e.target.value as VehicleStatus)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 >
                   <option value="einsatzbereit">Einsatzbereit (Status 2)</option>
                   <option value="im_einsatz">Im Einsatz (Status 4)</option>
@@ -831,21 +831,21 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           </form>
 
           {/* Compact overview of current fleet */}
-          <div className="border-t border-slate-800 pt-3.5 space-y-2">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+          <div className="border-t border-slate-200 dark:border-slate-800 pt-3.5 space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Aktueller Fuhrpark ({vehicles.length})
             </div>
-            <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
+            <div className="max-h-48 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60">
               {vehicles.map((v) => (
                 <div
                   key={v.id}
                   className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0 truncate">
-                    <span className="font-mono font-semibold text-slate-100">{v.callsign}</span>
-                    <span className="text-slate-400 ml-1.5">· {v.vehicleType}</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{v.callsign}</span>
+                    <span className="text-slate-600 dark:text-slate-400 ml-1.5">· {v.vehicleType}</span>
                   </div>
-                  <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                  <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400 shrink-0">
                     {v.station}
                   </span>
                 </div>
@@ -857,15 +857,15 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
         {/* Card: Personal anlegen */}
         {mode === 'personnel' && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3.5">
             <div className="flex items-center gap-2.5">
-              <Users className="w-5 h-5 text-amber-400 shrink-0" />
+              <Users className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   Neues Personal anlegen (BF Köln / UKK Köln)
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Wähle zwischen Berufsfeuerwehr Köln und Unfallklinikum Köln · Bestehendes Personal kannst du direkt unten bearbeiten.
                 </p>
               </div>
@@ -874,7 +874,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToPersonnel}
-                className="inline-flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 shrink-0"
+                className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-300 shrink-0"
               >
                 <span>Personalstamm ({firefighters.length})</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -884,20 +884,20 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
           <form onSubmit={(e) => void handleCreatePersonnel(e)} className="space-y-3.5">
             {pError && (
-              <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+              <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                 {pError}
               </div>
             )}
             {pSuccess && (
-              <div className="rounded-lg border border-emerald-800 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200 flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{pSuccess}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Organisation <span className="text-red-400">*</span>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Organisation <span className="text-red-600 dark:text-red-400">*</span>
               </label>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -909,18 +909,18 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   }}
                   className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
                     pOrg === 'bf'
-                      ? 'border-amber-500 bg-amber-950/50 text-amber-100 ring-1 ring-amber-500/60'
-                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                      ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-100 ring-1 ring-amber-500/60'
+                      : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
                   }`}
                 >
                   <Building2
                     className={`w-4 h-4 shrink-0 ${
-                      pOrg === 'bf' ? 'text-amber-400' : 'text-slate-400'
+                      pOrg === 'bf' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'
                     }`}
                   />
                   <div>
                     <div className="text-xs font-semibold">Berufsfeuerwehr Köln (BF)</div>
-                    <div className="text-[10px] text-slate-400">Einsatzkräfte & AGT-Personal</div>
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">Einsatzkräfte & AGT-Personal</div>
                   </div>
                 </button>
                 <button
@@ -932,25 +932,25 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   }}
                   className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
                     pOrg === 'ukk'
-                      ? 'border-rose-500 bg-rose-950/50 text-rose-100 ring-1 ring-rose-500/60'
-                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                      ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-100 ring-1 ring-rose-500/60'
+                      : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
                   }`}
                 >
                   <HeartPulse
                     className={`w-4 h-4 shrink-0 ${
-                      pOrg === 'ukk' ? 'text-rose-400' : 'text-slate-400'
+                      pOrg === 'ukk' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'
                     }`}
                   />
                   <div>
                     <div className="text-xs font-semibold">Unfallklinikum Köln (UKK)</div>
-                    <div className="text-[10px] text-slate-400">LNA, NA, NotSan, RettSan & Disponenten</div>
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">LNA, NA, NotSan, RettSan & Disponenten</div>
                   </div>
                 </button>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Name (Vor- und Nachname)
               </label>
               <input
@@ -961,13 +961,13 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 value={pName}
                 onChange={(e) => setPName(e.target.value)}
                 placeholder="z. B. Max Mustermann"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {pOrg === 'ukk' ? 'Qualifikation / Dienstgrad' : 'Dienstgrad'}
                 </label>
                 <input
@@ -977,11 +977,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   value={pRank}
                   onChange={(e) => setPRank(e.target.value)}
                   placeholder={pOrg === 'ukk' ? 'z. B. NotSan / Notarzt / LNA' : 'z. B. Brandmeister'}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {pOrg === 'ukk' ? 'Standort / Wache' : 'Wache / Standort'}
                 </label>
                 <input
@@ -991,7 +991,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   value={pStation}
                   onChange={(e) => setPStation(e.target.value)}
                   placeholder={pOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Feuerwache 2'}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
             </div>
@@ -999,7 +999,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             {pOrg === 'bf' ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     G26.3 gültig bis
                   </label>
                   <input
@@ -1007,28 +1007,28 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     required
                     value={pG263}
                     onChange={(e) => setPG263(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Letzte Belastungsübung
                   </label>
                   <input
                     type="date"
                     value={pLastDrill}
                     onChange={(e) => setPLastDrill(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Standard-Gerät
                   </label>
                   <select
                     value={pScbaType}
                     onChange={(e) => setPScbaType(e.target.value as ScbaType)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
                     {Object.values(SCBA_SPECS).map((s) => (
                       <option key={s.id} value={s.id}>
@@ -1065,8 +1065,8 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           </form>
 
           {/* Compact overview of current personnel */}
-          <div className="border-t border-slate-800 pt-3.5 space-y-2">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+          <div className="border-t border-slate-200 dark:border-slate-800 pt-3.5 space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Angelegtes Personal ({firefighters.length})
             </div>
             {firefighters.length === 0 ? (
@@ -1074,7 +1074,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 Noch kein eigenes Personal angelegt. Lege oben den ersten Mitarbeiter an.
               </div>
             ) : (
-              <div className="max-h-60 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
+              <div className="max-h-60 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60">
                 {firefighters.map((ff) => {
                   const isUkk = ff.org === 'ukk';
                   return (
@@ -1086,14 +1086,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                         <span
                           className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${
                             isUkk
-                              ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
-                              : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
+                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
                           }`}
                         >
                           {isUkk ? 'UKK' : 'BF'}
                         </span>
-                        <span className="font-medium text-slate-100 truncate">{ff.name}</span>
-                        <span className="text-slate-400 truncate">
+                        <span className="font-medium text-slate-900 dark:text-slate-100 truncate">{ff.name}</span>
+                        <span className="text-slate-600 dark:text-slate-400 truncate">
                           · {ff.rank} / {ff.station}
                         </span>
                       </div>
@@ -1111,8 +1111,8 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                               title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
                               className={`px-1.5 py-0.5 rounded border text-[10px] font-medium transition-colors ${
                                 isUkk
-                                  ? 'border-amber-600/50 bg-amber-950/40 text-amber-200 hover:bg-amber-900/60'
-                                  : 'border-rose-600/50 bg-rose-950/40 text-rose-200 hover:bg-rose-900/60'
+                                  ? 'border-amber-600/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                                  : 'border-rose-600/50 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/60'
                               }`}
                             >
                               {isUkk ? '→ BF' : '→ UKK'}
@@ -1121,7 +1121,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditFf(ff)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-700/60 bg-sky-950/40 hover:bg-sky-900/60 text-[10px] font-medium text-sky-200 transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-[10px] font-medium text-sky-800 dark:text-sky-200 transition-colors"
                           >
                             <Pencil className="w-2.5 h-2.5" />
                             <span>Bearbeiten</span>
@@ -1144,7 +1144,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                                 type="button"
                                 onClick={() => setConfirmDeleteFfId(ff.id)}
                                 title="Löschen"
-                                className="p-1 rounded border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-red-300"
+                                className="p-1 rounded border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-800 dark:text-red-300"
                               >
                                 <Trash2 className="w-2.5 h-2.5" />
                               </button>
@@ -1185,20 +1185,20 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
       {editingFf && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-xl rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="w-full max-w-xl rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 space-y-4 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
-                <div className="text-[11px] font-mono text-sky-400">
+                <div className="text-[11px] font-mono text-sky-600 dark:text-sky-400">
                   Personal vollständig bearbeiten
                 </div>
-                <h3 className="font-display text-lg font-semibold text-white mt-0.5">
+                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white mt-0.5">
                   {editingFf.name}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingFf(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800"
                 aria-label="Schließen"
               >
                 <X className="w-4 h-4" />
@@ -1207,7 +1207,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
             <form onSubmit={(e) => void handleSaveEditFf(e)} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Zuweisung zur Organisation
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -1216,11 +1216,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     onClick={() => setEFfOrg('bf')}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                       eFfOrg === 'bf'
-                        ? 'border-amber-500 bg-amber-950/50 text-amber-100'
-                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-100'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
+                    <Building2 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span>BF Köln</span>
                   </button>
                   <button
@@ -1228,18 +1228,18 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     onClick={() => setEFfOrg('ukk')}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                       eFfOrg === 'ukk'
-                        ? 'border-rose-500 bg-rose-950/50 text-rose-100'
-                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                        ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-100'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <HeartPulse className="w-4 h-4 text-rose-400 shrink-0" />
+                    <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                     <span>UKK Köln</span>
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Name</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Name</label>
                 <input
                   type="text"
                   required
@@ -1247,13 +1247,13 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   maxLength={80}
                   value={eFfName}
                   onChange={(e) => setEFfName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {eFfOrg === 'ukk' ? 'RD-Funktion / Rang' : 'Dienstgrad'}
                   </label>
                   <input
@@ -1262,11 +1262,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     maxLength={48}
                     value={eFfRank}
                     onChange={(e) => setEFfRank(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Wache / Standort
                   </label>
                   <input
@@ -1275,15 +1275,15 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     maxLength={64}
                     value={eFfStation}
                     onChange={(e) => setEFfStation(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Status</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Status</label>
                   <select
                     value={eFfStatus}
                     onChange={(e) => setEFfStatus(e.target.value as FirefighterStatus)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                   >
                     <option value="ready">Einsatzbereit</option>
                     <option value="training">
@@ -1299,35 +1299,35 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               {eFfOrg === 'bf' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       G26.3 gültig bis
                     </label>
                     <input
                       type="date"
                       value={eFfG263}
                       onChange={(e) => setEFfG263(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       Letzte Übung
                     </label>
                     <input
                       type="date"
                       value={eFfLastDrill}
                       onChange={(e) => setEFfLastDrill(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       Standard-Gerät
                     </label>
                     <select
                       value={eFfScba}
                       onChange={(e) => setEFfScba(e.target.value as ScbaType)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                     >
                       {Object.values(SCBA_SPECS).map((s) => (
                         <option key={s.id} value={s.id}>
@@ -1353,7 +1353,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 />
               )}
 
-              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-800">
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <div>
                   {onDeleteFirefighter && (
                     <button
@@ -1363,7 +1363,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                         setPSuccess(`Mitarbeiter „${editingFf.name}“ wurde gelöscht.`);
                         setEditingFf(null);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-900/60 bg-red-950/30 hover:bg-red-900/60 text-xs font-medium text-red-200 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/60 text-xs font-medium text-red-800 dark:text-red-200 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Löschen</span>
@@ -1374,7 +1374,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingFf(null)}
-                    className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200"
+                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
                   >
                     Abbrechen
                   </button>

@@ -290,7 +290,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
   if (!unlockToken) {
     return (
       <div className="max-w-lg mx-auto py-10">
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 sm:p-8 space-y-6 shadow-xl">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6 shadow-xl">
           <div className="flex items-start gap-4">
             <div className="w-11 h-11 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-center shrink-0">
               <Lock className="w-5 h-5 text-amber-400" />
@@ -307,7 +307,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
 
           <form onSubmit={(e) => void handleUnlock(e)} className="space-y-4">
             {unlockError && (
-              <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+              <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-200">
                 {unlockError}
               </div>
             )}
@@ -322,7 +322,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
                 value={rpNameInput}
                 onChange={(e) => setRpNameInput(e.target.value)}
                 placeholder="Persönlicher Benutzername"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
 
@@ -335,7 +335,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Persönliches Passwort"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-3 pr-10 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-3 pr-10 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
                 <button
                   type="button"
@@ -358,7 +358,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
             </button>
           </form>
 
-          <div className="pt-3 border-t border-slate-800 flex items-center gap-2 text-[11px] text-slate-500">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 text-[11px] text-slate-500">
             <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span>
               Beim Verlassen der Seite wird die Ansicht automatisch wieder gesperrt.
@@ -393,7 +393,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 text-amber-400" />
               <span>CSV Export</span>
@@ -403,7 +403,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
             type="button"
             onClick={() => void handleRefresh()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-50 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Aktualisieren</span>
@@ -411,7 +411,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
           <button
             type="button"
             onClick={() => void handleLock()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-800/70 bg-red-950/40 hover:bg-red-900/50 text-xs font-medium text-red-200 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 text-xs font-medium text-red-800 dark:text-red-200 transition-colors whitespace-nowrap"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>Sperren</span>
@@ -420,14 +420,14 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
       </div>
 
       {actionError && (
-        <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-2.5 text-xs text-red-200">
+        <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-4 py-2.5 text-xs text-red-200">
           {actionError}
         </div>
       )}
 
       {/* Kennzahlen-Leiste */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-[11px] uppercase tracking-wider text-slate-400">
             Rückmeldungen gesamt
           </div>
@@ -435,7 +435,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
             {stats.total}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-[11px] uppercase tracking-wider text-slate-400">
             Durchschnittsbewertung
           </div>
@@ -446,11 +446,11 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
             <span className="text-xs text-slate-400">/ 5 Sterne</span>
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-[11px] uppercase tracking-wider text-slate-400">
             Häufigstes Urteil zur Bedienung
           </div>
-          <div className="mt-1 text-base font-semibold text-slate-100 truncate">
+          <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
             {stats.topUsability}
           </div>
         </div>
@@ -459,7 +459,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
       {/* Verteilungsübersicht */}
       {stats.total > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Sterne-Verteilung
             </h2>
@@ -469,16 +469,16 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
                 const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
                 return (
                   <div key={stars} className="flex items-center gap-3 text-xs">
-                    <span className="w-16 font-mono tabular-nums text-slate-300 shrink-0">
+                    <span className="w-16 font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
                       {stars} ★
                     </span>
-                    <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                       <div
                         className="h-full bg-amber-400 rounded-full transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="w-12 text-right font-mono tabular-nums text-slate-400 shrink-0">
+                    <span className="w-12 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
                       {count} ({pct}%)
                     </span>
                   </div>
@@ -487,7 +487,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Meistgenutzte Bereiche
             </h2>
@@ -499,14 +499,14 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
                   const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
                   return (
                     <div key={area} className="flex items-center gap-3 text-xs">
-                      <span className="w-40 truncate text-slate-200 shrink-0">{area}</span>
-                      <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <span className="w-40 truncate text-slate-800 dark:text-slate-200 shrink-0">{area}</span>
+                      <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div
                           className="h-full bg-emerald-400 rounded-full transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <span className="w-10 text-right font-mono tabular-nums text-slate-400 shrink-0">
+                      <span className="w-10 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
                         {count}×
                       </span>
                     </div>
@@ -527,7 +527,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Nach Kollege, Bereich, Seite oder Text suchen..."
-            className="w-full rounded-lg border border-slate-800 bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
         <div className="flex items-center gap-1">
@@ -541,7 +541,7 @@ export const FeedbackInboxView: React.FC<FeedbackInboxViewProps> = ({ rpToken })
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-amber-500 text-slate-950 font-semibold'
-                    : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                    : 'border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 {val === 'all' ? 'Alle' : `${val} ★`}

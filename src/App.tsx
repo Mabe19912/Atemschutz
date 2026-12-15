@@ -9,6 +9,8 @@ import {
   BellRing,
   Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   Clock,
   FileArchive,
@@ -26,6 +28,7 @@ import {
   Map as MapIcon,
   Medal,
   Menu,
+  Moon,
   Network,
   PhoneCall,
   Plus,
@@ -33,6 +36,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Sun,
   Truck,
   UserPlus,
   Users,
@@ -192,80 +196,112 @@ type ActiveTab =
 
 type NavSection = 'einsatz' | 'verwaltung';
 
-const NAV_ITEMS: {
-  key: ActiveTab;
+type NavGroupId =
+  | 'bf_leitstelle'
+  | 'bf_lage'
+  | 'bf_wache'
+  | 'ukk_sg3_rd'
+  | 'ukk_gefahr'
+  | 'sg1'
+  | 'sg2'
+  | 'sg3_ukk'
+  | 'personal_dienst'
+  | 'administration';
+
+interface NavGroupMeta {
+  id: NavGroupId;
+  label: string;
+  sgTag?: string;
+}
+
+const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
+  bf_leitstelle: { id: 'bf_leitstelle', label: 'Einsatz & Leitstelle' },
+  bf_lage: { id: 'bf_lage', label: 'Lagekarten & Gefahrstoffe' },
+  bf_wache: { id: 'bf_wache', label: 'Wache & Fahrzeuge' },
+  ukk_sg3_rd: { id: 'ukk_sg3_rd', label: 'Rettungsdienst', sgTag: 'SG 3' },
+  ukk_gefahr: { id: 'ukk_gefahr', label: 'Gefahrstoffe' },
+  sg1: { id: 'sg1', label: 'Feuerwehrschule', sgTag: 'SG 1' },
+  sg2: { id: 'sg2', label: 'Personal & Urkunden', sgTag: 'SG 2' },
+  sg3_ukk: { id: 'sg3_ukk', label: 'UKK Dokumente', sgTag: 'SG 3' },
+  personal_dienst: { id: 'personal_dienst', label: 'Personal & Dienstbetrieb' },
+  administration: { id: 'administration', label: 'Administration & Feedback' },
+};
+
+const BF_LEFT_GROUP_ORDER: NavGroupId[] = ['bf_leitstelle', 'bf_lage', 'bf_wache'];
+const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'personal_dienst', 'administration'];
+const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ukk_sg3_rd', 'ukk_gefahr'];
+const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3_ukk', 'personal_dienst', 'administration'];
+
+type NavItemDef<K extends string> = {
+  key: K;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   section: NavSection;
+  group?: NavGroupId;
   adminOnly?: boolean;
   superAdminOnly?: boolean;
   sg1Only?: boolean;
   sg2Only?: boolean;
-}[] = [
+};
+
+const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   // Linke Taskleiste: Einsatzdienst
   { key: 'home', label: 'Startseite', icon: Home, section: 'einsatz' },
-  { key: 'dispatch', label: 'Leitstelle', icon: BellRing, section: 'einsatz' },
-  { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall, section: 'einsatz' },
-  { key: 'lagekarte_fw', label: 'Lagekarte FW', icon: MapIcon, section: 'einsatz' },
-  { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz' },
-  { key: 'gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz' },
-  { key: 'monitor', label: 'Überwachung', icon: Activity, section: 'einsatz' },
-  { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList, section: 'einsatz' },
-  { key: 'watch_roster', label: 'Wacheinteilung', icon: Network, section: 'einsatz' },
-  { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz' },
-  { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz' },
+  { key: 'dispatch', label: 'Leitstelle', icon: BellRing, section: 'einsatz', group: 'bf_leitstelle' },
+  { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall, section: 'einsatz', group: 'bf_leitstelle' },
+  { key: 'monitor', label: 'Überwachung', icon: Activity, section: 'einsatz', group: 'bf_leitstelle' },
+  { key: 'logs', label: 'Einsatz-Log', icon: ClipboardList, section: 'einsatz', group: 'bf_leitstelle' },
+  { key: 'lagekarte_fw', label: 'Lagekarte FW', icon: MapIcon, section: 'einsatz', group: 'bf_lage' },
+  { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'bf_lage' },
+  { key: 'gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz', group: 'bf_lage' },
+  { key: 'watch_roster', label: 'Wacheinteilung', icon: Network, section: 'einsatz', group: 'bf_wache' },
+  { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz', group: 'bf_wache' },
+  { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz', group: 'bf_wache' },
 
-  // Rechte Taskleiste: Verwaltung
-  { key: 'personnel', label: 'Personal & Geräte', icon: Users, section: 'verwaltung' },
-  { key: 'organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung' },
-  { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung' },
-  { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', superAdminOnly: true },
-  { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', sg1Only: true },
-  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', sg1Only: true },
-  { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', sg2Only: true },
-  { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', sg2Only: true },
-  { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', sg2Only: true },
-  { key: 'duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung' },
-  { key: 'create_personnel', label: 'Personal anlegen', icon: UserPlus, section: 'verwaltung' },
-  { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus, section: 'verwaltung' },
-  { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, section: 'verwaltung', adminOnly: true },
-  { key: 'feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung' },
-  { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', adminOnly: true },
+  // Rechte Taskleiste: Verwaltung (nach Sachgebieten & Bereichen unterteilt)
+  { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
+  { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
+  { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'personnel', label: 'Personal & Geräte', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'create_personnel', label: 'Personal anlegen', icon: UserPlus, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, section: 'verwaltung', group: 'administration', adminOnly: true },
+  { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', group: 'administration', adminOnly: true },
+  { key: 'feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung', group: 'administration' },
 ];
 
-const UKK_NAV_ITEMS: {
-  key: UkkTab;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  section: NavSection;
-  adminOnly?: boolean;
-  superAdminOnly?: boolean;
-  sg1Only?: boolean;
-  sg2Only?: boolean;
-}[] = [
+const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   // Linke Taskleiste: Einsatzdienst (UKK)
   { key: 'ukk_home', label: 'Startseite UKK', icon: Home, section: 'einsatz' },
-  { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz' },
-  { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz' },
-  { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz' },
-  { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz' },
-  { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'einsatz' },
+  { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'ukk_sg3_rd' },
+  { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz', group: 'ukk_sg3_rd' },
+  { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz', group: 'ukk_sg3_rd' },
+  { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'einsatz', group: 'ukk_sg3_rd' },
+  { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz', group: 'ukk_gefahr' },
 
   // Rechte Taskleiste: Verwaltung (UKK)
-  { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung' },
-  { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung' },
-  { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung' },
-  { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', superAdminOnly: true },
-  { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', sg1Only: true },
-  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', sg1Only: true },
-  { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', sg2Only: true },
-  { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', sg2Only: true },
-  { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', sg2Only: true },
-  { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung' },
-  { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung' },
-  { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung' },
-  { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', adminOnly: true },
+  { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
+  { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
+  { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'sg3_ukk' },
+  { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', group: 'administration', adminOnly: true },
+  { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung', group: 'administration' },
 ];
+
+const THEME_STORAGE_KEY = 'bf_koeln_theme_v1';
 
 const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsign, idx) => {
   const crewSize = callsign.includes('HLF')
@@ -295,10 +331,33 @@ const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsig
 });
 
 export default function App() {
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+  const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({});
   const [activePortal, setActivePortal] = useState<'bf' | 'ukk'>('bf');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [ukkTab, setUkkTab] = useState<UkkTab>('ukk_home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
+  const toggleNavGroup = (groupId: NavGroupId) => {
+    setOpenNavGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
   const [user, setUser] = useState<User | null>(null);
   const [rpToken, setRpToken] = useState<string | null>(null);
   const [rpUser, setRpUser] = useState<RpUser | null>(null);
@@ -3053,6 +3112,8 @@ export default function App() {
     }
     setActivePortal('bf');
     setActiveTab(tab);
+    const matchedGroup = NAV_ITEMS.find((item) => item.key === tab)?.group;
+    setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : {});
     setMobileMenuOpen(false);
   };
 
@@ -3079,6 +3140,8 @@ export default function App() {
     }
     setActivePortal('ukk');
     setUkkTab(tab);
+    const matchedGroup = UKK_NAV_ITEMS.find((item) => item.key === tab)?.group;
+    setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : {});
     setMobileMenuOpen(false);
   };
 
@@ -3090,6 +3153,7 @@ export default function App() {
       setActivePortal('bf');
       setActiveTab('home');
     }
+    setOpenNavGroups({});
     setMobileMenuOpen(false);
   };
 
@@ -3130,10 +3194,10 @@ export default function App() {
   };
 
   const UPDATE_ACCENT_CLASSES: Record<AppUpdateEntry['accent'], string> = {
-    amber: 'text-amber-400',
-    rose: 'text-rose-400',
-    sky: 'text-sky-400',
-    emerald: 'text-emerald-400',
+    amber: 'text-amber-600 dark:text-amber-400',
+    rose: 'text-rose-600 dark:text-rose-400',
+    sky: 'text-sky-600 dark:text-sky-400',
+    emerald: 'text-emerald-600 dark:text-emerald-400',
   };
 
   const visibleNavItems = NAV_ITEMS.filter(
@@ -3163,10 +3227,10 @@ export default function App() {
 
   if (!authReady && !rpUser) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-300 flex flex-col">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 flex flex-col">
         <FestiveTickerBanner />
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="text-xs font-mono text-slate-400">
+          <div className="text-xs font-mono text-slate-600 dark:text-slate-400">
             Berufsfeuerwehr Köln und Unfallklinikum Köln wird initialisiert...
           </div>
         </div>
@@ -3176,20 +3240,40 @@ export default function App() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
         <FestiveTickerBanner />
         <div className="max-w-2xl w-full mx-auto px-6 pt-4">
-          <section className="rounded-xl border border-amber-500/40 bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-400">
+          <section className="rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>Aktuelles Update · {APP_UPDATES_META.version}</span>
               </div>
-              <span className="text-[11px] font-mono text-slate-400">
-                {APP_UPDATES_META.label}
-              </span>
+              <div className="flex items-center gap-2.5">
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  {APP_UPDATES_META.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  title={theme === 'dark' ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-sans font-medium text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  {theme === 'dark' ? (
+                    <>
+                      <Sun className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <span>Hell</span>
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Dunkel</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-slate-200">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-slate-700 dark:text-slate-200">
               {APP_UPDATE_ITEMS.slice(0, 4).map((item) => (
                 <li
                   key={item.id}
@@ -3199,7 +3283,7 @@ export default function App() {
                     •
                   </span>
                   <span>
-                    <strong className="text-white">{item.title}</strong> {item.description}
+                    <strong className="text-slate-900 dark:text-white">{item.title}</strong> {item.description}
                   </span>
                 </li>
               ))}
@@ -3218,23 +3302,162 @@ export default function App() {
     );
   }
 
+  const renderCollapsibleNav = <K extends string>(
+    items: NavItemDef<K>[],
+    groupOrder: NavGroupId[],
+    currentKey: K,
+    onSelect: (key: K) => void,
+    portalVariant: 'bf' | 'ukk'
+  ) => {
+    const pinnedItems = items.filter((item) => !item.group);
+    const renderItemButton = (item: NavItemDef<K>, nested: boolean) => {
+      const Icon = item.icon;
+      const isActive = currentKey === item.key;
+      const activeClasses =
+        portalVariant === 'bf'
+          ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-950 dark:text-white'
+          : 'bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800/60 text-rose-950 dark:text-white';
+      const activeIconColor = item.superAdminOnly
+        ? 'text-violet-600 dark:text-violet-400'
+        : portalVariant === 'bf'
+        ? 'text-amber-600 dark:text-amber-400'
+        : 'text-rose-600 dark:text-rose-400';
+      const inactiveIconColor = item.superAdminOnly
+        ? 'text-violet-500 dark:text-violet-400/80'
+        : 'text-slate-500 dark:text-slate-500';
+
+      return (
+        <button
+          key={item.key}
+          type="button"
+          onClick={() => onSelect(item.key)}
+          className={`w-full flex items-center justify-between gap-2.5 ${
+            nested ? 'px-3 py-2 text-[13px]' : 'px-3.5 py-2.5 text-sm'
+          } rounded-lg font-medium transition-colors text-left ${
+            isActive
+              ? activeClasses
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Icon className={`w-4 h-4 shrink-0 ${isActive ? activeIconColor : inactiveIconColor}`} />
+            <span className="truncate">{item.label}</span>
+          </span>
+          {item.key === 'monitor' && activeSquads.length > 0 && (
+            <span className="font-mono text-xs text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+              {activeSquads.length}
+            </span>
+          )}
+        </button>
+      );
+    };
+
+    return (
+      <div className="flex flex-col gap-1.5">
+        {pinnedItems.map((item) => renderItemButton(item, false))}
+
+        {groupOrder.map((groupId) => {
+          const groupItems = items.filter((item) => item.group === groupId);
+          if (groupItems.length === 0) return null;
+          const meta = NAV_GROUPS[groupId];
+          const isOpen = Boolean(openNavGroups[groupId]);
+          const hasActiveItem = groupItems.some((item) => item.key === currentKey);
+          const hasMonitorCount = groupItems.some((item) => item.key === 'monitor') && activeSquads.length > 0;
+
+          return (
+            <div
+              key={groupId}
+              className={`rounded-lg border transition-colors ${
+                hasActiveItem
+                  ? portalVariant === 'bf'
+                    ? 'border-amber-500/40 bg-amber-50/40 dark:bg-slate-900/50'
+                    : 'border-rose-500/40 bg-rose-50/40 dark:bg-rose-950/20'
+                  : 'border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/35'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => toggleNavGroup(groupId)}
+                aria-expanded={isOpen}
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg hover:bg-slate-100/90 dark:hover:bg-slate-800/60 transition-colors"
+              >
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {isOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  )}
+                  {meta.sgTag && (
+                    <span
+                      className={`shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight ${
+                        meta.sgTag === 'SG 1'
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                          : meta.sgTag === 'SG 2'
+                          ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30'
+                          : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                      }`}
+                    >
+                      {meta.sgTag}
+                    </span>
+                  )}
+                  <span
+                    className={`text-xs font-semibold truncate ${
+                      hasActiveItem
+                        ? 'text-slate-900 dark:text-white'
+                        : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {meta.label}
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {hasMonitorCount && !isOpen && (
+                    <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                      {activeSquads.length}
+                    </span>
+                  )}
+                  {hasActiveItem && !isOpen && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        portalVariant === 'bf' ? 'bg-amber-500' : 'bg-rose-500'
+                      }`}
+                    />
+                  )}
+                  <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                    {groupItems.length}
+                  </span>
+                </span>
+              </button>
+
+              {isOpen && (
+                <div className="px-1.5 pb-1.5 pt-0.5 flex flex-col gap-0.5 border-t border-slate-200/70 dark:border-slate-800/70">
+                  {groupItems.map((item) => renderItemButton(item, true))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       <FestiveTickerBanner />
       <div className="flex-1 flex min-w-0">
       {/* Left Vertical Sidebar: Einsatzdienst (links) */}
-      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-r border-slate-800 bg-slate-950 sticky top-20 h-[calc(100vh-5rem)]">
-        <div className="px-5 h-16 flex items-center justify-between border-b border-slate-800">
+      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 sticky top-20 h-[calc(100vh-5rem)]">
+        <div className="px-5 h-16 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
           {activePortal === 'bf' ? (
             <button
               type="button"
               onClick={() => selectTab('home')}
               className="text-left group"
             >
-              <div className="font-display text-lg font-bold tracking-tight text-white group-hover:text-amber-400 transition-colors whitespace-nowrap leading-tight">
+              <div className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-amber-500 dark:group-hover:text-amber-400 transition-colors whitespace-nowrap leading-tight">
                 BF Köln · ASÜ
               </div>
-              <div className="text-[11px] font-medium text-amber-400/90 leading-tight mt-0.5">
+              <div className="text-[11px] font-medium text-amber-600 dark:text-amber-400/90 leading-tight mt-0.5">
                 Einsatzdienst
               </div>
             </button>
@@ -3244,69 +3467,24 @@ export default function App() {
               onClick={() => selectUkkTab('ukk_home')}
               className="text-left group"
             >
-              <div className="font-display text-base font-bold tracking-tight text-white group-hover:text-rose-400 transition-colors leading-tight">
+              <div className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-rose-500 dark:group-hover:text-rose-400 transition-colors leading-tight">
                 Unfallklinikum Köln
               </div>
-              <div className="text-[11px] font-medium text-rose-400 leading-tight mt-0.5">
+              <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400 leading-tight mt-0.5">
                 Einsatzdienst · RD
               </div>
             </button>
           )}
         </div>
 
-        <nav className="flex-1 px-3 py-4 flex flex-col gap-1 overflow-y-auto" aria-label="Einsatzdienst-Navigation">
+        <nav className="flex-1 px-2.5 py-3 overflow-y-auto" aria-label="Einsatzdienst-Navigation">
           {activePortal === 'bf'
-            ? visibleLeftNavItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => selectTab(item.key)}
-                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                      isActive
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {item.key === 'monitor' && activeSquads.length > 0 && (
-                      <span className="font-mono text-xs text-amber-400 tabular-nums shrink-0">
-                        {activeSquads.length}
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            : visibleUkkLeftNavItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = ukkTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => selectUkkTab(item.key)}
-                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                      isActive
-                        ? 'bg-rose-950/60 border border-rose-800/60 text-white'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-rose-400' : 'text-slate-500'}`} />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                  </button>
-                );
-              })}
+            ? renderCollapsibleNav(visibleLeftNavItems, BF_LEFT_GROUP_ORDER, activeTab, selectTab, 'bf')
+            : renderCollapsibleNav(visibleUkkLeftNavItems, UKK_LEFT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-2">
-          <div className="text-[11px] text-slate-400 truncate">
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
             {rpUser
               ? `RP: ${rpUser.rpName} · ${rpUser.org === 'ukk' ? 'UKK' : 'BF'}${
                   rpUser.role !== 'user' ? ` · ${getUserRoleLabel(rpUser.role)}` : ''
@@ -3324,8 +3502,8 @@ export default function App() {
               }
               className={`w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                 isDutyClockedIn
-                  ? 'border-emerald-700/70 bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-200'
-                  : 'border-amber-600/70 bg-amber-950/30 hover:bg-amber-900/40 text-amber-200'
+                  ? 'border-emerald-300 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200'
+                  : 'border-amber-600/70 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-800 dark:text-amber-200'
               }`}
             >
               <span>{isDutyClockedIn ? 'Ausstempeln (Im Dienst)' : 'Einstempeln'}</span>
@@ -3335,7 +3513,7 @@ export default function App() {
             type="button"
             onClick={() => void handleAuthAction()}
             disabled={!authReady}
-            className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-100 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors"
           >
             {user || rpUser ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
             <span>{user || rpUser ? 'Abmelden' : 'RP-Login'}</span>
@@ -3350,112 +3528,57 @@ export default function App() {
             className="fixed inset-0 bg-black/70"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-64 bg-slate-950 border-r border-slate-800 flex flex-col h-full">
-            <div className="px-5 h-14 flex items-center justify-between border-b border-slate-800">
+          <aside className="relative z-10 w-64 bg-slate-50 dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full">
+            <div className="px-5 h-14 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => (activePortal === 'bf' ? selectTab('home') : selectUkkTab('ukk_home'))}
-                className="font-display text-base font-bold text-white"
+                className="font-display text-base font-bold text-slate-900 dark:text-white"
               >
                 {activePortal === 'bf' ? 'BF Köln · ASÜ' : 'Unfallklinikum Köln'}
               </button>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white"
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                 aria-label="Menü schließen"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 p-3 flex flex-col gap-1 overflow-y-auto">
-              <div className="px-3 pt-1 pb-1.5 text-[11px] font-semibold text-amber-400/90">
+            <nav className="flex-1 p-3 flex flex-col gap-2 overflow-y-auto">
+              <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400/90">
                 Einsatzdienst
               </div>
               {activePortal === 'bf'
-                ? visibleLeftNavItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeTab === item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => selectTab(item.key)}
-                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                          isActive
-                            ? 'bg-slate-800 text-white'
-                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })
-                : visibleUkkLeftNavItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = ukkTab === item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => selectUkkTab(item.key)}
-                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                          isActive
-                            ? 'bg-rose-950/60 text-white'
-                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-rose-400' : 'text-slate-500'}`} />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })}
+                ? renderCollapsibleNav(visibleLeftNavItems, BF_LEFT_GROUP_ORDER, activeTab, selectTab, 'bf')
+                : renderCollapsibleNav(visibleUkkLeftNavItems, UKK_LEFT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
 
-              <div className="mt-3 pt-3 border-t border-slate-800 px-3 pb-1.5 text-[11px] font-semibold text-sky-400/90">
+              <div className="mt-2 pt-3 border-t border-slate-200 dark:border-slate-800 px-2 pb-0.5 text-[11px] font-semibold text-sky-600 dark:text-sky-400/90">
                 Verwaltung
               </div>
               {activePortal === 'bf'
-                ? visibleRightNavItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeTab === item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => selectTab(item.key)}
-                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                          isActive
-                            ? 'bg-slate-800 text-white'
-                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })
-                : visibleUkkRightNavItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = ukkTab === item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => selectUkkTab(item.key)}
-                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                          isActive
-                            ? 'bg-rose-950/60 text-white'
-                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-rose-400' : 'text-slate-500'}`} />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })}
+                ? renderCollapsibleNav(visibleRightNavItems, BF_RIGHT_GROUP_ORDER, activeTab, selectTab, 'bf')
+                : renderCollapsibleNav(visibleUkkRightNavItems, UKK_RIGHT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
             </nav>
-            <div className="p-4 border-t border-slate-800 space-y-2">
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 transition-colors"
+              >
+                {theme === 'dark' ? (
+                  <>
+                    <Sun className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Heller Modus</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Dunkler Modus</span>
+                  </>
+                )}
+              </button>
               {(rpUser || isCloudMode) && (
                 <button
                   type="button"
@@ -3465,8 +3588,8 @@ export default function App() {
                   }
                   className={`w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                     isDutyClockedIn
-                      ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-200'
-                      : 'border-amber-600/70 bg-amber-950/30 text-amber-200'
+                      ? 'border-emerald-600/60 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                      : 'border-amber-500/70 dark:border-amber-600/70 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200'
                   }`}
                 >
                   <span>{isDutyClockedIn ? 'Ausstempeln (Im Dienst)' : 'Einstempeln'}</span>
@@ -3476,7 +3599,7 @@ export default function App() {
                 type="button"
                 onClick={() => void handleAuthAction()}
                 disabled={!authReady}
-                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-900 text-xs font-medium text-slate-100"
+                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-xs font-medium text-slate-900 dark:text-slate-100"
               >
                 {user || rpUser ? <LogOut className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
                 <span>{user || rpUser ? 'Abmelden' : 'RP-Login'}</span>
@@ -3490,22 +3613,22 @@ export default function App() {
       {/* Right Main Column */}
       <div className="flex-1 min-w-0 flex flex-col min-h-[calc(100vh-5rem)]">
         {/* Minimal Contextual Top Bar */}
-        <header className="no-print border-b border-slate-800 bg-slate-950/95 sticky top-20 z-30">
+        <header className="no-print border-b border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-950/95 sticky top-20 z-30">
           <div className="max-w-[1200px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="md:hidden p-2 -ml-2 rounded-lg text-slate-300 hover:bg-slate-900"
+                className="md:hidden p-2 -ml-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900"
                 aria-label="Menü öffnen"
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <div className="flex items-center gap-2 text-xs text-slate-400 truncate">
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 truncate">
                 <button
                   type="button"
                   onClick={() => (activePortal === 'bf' ? selectTab('home') : selectUkkTab('ukk_home'))}
-                  className="hover:text-white transition-colors"
+                  className="hover:text-slate-950 dark:hover:text-white transition-colors"
                 >
                   {activePortal === 'bf' ? 'Startseite' : 'Unfallklinikum Köln'}
                 </button>
@@ -3513,13 +3636,13 @@ export default function App() {
                   (activePortal === 'ukk' && ukkTab !== 'ukk_home')) && (
                   <>
                     <span aria-hidden="true">/</span>
-                    <span className="text-slate-100 font-medium">{currentNavLabel}</span>
+                    <span className="text-slate-900 dark:text-slate-100 font-medium">{currentNavLabel}</span>
                   </>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-3.5 text-xs text-slate-400 font-mono tabular-nums shrink-0">
+            <div className="flex items-center gap-3.5 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums shrink-0">
               {(() => {
                 const myActiveAlarm = rpUser
                   ? dispatchAlarms.find(
@@ -3537,7 +3660,7 @@ export default function App() {
                     title="Aktive Funkmeldeempfänger-Meldung erneut öffnen"
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-sans font-semibold transition-colors whitespace-nowrap ${
                       acked
-                        ? 'border-amber-600/60 bg-amber-950/50 text-amber-200 hover:bg-amber-900/50'
+                        ? 'border-amber-600/60 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50'
                         : 'border-red-500 bg-red-600 text-white hover:bg-red-500'
                     }`}
                   >
@@ -3551,7 +3674,7 @@ export default function App() {
               {activeDutyElapsedLabel && (
                 <div className="inline-flex items-center gap-2">
                   <span
-                    className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400"
+                    className="inline-flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400"
                     title="Aktuelle eingestempelte Dienstzeit"
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
@@ -3561,7 +3684,7 @@ export default function App() {
                     type="button"
                     disabled={dutyLoading}
                     onClick={() => void handleClockOut()}
-                    className="px-2 py-0.5 rounded border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/70 disabled:opacity-60 text-[10px] font-sans font-medium text-emerald-200 transition-colors"
+                    className="px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 disabled:opacity-60 text-[10px] font-sans font-medium text-emerald-800 dark:text-emerald-200 transition-colors"
                   >
                     Ausstempeln
                   </button>
@@ -3569,18 +3692,37 @@ export default function App() {
               )}
               {lastDutyElapsedLabel && (
                 <span
-                  className="text-[11px] text-slate-400"
+                  className="text-[11px] text-slate-600 dark:text-slate-400"
                   title="Dauer der letzten eingestempelten Schicht"
                 >
                   Dienstzeit {lastDutyElapsedLabel}
                 </span>
               )}
               {incident && (
-                <span className="hidden sm:inline text-amber-400">
+                <span className="hidden sm:inline text-amber-600 dark:text-amber-400">
                   {incident.incidentNumber} · {incidentElapsed}
                 </span>
               )}
               <span>{new Date(nowMs).toLocaleTimeString('de-DE')}</span>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'}
+                aria-label={theme === 'dark' ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-[11px] font-sans font-medium text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                {theme === 'dark' ? (
+                  <>
+                    <Sun className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span className="hidden sm:inline">Hell</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-3.5 h-3.5 text-slate-700" />
+                    <span className="hidden sm:inline">Dunkel</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </header>
@@ -3593,18 +3735,18 @@ export default function App() {
               onClick={togglePortal}
               className={
                 activePortal === 'bf'
-                  ? 'w-[196px] inline-flex items-center justify-start gap-2.5 px-4 py-3 rounded-xl border border-rose-500/70 bg-rose-950/85 hover:bg-rose-600 text-rose-100 hover:text-white shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
-                  : 'w-[196px] inline-flex items-center justify-start gap-2.5 px-4 py-3 rounded-xl border border-amber-500/70 bg-amber-950/85 hover:bg-amber-500 text-amber-100 hover:text-slate-950 shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
+                  ? 'w-[196px] inline-flex items-center justify-start gap-2.5 px-4 py-3 rounded-xl border border-rose-500/70 bg-rose-50 dark:bg-rose-950/85 hover:bg-rose-600 text-rose-800 dark:text-rose-100 hover:text-slate-950 dark:hover:text-white shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
+                  : 'w-[196px] inline-flex items-center justify-start gap-2.5 px-4 py-3 rounded-xl border border-amber-500/70 bg-amber-50 dark:bg-amber-950/85 hover:bg-amber-500 text-amber-800 dark:text-amber-100 hover:text-slate-950 shadow-lg text-xs font-bold tracking-tight transition-colors whitespace-nowrap'
               }
             >
               {activePortal === 'bf' ? (
                 <>
-                  <HeartPulse className="w-4 h-4 text-rose-400 shrink-0" />
+                  <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   <span>Unfallklinikum Köln</span>
                 </>
               ) : (
                 <>
-                  <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
+                  <Building2 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>Berufsfeuerwehr Köln</span>
                 </>
               )}
@@ -3621,7 +3763,7 @@ export default function App() {
               className={`w-[196px] inline-flex items-center justify-start gap-2.5 px-3 py-2.5 rounded-xl border-2 border-black bg-[#F97316] hover:bg-orange-400 text-slate-950 shadow-lg text-xs font-extrabold tracking-tight transition-all whitespace-nowrap ${
                 (activePortal === 'bf' && activeTab === 'gefahrgut') ||
                 (activePortal === 'ukk' && ukkTab === 'ukk_gefahrgut')
-                  ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-950'
+                  ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950'
                   : ''
               }`}
             >
@@ -3664,12 +3806,12 @@ export default function App() {
         {/* Main Content Viewport */}
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-6 py-4 pb-20 space-y-6">
           {authError && (
-            <div className="rounded-lg border border-red-800 bg-red-950/40 px-4 py-2.5 text-xs text-red-200 flex items-center justify-between">
+            <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-xs text-red-800 dark:text-red-200 flex items-center justify-between">
               <span>{authError}</span>
               <button
                 type="button"
                 onClick={() => setAuthError(null)}
-                className="text-red-300 underline"
+                className="text-red-800 dark:text-red-300 underline"
               >
                 Schließen
               </button>
@@ -3678,14 +3820,14 @@ export default function App() {
 
           {/* Active Mayday Emergency Banner */}
           {maydaySquads.length > 0 && (
-            <div className="rounded-xl border border-red-500 bg-red-950/50 p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="rounded-xl border border-red-500 bg-red-50 dark:bg-red-950/50 p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+                <ShieldAlert className="w-6 h-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-sm font-bold text-red-200 uppercase tracking-wide">
+                  <div className="text-sm font-bold text-red-800 dark:text-red-200 uppercase tracking-wide">
                     Atemschutznotfall (Mayday) aktiv — {maydaySquads.map((s) => s.callsign).join(', ')}
                   </div>
-                  <p className="text-xs text-red-200/80 mt-0.5">
+                  <p className="text-xs text-red-800 dark:text-red-200/80 mt-0.5">
                     Funkdisziplin einhalten · Sicherungstrupp unverzüglich zur Rettung entsenden · Standort & Restdruck dokumentieren.
                   </p>
                 </div>
@@ -3709,7 +3851,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void handleResetAllMaydays()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-500/60 bg-emerald-950/70 hover:bg-emerald-900/80 text-xs font-semibold text-emerald-200 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-xs font-semibold text-emerald-800 dark:text-emerald-200 transition-colors whitespace-nowrap shrink-0"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>Atemschutznotfall zurücksetzen</span>
@@ -4055,10 +4197,10 @@ export default function App() {
           {activeTab === 'monitor' && (
             <div className="space-y-6">
               {openIncidents.length > 0 && (
-                <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
+                <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                      <Activity className="w-4 h-4 text-amber-400 shrink-0" />
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+                      <Activity className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span>
                         Offene Atemschutzeinsätze ({openIncidents.length}) · Live für alle Kollegen
                       </span>
@@ -4066,7 +4208,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setShowNewIncidentModal(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/50 bg-amber-950/30 hover:bg-amber-900/40 text-xs font-semibold text-amber-200 transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/50 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-xs font-semibold text-amber-800 dark:text-amber-200 transition-colors whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Weiteren Einsatz anlegen</span>
@@ -4087,19 +4229,19 @@ export default function App() {
                           onClick={() => handleSelectOpenIncident(item.incident.id)}
                           className={`text-left rounded-lg border px-3.5 py-2.5 transition-colors ${
                             hasItemMayday
-                              ? 'border-red-500 bg-red-950/40 hover:bg-red-950/60'
+                              ? 'border-red-500 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/60'
                               : isCurrent
-                              ? 'border-amber-500/80 bg-amber-950/25'
-                              : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'
+                              ? 'border-amber-500/80 bg-amber-50 dark:bg-amber-950/25'
+                              : 'border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 hover:border-slate-300 hover:dark:border-slate-600'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="font-mono font-semibold text-amber-400 truncate">
+                            <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 truncate">
                               {item.incident.incidentNumber}
                             </span>
                             <span
                               className={`font-mono tabular-nums shrink-0 ${
-                                hasItemMayday ? 'text-red-400 font-bold' : 'text-slate-400'
+                                hasItemMayday ? 'text-red-600 dark:text-red-400 font-bold' : 'text-slate-600 dark:text-slate-400'
                               }`}
                             >
                               {hasItemMayday
@@ -4107,10 +4249,10 @@ export default function App() {
                                 : `${runningCount}/${item.squads.length} Trupps`}
                             </span>
                           </div>
-                          <div className="text-xs font-semibold text-white truncate mt-0.5">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-white truncate mt-0.5">
                             {item.incident.keyword}
                           </div>
-                          <div className="text-[11px] text-slate-400 truncate">
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                             {item.incident.location} · ASÜ: {item.incident.supervisor}
                           </div>
                         </button>
@@ -4121,14 +4263,14 @@ export default function App() {
               )}
 
               {!incident ? (
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-8 md:p-10 space-y-4">
-                  <div className="text-xs font-mono text-amber-400">
+                <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 md:p-10 space-y-4">
+                  <div className="text-xs font-mono text-amber-600 dark:text-amber-400">
                     Berufsfeuerwehr Köln · ASÜ-Tafel
                   </div>
-                  <h1 className="font-display text-2xl font-semibold text-white">
+                  <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">
                     Aktuell läuft kein Atemschutzeinsatz
                   </h1>
-                  <p className="text-sm text-slate-300 max-w-xl">
+                  <p className="text-sm text-slate-700 dark:text-slate-300 max-w-xl">
                     Eröffne einen neuen Einsatz für die Berufsfeuerwehr Köln oder lade einen vorbereiteten Übungs-/Demo-Einsatz an der Uniklinik Köln.
                   </p>
                   <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -4143,20 +4285,20 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => void handleLoadDemoIncident()}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 transition-colors"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors"
                     >
-                      <Radio className="w-4 h-4 text-amber-400" />
+                      <Radio className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                       <span>BF Köln Demo-Einsatz laden</span>
                     </button>
                   </div>
                 </section>
               ) : (
                 <>
-                  <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+                  <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400">
-                          <span className="font-mono font-semibold text-amber-400">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                          <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
                             {incident.incidentNumber}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -4165,10 +4307,10 @@ export default function App() {
                           <span>ASÜ: {incident.supervisor}</span>
                           {syncLoading && <span>· Synchronisiert...</span>}
                         </div>
-                        <h1 className="font-display text-xl md:text-2xl font-semibold text-white truncate">
+                        <h1 className="font-display text-xl md:text-2xl font-semibold text-slate-900 dark:text-white truncate">
                           {incident.keyword}
                         </h1>
-                        <p className="text-xs text-slate-300 truncate">{incident.location}</p>
+                        <p className="text-xs text-slate-700 dark:text-slate-300 truncate">{incident.location}</p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -4176,10 +4318,10 @@ export default function App() {
                           type="button"
                           onClick={() => setSoundEnabled((v) => !v)}
                           title="Warntöne ein- oder ausschalten"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
                         >
                           {soundEnabled ? (
-                            <Volume2 className="w-4 h-4 text-emerald-400" />
+                            <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                           ) : (
                             <VolumeX className="w-4 h-4 text-slate-500" />
                           )}
@@ -4201,7 +4343,7 @@ export default function App() {
                             setArchiveIncidentError(null);
                             setShowCloseIncidentModal(true);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
                         >
                           <Archive className="w-3.5 h-3.5" />
                           <span>Einsatz beenden</span>
@@ -4209,28 +4351,28 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-800 pt-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-200 dark:border-slate-800 pt-4">
                       <div>
-                        <div className="text-[11px] text-slate-400">Einsatzdauer</div>
-                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-white">
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400">Einsatzdauer</div>
+                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
                           {incidentElapsed}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-400">Aktive Trupps</div>
-                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-white">
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400">Aktive Trupps</div>
+                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
                           {activeSquads.length}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-400">Sicherungstrupp (FwDV 7)</div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400">Sicherungstrupp (FwDV 7)</div>
                         <div
                           className={`mt-0.5 text-sm font-semibold flex items-center gap-1.5 ${
                             hasSafetySquad
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-600 dark:text-emerald-400'
                               : hasInteriorSquad
-                              ? 'text-amber-400'
-                              : 'text-slate-300'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           {hasSafetySquad ? (
@@ -4249,8 +4391,8 @@ export default function App() {
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-400">Aktuelle Ortszeit</div>
-                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-slate-200">
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400">Aktuelle Ortszeit</div>
+                        <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-slate-800 dark:text-slate-200">
                           {new Date(nowMs).toLocaleTimeString('de-DE')}
                         </div>
                       </div>
@@ -4259,14 +4401,14 @@ export default function App() {
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                         <button
                           type="button"
                           onClick={() => setMonitorViewMode('board')}
                           className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                             monitorViewMode === 'board'
                               ? 'bg-amber-500 text-slate-950 font-semibold'
-                              : 'text-slate-400 hover:text-white'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                           }`}
                         >
                           DRAGER REGIS 300 Tafel
@@ -4276,8 +4418,8 @@ export default function App() {
                           onClick={() => setMonitorViewMode('cards')}
                           className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                             monitorViewMode === 'cards'
-                              ? 'bg-slate-800 text-white'
-                              : 'text-slate-400 hover:text-white'
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                           }`}
                         >
                           Detailkarten
@@ -4285,7 +4427,7 @@ export default function App() {
                       </div>
 
                       {monitorViewMode === 'cards' && (
-                        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800">
+                        <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                           {(
                             [
                               ['active', `Laufend (${activeSquads.length})`],
@@ -4299,8 +4441,8 @@ export default function App() {
                               onClick={() => setStatusFilter(k)}
                               className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                                 statusFilter === k
-                                  ? 'bg-slate-800 text-white'
-                                  : 'text-slate-400 hover:text-white'
+                                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                               }`}
                             >
                               {label}
@@ -4310,11 +4452,11 @@ export default function App() {
                       )}
                     </div>
 
-                    <div className="text-xs text-slate-400 flex items-center gap-4">
+                    <div className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-4">
                       <button
                         type="button"
                         onClick={() => selectTab('logs')}
-                        className="inline-flex items-center gap-1.5 text-slate-300 hover:text-amber-400 transition-colors"
+                        className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:text-amber-400 transition-colors"
                       >
                         <ClipboardList className="w-3.5 h-3.5" />
                         <span>Protokoll ({logs.length} Einträge)</span>
@@ -4322,7 +4464,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => selectTab('personnel')}
-                        className="inline-flex items-center gap-1.5 text-slate-300 hover:text-amber-400 transition-colors"
+                        className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:text-amber-400 transition-colors"
                       >
                         <Users className="w-3.5 h-3.5" />
                         <span>Personalstamm ({bfFirefighters.filter((f) => f.status === 'ready').length} bereit)</span>
@@ -4355,11 +4497,11 @@ export default function App() {
                       onChangeWorkload={(id, w) => void handleChangeWorkload(id, w)}
                     />
                   ) : visibleSquads.length === 0 ? (
-                    <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center space-y-3">
-                      <div className="text-sm font-medium text-slate-200">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-3">
+                      <div className="text-sm font-medium text-slate-800 dark:text-slate-200">
                         Keine Trupps in dieser Ansicht
                       </div>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
                         Melde einen Angriffs- oder Sicherungstrupp an, um die Überwachung nach FwDV 7 zu starten.
                       </p>
                       <button
@@ -4398,10 +4540,10 @@ export default function App() {
           {activeTab === 'logs' && (
             <div className="space-y-4">
               <div>
-                <h2 className="font-display text-xl font-semibold text-white">
+                <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
                   Chronologisches Einsatz-Logbuch
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   {incident
                     ? `${incident.incidentNumber} · ${incident.keyword}`
                     : 'Kein laufender Einsatz aktiv — öffne einen Einsatz unter Überwachung'}
@@ -4416,8 +4558,8 @@ export default function App() {
                   onAddManualLog={(cat, call, msg) => void appendLog(incident, cat, call, msg)}
                 />
               ) : (
-                <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center space-y-3">
-                  <p className="text-sm text-slate-300">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-3">
+                  <p className="text-sm text-slate-700 dark:text-slate-300">
                     Aktuell läuft kein Einsatz. Starte einen Einsatz über die Startseite oder sieh dir vergangene Protokolle im Archiv an.
                   </p>
                   <button
@@ -4659,80 +4801,20 @@ export default function App() {
       </div>
 
       {/* Right Vertical Sidebar: Verwaltung (rechts) */}
-      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-l border-slate-800 bg-slate-950 sticky top-20 h-[calc(100vh-5rem)]">
-        <div className="px-5 h-16 flex flex-col justify-center border-b border-slate-800">
-          <div className="font-display text-base font-bold tracking-tight text-white leading-tight">
+      <aside className="no-print hidden md:flex md:flex-col md:w-60 xl:w-64 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 sticky top-20 h-[calc(100vh-5rem)]">
+        <div className="px-5 h-16 flex flex-col justify-center border-b border-slate-200 dark:border-slate-800">
+          <div className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
             Verwaltung
           </div>
-          <div className="text-[11px] font-medium text-slate-400 leading-tight mt-0.5 truncate">
-            Personal · Prüfungen · Urkunden
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-tight mt-0.5 truncate">
+            Sachgebiete · Personal · Urkunden
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 pb-6 flex flex-col gap-1 overflow-y-auto" aria-label="Verwaltungs-Navigation">
+        <nav className="flex-1 px-2.5 py-3 pb-5 overflow-y-auto" aria-label="Verwaltungs-Navigation">
           {activePortal === 'bf'
-            ? visibleRightNavItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => selectTab(item.key)}
-                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                      isActive
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive
-                            ? item.superAdminOnly
-                              ? 'text-violet-400'
-                              : 'text-amber-400'
-                            : item.superAdminOnly
-                            ? 'text-violet-400/80'
-                            : 'text-slate-500'
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                  </button>
-                );
-              })
-            : visibleUkkRightNavItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = ukkTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => selectUkkTab(item.key)}
-                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                      isActive
-                        ? 'bg-rose-950/60 border border-rose-800/60 text-white'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive
-                            ? item.superAdminOnly
-                              ? 'text-violet-400'
-                              : 'text-rose-400'
-                            : item.superAdminOnly
-                            ? 'text-violet-400/80'
-                            : 'text-slate-500'
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                  </button>
-                );
-              })}
+            ? renderCollapsibleNav(visibleRightNavItems, BF_RIGHT_GROUP_ORDER, activeTab, selectTab, 'bf')
+            : renderCollapsibleNav(visibleUkkRightNavItems, UKK_RIGHT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
         </nav>
 
         <CoffeeCounterMug storageScope={rpUser?.id || user?.email || 'default'} />
@@ -4779,18 +4861,18 @@ export default function App() {
 
       {showCloseIncidentModal && incident && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-4">
-            <h2 className="font-display text-lg font-semibold text-white">
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               Einsatz abschließen & archivieren
             </h2>
-            <p className="text-xs text-slate-300">
+            <p className="text-xs text-slate-700 dark:text-slate-300">
               {activeSquads.length > 0
                 ? `Hinweis: Es sind noch ${activeSquads.length} Trupps nicht abgemeldet (${activeSquads.map((s) => `${s.callsign}: ${STATUS_LABELS[s.status]}`).join(', ')}).`
                 : 'Alle Trupps sind abgemeldet. Das vollständige Protokoll wird ins Einsatz-Archiv übertragen.'}
             </p>
             <form onSubmit={(e) => void handleArchiveIncident(e)} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Abschlussbemerkung / Übergabe an Einsatzleiter (optional)
                 </label>
                 <textarea
@@ -4799,15 +4881,15 @@ export default function App() {
                   value={closingNotes}
                   onChange={(e) => setClosingNotes(e.target.value)}
                   placeholder="z. B. Feuer aus, Gebäude belüftet, alle Trupps wohlauf zurückgekehrt."
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               {archiveIncidentError && (
-                <div className="rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+                <div className="rounded-lg border border-red-500/40 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                   {archiveIncidentError}
                 </div>
               )}
-              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   disabled={isArchivingIncident}
@@ -4815,7 +4897,7 @@ export default function App() {
                     setArchiveIncidentError(null);
                     setShowCloseIncidentModal(false);
                   }}
-                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs text-slate-200 disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 disabled:opacity-50"
                 >
                   Zurück
                 </button>

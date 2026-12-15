@@ -261,6 +261,18 @@ export class PgStore implements AppStore {
     return updated.length;
   }
 
+  async permanentlyDeleteUser(id: string): Promise<boolean> {
+    const deleted = await db
+      .delete(users)
+      .where(and(eq(users.id, id), ne(users.deletedAt, '')))
+      .returning({ id: users.id });
+    if (deleted.length === 0) return false;
+    await db.delete(rpStates).where(eq(rpStates.userId, id));
+    await db.delete(weeklyDutyStats).where(eq(weeklyDutyStats.userId, id));
+    await db.delete(scbaRecordedSessions).where(eq(scbaRecordedSessions.userId, id));
+    return true;
+  }
+
   async getMeta(key: string): Promise<string | null> {
     const rows = await db
       .select({ value: appMeta.value })

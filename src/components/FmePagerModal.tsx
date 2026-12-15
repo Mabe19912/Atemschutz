@@ -175,9 +175,9 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
       <div
         role="status"
         aria-live="assertive"
-        className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] rounded-xl border border-amber-500/70 bg-slate-950/95 px-4 py-2.5 shadow-2xl flex items-center gap-2.5 text-xs font-semibold text-amber-200"
+        className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] rounded-xl border border-amber-500/70 bg-slate-50/95 dark:bg-slate-950/95 px-4 py-2.5 shadow-2xl flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200"
       >
-        <BellRing className="w-4 h-4 text-amber-400 shrink-0" />
+        <BellRing className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
         <span>Wachalarm · 3-Klang-Gong läuft...</span>
       </div>
     );
@@ -226,10 +226,10 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                   isSosi
                     ? ledOn
                       ? 'bg-red-500 shadow-[0_0_16px_rgba(239,68,68,1)]'
-                      : 'bg-red-950/80'
+                      : 'bg-red-50 dark:bg-red-950/80'
                     : ledOn
                     ? 'bg-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.95)]'
-                    : 'bg-amber-950/80'
+                    : 'bg-amber-50 dark:bg-amber-950/80'
                 }`}
               />
               <button
@@ -241,7 +241,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                 }}
                 title="Melder schließen"
                 aria-label="Melder schließen"
-                className="p-0.5 rounded text-zinc-400 hover:text-white transition-colors"
+                className="p-0.5 rounded text-zinc-400 hover:text-slate-950 dark:hover:text-white transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -392,7 +392,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                     <circle cx="14" cy="13" r="2.2" fill="#dc2626" />
                     <circle cx="166" cy="13" r="2.2" fill="#dc2626" />
                   </svg>
-                  <div className="font-display text-[15px] font-extrabold tracking-[0.2em] text-white uppercase leading-none">
+                  <div className="font-display text-[15px] font-extrabold tracking-[0.2em] text-slate-900 dark:text-white uppercase leading-none">
                     SWASSCALL
                   </div>
                 </div>
@@ -448,7 +448,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
 
                 {/* BUSS Schriftzug unten in der V-Spitze (weißes BUS + rotes S kursiv) */}
                 <div className="mt-1 font-display text-[26px] font-bold italic tracking-wider leading-none select-none">
-                  <span className="text-white">BUS</span>
+                  <span className="text-slate-900 dark:text-white">BUS</span>
                   <span className="text-red-500">S</span>
                 </div>
               </div>
@@ -457,7 +457,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
         </div>
 
         {/* Kompakte Bedienhilfe & Schnellaktionen unterhalb des Melders */}
-        <div className="w-[332px] max-w-[calc(100vw-2.5rem)] rounded-xl border border-slate-800 bg-slate-950/95 px-3.5 py-2.5 space-y-2 text-center shadow-xl">
+        <div className="w-[332px] max-w-[calc(100vw-2.5rem)] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-950/95 px-3.5 py-2.5 space-y-2 text-center shadow-xl">
           {autoplayBlocked && (
             <button
               type="button"
@@ -468,12 +468,12 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
             </button>
           )}
 
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-700 dark:text-slate-300">
             <button
               type="button"
               disabled={ackBusy}
               onClick={() => void handleAck()}
-              className="inline-flex items-center gap-1.5 text-orange-400 hover:text-orange-300 font-semibold"
+              className="inline-flex items-center gap-1.5 text-orange-600 dark:text-orange-400 hover:text-orange-300 font-semibold"
             >
               <span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" />
               <span>{isTestMode ? 'Test beenden' : alreadyAcked ? 'Schließen' : 'Quittieren'}</span>
@@ -482,7 +482,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
             <button
               type="button"
               onClick={handleToggleMute}
-              className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
+              className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
             >
               <span>{muted ? 'Ton an' : 'Ton aus'}</span>
             </button>
@@ -490,7 +490,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
             <button
               type="button"
               onClick={handleCyclePage}
-              className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
+              className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
             >
               <span>{lcdPage === 0 ? 'Lagemeldung' : 'Einsatzdaten'}</span>
             </button>
@@ -508,7 +508,7 @@ export const FmePagerModal: React.FC<FmePagerModalProps> = ({
                 onOpenInMonitor(alarm);
                 onDismiss();
               }}
-              className="w-full py-1.5 px-3 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-semibold text-amber-300 transition-colors"
+              className="w-full py-1.5 px-3 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-semibold text-amber-800 dark:text-amber-300 transition-colors"
             >
               Quittieren & direkt in ASÜ-Überwachung übernehmen
             </button>

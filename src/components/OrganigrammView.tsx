@@ -61,49 +61,49 @@ const CompactContactSummary: React.FC<{
   const lines: { icon: React.ReactNode; text: string }[] = [];
   if (contact.phone) {
     lines.push({
-      icon: <Phone className="w-3 h-3 text-slate-400 shrink-0" />,
+      icon: <Phone className="w-3 h-3 text-slate-600 dark:text-slate-400 shrink-0" />,
       text: contact.phone,
     });
   }
   if (contact.radioCallsign) {
     lines.push({
-      icon: <Radio className="w-3 h-3 text-amber-400/90 shrink-0" />,
+      icon: <Radio className="w-3 h-3 text-amber-600 dark:text-amber-400/90 shrink-0" />,
       text: contact.radioCallsign,
     });
   }
   if (contact.discord) {
     lines.push({
-      icon: <MessageSquare className="w-3 h-3 text-indigo-400 shrink-0" />,
+      icon: <MessageSquare className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />,
       text: contact.discord,
     });
   }
   if (contact.email) {
     lines.push({
-      icon: <Mail className="w-3 h-3 text-sky-400 shrink-0" />,
+      icon: <Mail className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />,
       text: contact.email,
     });
   }
   if (contact.office && lines.length < 3) {
     lines.push({
-      icon: <Building2 className="w-3 h-3 text-slate-400 shrink-0" />,
+      icon: <Building2 className="w-3 h-3 text-slate-600 dark:text-slate-400 shrink-0" />,
       text: contact.office,
     });
   }
 
   if (lines.length === 0) {
     return (
-      <div className="mt-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-500">
+      <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 text-[11px] text-slate-500">
         {isAdmin ? 'Kontaktdaten noch offen · Klicken zum Pflegen' : 'Kontaktdaten folgen'}
       </div>
     );
   }
 
   return (
-    <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1">
+    <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1">
       {lines.slice(0, 3).map((item, idx) => (
         <div
           key={idx}
-          className="flex items-center gap-1.5 text-[11px] text-slate-300 font-mono tabular-nums truncate"
+          className="flex items-center gap-1.5 text-[11px] text-slate-700 dark:text-slate-300 font-mono tabular-nums truncate"
         >
           {item.icon}
           <span className="truncate">{item.text}</span>
@@ -275,11 +275,11 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
-            <div className="text-xs text-slate-400 flex flex-wrap items-center gap-2">
-              <span className="text-red-400 font-semibold">{organigramm.organizationTitle}</span>
+            <div className="text-xs text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-2">
+              <span className="text-red-600 dark:text-red-400 font-semibold">{organigramm.organizationTitle}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
                 {stats.occupiedPositions} besetzt / {stats.vacantPositions} unbesetzt
@@ -289,10 +289,10 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                 {stats.withContacts} mit Kontaktdaten
               </span>
             </div>
-            <h1 className="font-display text-2xl font-bold text-white tracking-tight text-balance">
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight text-balance">
               Organigramm & Ansprechpartner
             </h1>
-            <p className="text-xs text-slate-400 max-w-2xl">
+            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
               Strukturierte Übersicht über die Amtsleitung, den Höheren Dienst sowie die drei
               Sachgebiete. Klicke auf eine Kachel, um Kontaktdaten anzuzeigen
               {isAdmin ? ' oder direkt zu bearbeiten.' : '.'}
@@ -303,16 +303,16 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
             <button
               type="button"
               onClick={() => setShowContactsOnTiles((v) => !v)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
             >
               {showContactsOnTiles ? (
                 <>
-                  <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                  <EyeOff className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
                   <span>Kontakte ausblenden</span>
                 </>
               ) : (
                 <>
-                  <Eye className="w-3.5 h-3.5 text-slate-400" />
+                  <Eye className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
                   <span>Kontakte einblenden</span>
                 </>
               )}
@@ -321,16 +321,16 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
             >
-              <Printer className="w-3.5 h-3.5 text-slate-400" />
+              <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
               <span>Drucken</span>
             </button>
           </div>
         </div>
 
         {/* Search bar */}
-        <div className="no-print mt-4 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="no-print mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[240px] max-w-md">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -338,14 +338,14 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Nach Name, Dienstgrad, Sachgebiet oder Kontakt suchen..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-red-600"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-8 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-red-600"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Suche leeren"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -363,7 +363,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
               <>
                 {confirmReset ? (
                   <div className="inline-flex items-center gap-2">
-                    <span className="text-amber-300">Standard wiederherstellen?</span>
+                    <span className="text-amber-800 dark:text-amber-300">Standard wiederherstellen?</span>
                     <button
                       type="button"
                       disabled={resetting}
@@ -375,7 +375,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmReset(false)}
-                      className="px-2 py-1 rounded border border-slate-700 text-slate-300 hover:text-white"
+                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
                     >
                       Abbrechen
                     </button>
@@ -384,7 +384,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmReset(true)}
-                    className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-200 transition-colors"
+                    className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>Standardstruktur</span>
@@ -402,7 +402,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-44 rounded-xl border border-slate-800 bg-slate-900/60 animate-pulse"
+                className="h-44 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 animate-pulse"
               />
             ))}
           </div>
@@ -410,7 +410,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
-                className="h-28 max-w-xl mx-auto rounded-xl border border-slate-800 bg-slate-900/60 animate-pulse"
+                className="h-28 max-w-xl mx-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 animate-pulse"
               />
             ))}
           </div>
@@ -420,8 +420,8 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
           {/* LINKE SPALTE: Sachgebiete 1–3 */}
           <section className="xl:col-span-4 space-y-5 order-2 xl:order-1">
-            <div className="flex items-baseline justify-between border-b border-slate-800 pb-2">
-              <h2 className="font-display text-sm font-semibold text-slate-200 tracking-wide">
+            <div className="flex items-baseline justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+              <h2 className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 tracking-wide">
                 Sachgebiete
               </h2>
               <span className="text-[11px] font-mono text-slate-500">SG 1 – SG 3</span>
@@ -439,29 +439,29 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                 return (
                   <article
                     key={dept.id}
-                    className={`rounded-xl border border-slate-800 bg-slate-900 overflow-hidden transition-opacity ${
+                    className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden transition-opacity ${
                       deptMatches ? 'opacity-100' : 'opacity-30'
                     }`}
                   >
                     {/* Sachgebiet Crimson Header */}
-                    <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-800/70 px-4 py-3">
-                      <h3 className="text-sm font-bold text-white leading-snug">
+                    <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-300 dark:border-red-800/70 px-4 py-3">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                         {dept.title}
                       </h3>
-                      <p className="text-[11px] text-red-100/75 mt-0.5 leading-snug">
+                      <p className="text-[11px] text-red-800 dark:text-red-100/75 mt-0.5 leading-snug">
                         {dept.description}
                       </p>
                     </div>
 
                     {/* Sachgebiet Leitung & Stv. Leitung Kacheln */}
-                    <div className="divide-y divide-slate-800">
+                    <div className="divide-y divide-slate-200 dark:divide-slate-800">
                       {dept.slots.map((slot) => {
                         const isMatch = slotMatchesQuery(slot, `${dept.title} ${dept.code}`);
                         const hasContact = hasAnyContactData(slot.contact);
                         return (
                           <div
                             key={slot.id}
-                            className={`group relative px-4 py-3.5 transition-colors hover:bg-slate-800/60 ${
+                            className={`group relative px-4 py-3.5 transition-colors hover:bg-slate-200/60 dark:hover:bg-slate-800/60 ${
                               normalizedQuery && !isMatch ? 'opacity-40' : ''
                             }`}
                           >
@@ -472,21 +472,21 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                             >
                               <div className="flex items-start justify-between gap-2 pr-7">
                                 <div className="min-w-0">
-                                  <div className="text-[11px] font-medium text-slate-400">
+                                  <div className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
                                     {slot.roleTitle}
                                   </div>
                                   <div
                                     className={`text-sm font-semibold mt-0.5 ${
                                       slot.vacant
                                         ? 'text-slate-500 italic'
-                                        : 'text-white group-hover:text-red-200 transition-colors'
+                                        : 'text-slate-900 dark:text-white group-hover:text-red-200 transition-colors'
                                     }`}
                                   >
                                     {slot.name}
                                   </div>
                                 </div>
                                 {hasContact && !slot.vacant && (
-                                  <span className="text-[10px] font-mono text-emerald-400 shrink-0 mt-0.5">
+                                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
                                     Kontakt
                                   </span>
                                 )}
@@ -508,7 +508,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                                 }}
                                 title="Position & Kontaktdaten bearbeiten"
                                 aria-label={`${slot.roleTitle} bearbeiten`}
-                                className="no-print absolute top-3 right-3 p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/80 transition-colors"
+                                className="no-print absolute top-3 right-3 p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-300/80 dark:hover:bg-slate-700/80 transition-colors"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
@@ -525,8 +525,8 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
 
           {/* RECHTE SPALTE: Amtsleitung & Höherer Dienst (Hierarchiebaum) */}
           <section className="xl:col-span-8 space-y-5 order-1 xl:order-2">
-            <div className="flex items-baseline justify-between border-b border-slate-800 pb-2">
-              <h2 className="font-display text-sm font-semibold text-slate-200 tracking-wide">
+            <div className="flex items-baseline justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+              <h2 className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 tracking-wide">
                 Amtsleitung & Höherer Dienst
               </h2>
               <span className="text-[11px] font-mono text-slate-500">
@@ -555,12 +555,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                           return (
                             <div
                               key={slot.id}
-                              className={`relative z-10 rounded-xl border border-slate-700/90 bg-slate-900 overflow-hidden transition-all hover:border-red-600/70 ${
+                              className={`relative z-10 rounded-xl border border-slate-300/90 dark:border-slate-700/90 bg-white dark:bg-slate-900 overflow-hidden transition-all hover:border-red-600/70 ${
                                 normalizedQuery && !isMatch ? 'opacity-30' : 'opacity-100'
                               }`}
                             >
-                              <div className="bg-gradient-to-b from-red-800 to-red-950 border-b border-red-700/70 px-4 py-2.5 flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-white tracking-tight">
+                              <div className="bg-gradient-to-b from-red-800 to-red-950 border-b border-red-300 dark:border-red-700/70 px-4 py-2.5 flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">
                                   {slot.roleTitle}
                                 </span>
                                 {isAdmin && (
@@ -569,7 +569,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                                     onClick={() => openSlotModal(slot, level.title, true)}
                                     title="Position & Kontaktdaten bearbeiten"
                                     aria-label={`${slot.roleTitle} bearbeiten`}
-                                    className="no-print p-1 rounded text-red-200/80 hover:text-white hover:bg-red-800/80 transition-colors"
+                                    className="no-print p-1 rounded text-red-800 dark:text-red-200/80 hover:text-slate-950 dark:hover:text-white hover:bg-red-800/80 transition-colors"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
@@ -579,18 +579,18 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openSlotModal(slot, level.title, false)}
-                                className="w-full text-left px-4 py-3.5 hover:bg-slate-800/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                                className="w-full text-left px-4 py-3.5 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <span
                                     className={`text-base font-bold ${
-                                      slot.vacant ? 'text-slate-500 italic' : 'text-white'
+                                      slot.vacant ? 'text-slate-500 italic' : 'text-slate-900 dark:text-white'
                                     }`}
                                   >
                                     {slot.name}
                                   </span>
                                   {hasContact && !slot.vacant && (
-                                    <span className="text-[10px] font-mono text-emerald-400 shrink-0">
+                                    <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
                                       Kontakt
                                     </span>
                                   )}
@@ -630,12 +630,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                     className={`w-full ${isPair ? 'max-w-xl' : 'max-w-md'}`}
                   >
                     <div
-                      className={`rounded-xl border border-slate-800 bg-slate-900 overflow-hidden transition-opacity ${
+                      className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden transition-opacity ${
                         levelMatches ? 'opacity-100' : 'opacity-30'
                       }`}
                     >
-                      <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-800/70 px-4 py-2.5 text-center">
-                        <h3 className="text-xs font-bold text-white tracking-wide">
+                      <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-300 dark:border-red-800/70 px-4 py-2.5 text-center">
+                        <h3 className="text-xs font-bold text-slate-900 dark:text-white tracking-wide">
                           {level.title}
                         </h3>
                       </div>
@@ -643,7 +643,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                       <div
                         className={
                           isPair
-                            ? 'grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-800'
+                            ? 'grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800'
                             : ''
                         }
                       >
@@ -653,7 +653,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                           return (
                             <div
                               key={slot.id}
-                              className={`group relative transition-colors hover:bg-slate-800/50 ${
+                              className={`group relative transition-colors hover:bg-slate-200/50 dark:hover:bg-slate-800/50 ${
                                 normalizedQuery && !isMatch ? 'opacity-35' : ''
                               }`}
                             >
@@ -673,13 +673,13 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                                     className={`text-sm font-semibold ${
                                       slot.vacant
                                         ? 'text-slate-500 italic'
-                                        : 'text-white group-hover:text-red-200 transition-colors'
+                                        : 'text-slate-900 dark:text-white group-hover:text-red-200 transition-colors'
                                     }`}
                                   >
                                     {slot.name}
                                   </span>
                                   {hasContact && !slot.vacant && (
-                                    <span className="text-[10px] font-mono text-emerald-400 shrink-0">
+                                    <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
                                       Kontakt
                                     </span>
                                   )}
@@ -704,7 +704,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                                   }}
                                   title="Position & Kontaktdaten bearbeiten"
                                   aria-label={`${slot.name} bearbeiten`}
-                                  className="no-print absolute top-2.5 right-2.5 p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/80 transition-colors"
+                                  className="no-print absolute top-2.5 right-2.5 p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-300/80 dark:hover:bg-slate-700/80 transition-colors"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                 </button>
@@ -736,21 +736,21 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
           onClick={closeModal}
         >
           <div
-            className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 overflow-hidden shadow-2xl"
+            className="w-full max-w-lg rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-800/70 px-5 py-4 flex items-start justify-between gap-3">
+            <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-300 dark:border-red-800/70 px-5 py-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[11px] text-red-200/85 font-medium">
+                <div className="text-[11px] text-red-800 dark:text-red-200/85 font-medium">
                   {activeSelected.sectionLabel}
                 </div>
-                <h3 className="font-display text-lg font-bold text-white mt-0.5 truncate">
+                <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white mt-0.5 truncate">
                   {activeSelected.slot.vacant
                     ? `${activeSelected.slot.roleTitle} (Unbesetzt)`
                     : activeSelected.slot.name}
                 </h3>
-                <div className="text-xs text-red-100/80 mt-0.5">
+                <div className="text-xs text-red-800 dark:text-red-100/80 mt-0.5">
                   {activeSelected.slot.roleTitle}
                 </div>
               </div>
@@ -758,7 +758,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                 type="button"
                 onClick={closeModal}
                 aria-label="Schließen"
-                className="p-1.5 rounded-lg text-red-200 hover:text-white hover:bg-red-800/70 transition-colors"
+                className="p-1.5 rounded-lg text-red-800 dark:text-red-200 hover:text-slate-950 dark:hover:text-white hover:bg-red-800/70 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -768,9 +768,9 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
               /* Ansichtsmodus für alle Benutzer */
               <div className="p-5 space-y-4">
                 {relatedRolesForSelected.length > 0 && (
-                  <div className="text-xs text-slate-300 pb-3 border-b border-slate-800">
+                  <div className="text-xs text-slate-700 dark:text-slate-300 pb-3 border-b border-slate-200 dark:border-slate-800">
                     <span className="text-slate-500">Weitere Funktion im Organigramm: </span>
-                    <span className="font-medium text-slate-100">
+                    <span className="font-medium text-slate-900 dark:text-slate-100">
                       {relatedRolesForSelected
                         .map((r) => `${r.slot.roleTitle} (${r.sectionLabel})`)
                         .join(' · ')}
@@ -779,7 +779,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                 )}
 
                 {activeSelected.slot.vacant ? (
-                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-xs text-slate-400">
+                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-xs text-slate-600 dark:text-slate-400">
                     Diese Position ist aktuell unbesetzt.
                     {isAdmin &&
                       ' Über „Position & Kontakte bearbeiten“ kannst du sofort eine Person eintragen.'}
@@ -791,44 +791,44 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                         key: 'phone',
                         label: 'Telefon / Dienstnummer',
                         value: activeSelected.slot.contact.phone,
-                        icon: <Phone className="w-4 h-4 text-slate-400" />,
+                        icon: <Phone className="w-4 h-4 text-slate-600 dark:text-slate-400" />,
                       },
                       {
                         key: 'radioCallsign',
                         label: 'Funkrufname',
                         value: activeSelected.slot.contact.radioCallsign,
-                        icon: <Radio className="w-4 h-4 text-amber-400" />,
+                        icon: <Radio className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
                       },
                       {
                         key: 'discord',
                         label: 'Discord',
                         value: activeSelected.slot.contact.discord,
-                        icon: <MessageSquare className="w-4 h-4 text-indigo-400" />,
+                        icon: <MessageSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
                       },
                       {
                         key: 'email',
                         label: 'Dienst-E-Mail',
                         value: activeSelected.slot.contact.email,
-                        icon: <Mail className="w-4 h-4 text-sky-400" />,
+                        icon: <Mail className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
                       },
                       {
                         key: 'office',
                         label: 'Wache / Büro / Bereich',
                         value: activeSelected.slot.contact.office,
-                        icon: <Building2 className="w-4 h-4 text-slate-400" />,
+                        icon: <Building2 className="w-4 h-4 text-slate-600 dark:text-slate-400" />,
                       },
                     ]
                       .filter((entry) => entry.value.trim().length > 0)
                       .map((entry) => (
                         <div
                           key={entry.key}
-                          className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5"
+                          className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             {entry.icon}
                             <div className="min-w-0">
                               <div className="text-[11px] text-slate-500">{entry.label}</div>
-                              <div className="text-xs font-mono text-slate-100 truncate">
+                              <div className="text-xs font-mono text-slate-900 dark:text-slate-100 truncate">
                                 {entry.value}
                               </div>
                             </div>
@@ -836,12 +836,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleCopy(entry.key, entry.value)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 hover:bg-slate-800 text-[11px] text-slate-300 shrink-0"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 shrink-0"
                           >
                             {copiedField === entry.key ? (
                               <>
-                                <Check className="w-3 h-3 text-emerald-400" />
-                                <span className="text-emerald-300">Kopiert</span>
+                                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                <span className="text-emerald-800 dark:text-emerald-300">Kopiert</span>
                               </>
                             ) : (
                               <>
@@ -854,7 +854,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                       ))}
 
                     {activeSelected.slot.contact.note.trim() && (
-                      <div className="rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs text-slate-300">
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-300">
                         <div className="text-[11px] text-slate-500 mb-0.5">
                           Erreichbarkeit / Hinweis
                         </div>
@@ -863,8 +863,8 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-xs text-slate-400">
-                    Für <strong className="text-slate-200">{activeSelected.slot.name}</strong>{' '}
+                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-xs text-slate-600 dark:text-slate-400">
+                    Für <strong className="text-slate-800 dark:text-slate-200">{activeSelected.slot.name}</strong>{' '}
                     wurden noch keine Kontaktdaten hinterlegt.
                   </div>
                 )}
@@ -883,7 +883,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                   <button
                     type="button"
                     onClick={closeModal}
-                    className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
+                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
                   >
                     Schließen
                   </button>
@@ -893,20 +893,20 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
               /* Admin-Bearbeitungsformular für Name & Kontaktdaten */
               <form onSubmit={(e) => void handleSaveSlot(e)} className="p-5 space-y-4">
                 {feedbackError && (
-                  <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+                  <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                     {feedbackError}
                   </div>
                 )}
 
                 {/* Status Besetzt / Unbesetzt */}
-                <div className="flex items-center gap-2 p-1 rounded-lg bg-slate-950 border border-slate-800">
+                <div className="flex items-center gap-2 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => setDraftVacant(false)}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-semibold transition-colors ${
                       !draftVacant
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     <UserCheck className="w-3.5 h-3.5" />
@@ -917,8 +917,8 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                     onClick={() => setDraftVacant(true)}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-semibold transition-colors ${
                       draftVacant
-                        ? 'bg-slate-800 text-amber-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-amber-800 dark:text-amber-300'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     <UserMinus className="w-3.5 h-3.5" />
@@ -928,7 +928,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                       Positionsbezeichnung
                     </label>
                     <input
@@ -936,11 +936,11 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                       value={draftRoleTitle}
                       onChange={(e) => setDraftRoleTitle(e.target.value)}
                       maxLength={96}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-600"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                       Name
                     </label>
                     <input
@@ -950,18 +950,18 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                       onChange={(e) => setDraftName(e.target.value)}
                       placeholder="z. B. Dr. med. Sam Reynolds"
                       maxLength={96}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-600"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-600"
                     />
                   </div>
                 </div>
 
                 {!draftVacant && (
-                  <div className="space-y-3 pt-2 border-t border-slate-800">
-                    <div className="text-xs font-semibold text-slate-200">Kontaktdaten</div>
+                  <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">Kontaktdaten</div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                           Telefon / Dienstnummer
                         </label>
                         <input
@@ -972,12 +972,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                           }
                           placeholder="z. B. 555-0142"
                           maxLength={48}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-600"
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-600"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                           Funkrufname
                         </label>
                         <input
@@ -991,12 +991,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                           }
                           placeholder="z. B. Florian Köln 01-KdoW-01"
                           maxLength={64}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-600"
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-600"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">Discord</label>
+                        <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Discord</label>
                         <input
                           type="text"
                           value={draftContact.discord}
@@ -1005,12 +1005,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                           }
                           placeholder="z. B. @username"
                           maxLength={64}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-600"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">
+                        <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                           Dienst-E-Mail
                         </label>
                         <input
@@ -1021,13 +1021,13 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                           }
                           placeholder="z. B. name@bf-koeln.rp"
                           maxLength={96}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-600"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">
+                      <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                         Wache / Büro / Zuständigkeit
                       </label>
                       <input
@@ -1038,12 +1038,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                         }
                         placeholder="z. B. Feuerwache 1 · Amtsleitung"
                         maxLength={96}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-600"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">
+                      <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                         Erreichbarkeit / Zusatzhinweis
                       </label>
                       <textarea
@@ -1054,12 +1054,12 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                         }
                         placeholder="z. B. Erreichbar über Leitstelle oder Discord-Direktnachricht"
                         maxLength={240}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-600 resize-none"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-600 resize-none"
                       />
                     </div>
 
                     {relatedRolesForSelected.length > 0 && (
-                      <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer select-none pt-1">
+                      <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none pt-1">
                         <input
                           type="checkbox"
                           checked={syncSameName}
@@ -1068,7 +1068,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                         />
                         <span>
                           Kontaktdaten automatisch auch für weitere Funktionen von{' '}
-                          <strong className="text-white">{draftName || activeSelected.slot.name}</strong>{' '}
+                          <strong className="text-slate-900 dark:text-white">{draftName || activeSelected.slot.name}</strong>{' '}
                           übernehmen ({relatedRolesForSelected.map((r) => r.slot.roleTitle).join(', ')})
                         </span>
                       </label>
@@ -1076,11 +1076,11 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-slate-800 flex items-center justify-end gap-2">
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsEditing(false)}
-                    className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-300"
+                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300"
                   >
                     Abbrechen
                   </button>

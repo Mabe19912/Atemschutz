@@ -346,7 +346,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
 
   if (!canAccess) {
     return (
-      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-8 text-center">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-8 text-center">
         <FileArchive className="mx-auto mb-3 h-9 w-9 text-slate-600" />
         <h2 className="font-['Outfit'] text-lg font-bold text-white">Zugriff verweigert</h2>
         <p className="mt-1 text-xs text-slate-400">
@@ -359,12 +359,12 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Kopfzeile */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6 space-y-5">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6 space-y-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
               <FileArchive className="h-5 w-5 shrink-0 text-amber-400" />
-              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-white sm:text-2xl">
+              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 Prüfungsablage
               </h2>
             </div>
@@ -377,7 +377,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
             <button
               type="button"
               onClick={() => void loadArchive(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Aktualisieren
@@ -387,7 +387,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
               type="button"
               disabled={filteredEntries.length === 0}
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-white disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5 text-amber-400" />
               CSV-Export
@@ -405,26 +405,26 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
         </div>
 
         {/* Kompakte Kennzahlen */}
-        <div className="grid grid-cols-2 gap-3 border-t border-slate-800 pt-4 sm:grid-cols-4">
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3">
+        <div className="grid grid-cols-2 gap-3 border-t border-slate-200 dark:border-slate-800 pt-4 sm:grid-cols-4">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
             <div className="text-xs text-slate-400">Abgelegte Prüfungen</div>
             <div className="mt-1 font-mono text-xl font-bold tabular-nums text-white">
               {stats.total}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
             <div className="text-xs text-slate-400">Bestanden</div>
             <div className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-400">
               {stats.passed}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
             <div className="text-xs text-slate-400">Nicht bestanden</div>
             <div className="mt-1 font-mono text-xl font-bold tabular-nums text-red-400">
               {stats.failed}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
             <div className="text-xs text-slate-400">In Korrektur</div>
             <div className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-300">
               {stats.submitted}
@@ -433,20 +433,20 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
         </div>
 
         {error && !showModal && (
-          <div className="rounded-lg border border-red-800/70 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
+          <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
+          <div className="rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
             {notice}
           </div>
         )}
       </section>
 
       {/* Filter & Tabelle */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/85 overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-slate-800 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
@@ -455,7 +455,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Name, Prüfung, Prüfer suchen…"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
               />
             </div>
 
@@ -463,7 +463,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
               <select
                 value={examFilter}
                 onChange={(e) => setExamFilter(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
               >
                 <option value="all">Alle Prüfungen</option>
                 {distinctExamTitles.map((title) => (
@@ -475,7 +475,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
             )}
           </div>
 
-          <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5 self-start lg:self-auto">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5 self-start lg:self-auto">
             {(['all', 'passed', 'failed', 'submitted'] as const).map((st) => (
               <button
                 key={st}
@@ -483,8 +483,8 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                 onClick={() => setResultFilter(st)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   resultFilter === st
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 {st === 'all'
@@ -511,14 +511,14 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                 ? 'Noch keine Prüfungen in der Ablage hinterlegt'
                 : 'Keine Einträge für den aktuellen Filter gefunden'}
             </div>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
+            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
               Alle online abgelegten Prüfungen erscheinen hier automatisch nach Abgabe und Auswertung. Zusätzlich kannst du mündliche, praktische oder externe Prüfungen manuell eintragen.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 bg-slate-950/50 text-slate-400">
+              <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-slate-400">
                 <tr>
                   <th className="px-5 py-3 font-medium">Teilnehmer</th>
                   <th className="px-4 py-3 font-medium">Prüfung / Lehrgang</th>
@@ -558,7 +558,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                             : 'Manueller Eintrag'}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                      <td className="px-4 py-3.5 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {new Date(entry.examDate || entry.createdAt).toLocaleDateString('de-DE', {
                           day: '2-digit',
                           month: '2-digit',
@@ -581,10 +581,10 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                         <span
                           className={`inline-flex items-center gap-1.5 font-semibold ${
                             entry.result === 'passed'
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-600 dark:text-emerald-400'
                               : entry.result === 'failed'
-                              ? 'text-red-400'
-                              : 'text-amber-300'
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-amber-800 dark:text-amber-300'
                           }`}
                         >
                           {entry.result === 'passed' ? (
@@ -600,7 +600,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                       <td className="px-4 py-3.5 max-w-xs">
                         <div className="text-slate-200">{entry.examinerName || '—'}</div>
                         {entry.notes && (
-                          <div className="mt-0.5 text-[11px] text-slate-400 line-clamp-2">
+                          <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
                             {entry.notes}
                           </div>
                         )}
@@ -611,7 +611,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                             type="button"
                             onClick={() => openEditModal(entry)}
                             aria-label={`Eintrag für ${entry.candidateName} bearbeiten`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-amber-600/60 hover:text-white whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-amber-600/60 hover:text-white whitespace-nowrap shrink-0"
                           >
                             <Pencil className="h-3 w-3" />
                             Bearbeiten
@@ -629,7 +629,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="rounded-lg border border-slate-700 px-2 py-1.5 text-[11px] text-slate-300"
+                                className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] text-slate-300"
                               >
                                 Nein
                               </button>

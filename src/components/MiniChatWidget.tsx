@@ -51,9 +51,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   onRealtimeEvent,
   onFmeAlarm,
 }) => {
-  const [isOpen, setIsOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  const [isOpen, setIsOpen] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
@@ -286,9 +284,11 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   return (
     <aside
       aria-label="Funk-Chat"
-      className="no-print fixed bottom-3 right-3 md:right-[15.75rem] xl:right-[16.75rem] z-40 w-[332px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-700 bg-slate-900/95 shadow-2xl backdrop-blur-sm overflow-hidden"
+      className={`no-print fixed bottom-3 right-3 md:right-[15.75rem] xl:right-[16.75rem] z-40 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 shadow-2xl backdrop-blur-sm overflow-hidden transition-[width] duration-150 ${
+        isOpen ? 'w-[332px]' : 'w-auto'
+      }`}
     >
-      {/* Kompakte Chat-Kopfzeile mit aktueller Uhrzeit + Refresh/Leeren Button */}
+      {/* Kompakte Chat-Kopfzeile – eingeklappt nur als Button, öffnet sich erst bei Klick */}
       <div
         role="button"
         tabIndex={0}
@@ -299,11 +299,14 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             setIsOpen((v) => !v);
           }
         }}
-        className="w-full px-3 py-2 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2 cursor-pointer select-none"
+        title={isOpen ? 'Funk-Chat schließen' : 'Funk-Chat öffnen'}
+        className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-2.5 cursor-pointer select-none ${
+          isOpen ? 'border-b border-slate-200 dark:border-slate-800' : ''
+        }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <MessageSquare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span className="text-xs font-semibold text-white truncate">Funk-Chat</span>
+          <MessageSquare className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span className="text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">Funk-Chat</span>
           <span
             className={`w-1.5 h-1.5 rounded-full shrink-0 ${
               connected ? 'bg-emerald-400' : 'bg-slate-500'
@@ -311,27 +314,31 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             title={connected ? 'Live verbunden' : 'Verbindung wird hergestellt'}
           />
           {!isOpen && unreadCount > 0 && (
-            <span className="font-mono text-[10px] font-bold text-amber-400">
+            <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400">
               +{unreadCount}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="font-mono tabular-nums text-[11px] text-slate-300 mr-1">
-            {currentTimeStr}
-          </span>
-          <button
-            type="button"
-            disabled={busyClear}
-            onClick={(e) => void handleClearChat(e)}
-            title="Chat leeren (Refresh)"
-            aria-label="Chat leeren"
-            className="p-1 rounded border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3 h-3 ${busyClear ? 'animate-spin' : ''}`} />
-          </button>
-          <span className="p-0.5 text-slate-400" aria-hidden="true">
+          {isOpen && (
+            <>
+              <span className="font-mono tabular-nums text-[11px] text-slate-700 dark:text-slate-300 mr-1">
+                {currentTimeStr}
+              </span>
+              <button
+                type="button"
+                disabled={busyClear}
+                onClick={(e) => void handleClearChat(e)}
+                title="Chat leeren (Refresh)"
+                aria-label="Chat leeren"
+                className="p-1 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-amber-400 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${busyClear ? 'animate-spin' : ''}`} />
+              </button>
+            </>
+          )}
+          <span className="p-0.5 text-slate-600 dark:text-slate-400" aria-hidden="true">
             {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
           </span>
         </div>
@@ -340,7 +347,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
       {isOpen && (
         <div className="flex flex-col">
           {/* Nachrichtenverlauf */}
-          <div className="h-52 overflow-y-auto px-3 py-2.5 space-y-2 bg-slate-900/90">
+          <div className="h-52 overflow-y-auto px-3 py-2.5 space-y-2 bg-white/90 dark:bg-slate-900/90">
             {messages.length === 0 ? (
               <div className="h-full flex items-center justify-center text-center text-[11px] text-slate-500 px-3">
                 Noch keine Nachrichten im Funk-Chat.
@@ -360,20 +367,20 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
                     <div
                       className={`max-w-[88%] rounded-lg border px-2.5 py-1.5 text-xs ${
                         isOwn
-                          ? 'bg-amber-500/15 border-amber-500/35 text-slate-100'
-                          : 'bg-slate-800/90 border-slate-700 text-slate-100'
+                          ? 'bg-amber-500/15 border-amber-500/35 text-slate-900 dark:text-slate-100'
+                          : 'bg-slate-100/90 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-[10px] mb-0.5">
-                        <span className="font-semibold text-amber-300 truncate">
+                        <span className="font-semibold text-amber-800 dark:text-amber-300 truncate">
                           {msg.senderRank ? `${msg.senderRank} ` : ''}
                           {msg.senderName}
                         </span>
-                        <span className="font-mono tabular-nums text-slate-400 shrink-0">
+                        <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
                           {msgTime}
                         </span>
                       </div>
-                      <p className="text-xs leading-snug break-words text-slate-100">
+                      <p className="text-xs leading-snug break-words text-slate-900 dark:text-slate-100">
                         {msg.text}
                       </p>
                     </div>
@@ -385,7 +392,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
           </div>
 
           {errorMsg && (
-            <div className="px-3 py-1 bg-red-950/60 border-t border-red-900 text-[10px] text-red-200">
+            <div className="px-3 py-1 bg-red-50 dark:bg-red-950/60 border-t border-red-300 dark:border-red-900 text-[10px] text-red-800 dark:text-red-200">
               {errorMsg}
             </div>
           )}
@@ -393,7 +400,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
           {/* Eingabezeile mit ENTER-Versand & Senden-Button */}
           <form
             onSubmit={handleSubmit}
-            className="p-2 border-t border-slate-800 bg-slate-950 flex items-center gap-1.5"
+            className="p-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-1.5"
           >
             <input
               type="text"
@@ -408,7 +415,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
               }}
               placeholder="Nachricht (Enter zum Senden)..."
               aria-label="Chat-Nachricht eingeben"
-              className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
             />
             <button
               type="submit"

@@ -314,8 +314,8 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
 
         {/* Top Handle Cutout */}
         <div className="flex justify-center mb-3">
-          <div className="w-44 sm:w-56 h-7 rounded-full bg-slate-950/90 border-2 border-[#b98f06] shadow-inner flex items-center justify-center">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-amber-300/80">
+          <div className="w-44 sm:w-56 h-7 rounded-full bg-slate-50/90 dark:bg-slate-950/90 border-2 border-[#b98f06] shadow-inner flex items-center justify-center">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-amber-800 dark:text-amber-300/80">
               Tragegriff · ASÜ
             </span>
           </div>
@@ -369,7 +369,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                 }
                 className={`h-8 px-2.5 rounded border inline-flex items-center gap-1.5 text-[11px] font-mono font-bold transition-colors ${
                   hasActiveMayday
-                    ? 'bg-red-600 border-red-900 text-white hover:bg-red-500 shadow animate-pulse'
+                    ? 'bg-red-600 border-red-300 dark:border-red-900 text-white hover:bg-red-500 shadow animate-pulse'
                     : 'bg-slate-200 border-slate-400 text-slate-500 opacity-60 cursor-not-allowed'
                 }`}
               >
@@ -389,7 +389,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                       setConfirmBoardReset(false);
                       onResetBoard();
                     }}
-                    className="h-8 px-2.5 rounded border border-red-900 bg-red-600 hover:bg-red-500 text-[11px] font-mono font-bold text-white transition-colors"
+                    className="h-8 px-2.5 rounded border border-red-300 dark:border-red-900 bg-red-600 hover:bg-red-500 text-[11px] font-mono font-bold text-white transition-colors"
                   >
                     TAFEL LEEREN?
                   </button>
@@ -433,8 +433,8 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                 }
                 className={`h-8 px-2.5 rounded border inline-flex items-center gap-1.5 text-[11px] font-mono font-bold transition-colors ${
                   soundEnabled
-                    ? 'bg-emerald-100 border-emerald-700 text-emerald-900 hover:bg-emerald-50'
-                    : 'bg-red-100 border-red-700 text-red-900 hover:bg-red-50'
+                    ? 'bg-emerald-100 border-emerald-300 dark:border-emerald-700 text-emerald-900 hover:bg-emerald-50'
+                    : 'bg-red-100 border-red-300 dark:border-red-700 text-red-900 hover:bg-red-50'
                 }`}
               >
                 {soundEnabled ? (
@@ -459,7 +459,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                 title="Display-Beleuchtung umschalten"
                 className={`w-8 h-8 rounded border flex items-center justify-center transition-colors ${
                   lcdBacklight
-                    ? 'bg-lime-200 border-slate-600 text-slate-900'
+                    ? 'bg-lime-200 border-slate-300 dark:border-slate-600 text-slate-900'
                     : 'bg-slate-200 border-slate-500 text-slate-600 hover:bg-white'
                 }`}
               >
@@ -476,7 +476,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                 type="button"
                 onClick={handleTruppCycle}
                 title="Trupptaste: Zwischen Trupp 1, 2 und 3 wechseln"
-                className="px-2.5 py-1.5 rounded bg-[#c81e1e] hover:bg-[#e11d48] active:translate-y-0.5 text-white font-mono text-[11px] font-bold border-2 border-red-950 shadow transition-all"
+                className="px-2.5 py-1.5 rounded bg-[#c81e1e] hover:bg-[#e11d48] active:translate-y-0.5 text-slate-900 dark:text-white font-mono text-[11px] font-bold border-2 border-red-950 shadow transition-all"
               >
                 TRUPP
               </button>
@@ -505,7 +505,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                     setPageIndex((p) => Math.max(0, p - 1));
                   }}
                   title="Vorherige 3 Trupps"
-                  className="w-7 h-7 rounded-full bg-[#c81e1e] hover:bg-[#dc2626] disabled:opacity-40 text-white flex items-center justify-center border border-red-950 shadow"
+                  className="w-7 h-7 rounded-full bg-[#c81e1e] hover:bg-[#dc2626] disabled:opacity-40 text-slate-900 dark:text-white flex items-center justify-center border border-red-950 shadow"
                 >
                   <ChevronUp className="w-3.5 h-3.5" />
                 </button>
@@ -517,7 +517,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                     setPageIndex((p) => Math.min(totalPages - 1, p + 1));
                   }}
                   title="Nächste 3 Trupps"
-                  className="w-7 h-7 rounded-full bg-[#c81e1e] hover:bg-[#dc2626] disabled:opacity-40 text-white flex items-center justify-center border border-red-950 shadow"
+                  className="w-7 h-7 rounded-full bg-[#c81e1e] hover:bg-[#dc2626] disabled:opacity-40 text-slate-900 dark:text-white flex items-center justify-center border border-red-950 shadow"
                 >
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
@@ -563,7 +563,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                         TRUPP {slotNumber} {isSelected ? '· AKTIV' : ''}
                       </span>
                       <span
-                        className={`w-2.5 h-2.5 rounded-full border border-slate-700 ${
+                        className={`w-2.5 h-2.5 rounded-full border border-slate-300 dark:border-slate-700 ${
                           slotSquad?.status === 'mayday' ||
                           tel?.isCriticalPressure ||
                           tel?.isMissionTimeExpired
@@ -581,7 +581,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
 
                     {/* Monochrome Segmented LCD Screen */}
                     <div
-                      className={`w-full rounded border-2 border-slate-700 px-3 py-2 font-mono tabular-nums shadow-inner transition-colors ${
+                      className={`w-full rounded border-2 border-slate-300 dark:border-slate-700 px-3 py-2 font-mono tabular-nums shadow-inner transition-colors ${
                         slotSquad?.status === 'mayday' ||
                         tel?.isMissionTimeExpired ||
                         (isRunning && (tel?.lowestEstimatedBar ?? 999) <= 10)
@@ -655,8 +655,8 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                         title={`Zu Trupp ${slotNumber} wechseln`}
                         className={`w-9 h-8 rounded font-mono text-sm font-bold border-2 shadow transition-all ${
                           isSelected
-                            ? 'bg-[#e11d48] text-white border-red-950 ring-2 ring-[#005ca9]'
-                            : 'bg-[#c81e1e] hover:bg-[#dc2626] text-white border-red-950'
+                            ? 'bg-[#e11d48] text-slate-900 dark:text-white border-red-950 ring-2 ring-[#005ca9]'
+                            : 'bg-[#c81e1e] hover:bg-[#dc2626] text-slate-900 dark:text-white border-red-950'
                         }`}
                       >
                         {slotNumber}
@@ -671,7 +671,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                             setSelectedSlot(idx as 0 | 1 | 2);
                             onOpenPressureCheck(slotSquad);
                           }}
-                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-white"
+                          className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-[10px] font-semibold text-slate-900 dark:text-white"
                         >
                           Abfrage
                         </button>
@@ -734,7 +734,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
               <span className="text-[8px] font-bold">2/3</span>
             </div>
             <div className="flex flex-col items-center gap-0.5" title="STOP / Abmeldung">
-              <div className="w-3.5 h-3.5 rounded-full border-2 border-red-700 bg-red-600" />
+              <div className="w-3.5 h-3.5 rounded-full border-2 border-red-300 dark:border-red-700 bg-red-600" />
               <span className="text-[8px] font-bold text-red-900">STOP</span>
             </div>
             <div className="flex flex-col items-center gap-0.5" title="Standort & Notizen">
@@ -768,8 +768,8 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                           <span
                             className={`inline-flex items-center justify-center w-5 h-5 rounded font-mono text-[11px] font-bold ${
                               isSelected
-                                ? 'bg-[#005ca9] text-white'
-                                : 'bg-neutral-900 text-amber-400'
+                                ? 'bg-[#005ca9] text-slate-900 dark:text-white'
+                                : 'bg-neutral-900 text-amber-600 dark:text-amber-400'
                             }`}
                           >
                             {slotNumber}
@@ -1144,7 +1144,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                     </div>
 
                     {/* Row 4 & 5 placeholders matching board layout */}
-                    <div className="px-3 py-2 text-[11px] text-slate-400 font-mono">
+                    <div className="px-3 py-2 text-[11px] text-slate-600 dark:text-slate-400 font-mono">
                       1/3 · Ziel & 10-Min-Abfrage nach START
                     </div>
 
@@ -1203,8 +1203,8 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                         <span
                           className={`inline-flex items-center justify-center w-5 h-5 rounded font-mono text-[11px] font-bold shrink-0 ${
                             isSelected
-                              ? 'bg-[#005ca9] text-white'
-                              : 'bg-neutral-900 text-amber-400'
+                              ? 'bg-[#005ca9] text-slate-900 dark:text-white'
+                              : 'bg-neutral-900 text-amber-600 dark:text-amber-400'
                           }`}
                         >
                           {slotNumber}
@@ -1304,7 +1304,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                             </span>
                           </div>
                           <div className="font-mono tabular-nums text-xs font-bold shrink-0">
-                            <span className="text-slate-400 mr-1">{m.startBar}</span>
+                            <span className="text-slate-600 dark:text-slate-400 mr-1">{m.startBar}</span>
                             <span
                               className={
                                 m.estimatedBar <= spec.warningBar + 5
@@ -1444,7 +1444,7 @@ export const DragerRegisBoard: React.FC<DragerRegisBoardProps> = ({
                           className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition-colors ${
                             tel.isCheckDue
                               ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 animate-pulse'
-                              : 'bg-slate-900 hover:bg-slate-800 text-white'
+                              : 'bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-900 dark:text-white'
                           }`}
                         >
                           <Gauge className="w-3 h-3" />

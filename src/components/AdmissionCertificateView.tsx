@@ -271,8 +271,8 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
   registeredUsers = [],
   firefighters = [],
 }) => {
-  const [aktenzeichen, setAktenzeichen] = useState(() => `${new Date().getFullYear()}/00001`);
-  const [issueDateIso, setIssueDateIso] = useState<string>(() => getTodayIsoDate());
+  const [aktenzeichen, setAktenzeichen] = useState('');
+  const [issueDateIso, setIssueDateIso] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [recipientRank, setRecipientRank] = useState('');
   const [serviceNumber, setServiceNumber] = useState('');
@@ -282,18 +282,18 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
     orgl: false,
     na: false,
     b3: false,
-    b4: true,
+    b4: false,
     b5: false,
     sonstige: false,
   });
   const [sonstigeDetail, setSonstigeDetail] = useState('');
 
-  const [bodyText, setBodyText] = useState(() => buildTextTemplate('b4', '', ''));
+  const [bodyText, setBodyText] = useState('');
 
-  const [issuerName, setIssuerName] = useState(() => currentUserName.trim() || '');
-  const [issuerRank, setIssuerRank] = useState(() => currentUserRank.trim() || '');
-  const [issuerPosition, setIssuerPosition] = useState('Leitung Sachgebiet 2 Verwaltung');
-  const [signatureText, setSignatureText] = useState(() => currentUserName.trim() || '');
+  const [issuerName, setIssuerName] = useState('');
+  const [issuerRank, setIssuerRank] = useState('');
+  const [issuerPosition, setIssuerPosition] = useState('');
+  const [signatureText, setSignatureText] = useState('');
   const [signatureStyle, setSignatureStyle] = useState<SignatureFontStyle>('brush');
 
   const [watermarkImg, setWatermarkImg] = useState<HTMLImageElement | null>(null);
@@ -815,8 +815,8 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
   };
 
   const handleReset = () => {
-    setAktenzeichen(`${new Date().getFullYear()}/00001`);
-    setIssueDateIso(getTodayIsoDate());
+    setAktenzeichen('');
+    setIssueDateIso('');
     setRecipientName('');
     setRecipientRank('');
     setServiceNumber('');
@@ -825,32 +825,32 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
       orgl: false,
       na: false,
       b3: false,
-      b4: true,
+      b4: false,
       b5: false,
       sonstige: false,
     });
     setSonstigeDetail('');
-    setBodyText(buildTextTemplate('b4', '', ''));
-    setIssuerName(currentUserName.trim() || '');
-    setIssuerRank(currentUserRank.trim() || '');
-    setIssuerPosition('Leitung Sachgebiet 2 Verwaltung');
-    setSignatureText(currentUserName.trim() || '');
+    setBodyText('');
+    setIssuerName('');
+    setIssuerRank('');
+    setIssuerPosition('');
+    setSignatureText('');
     setSignatureStyle('brush');
   };
 
   return (
     <div className="space-y-6">
       {/* Eingabebereich direkt ÜBER der Zulassungsbescheinigung */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6">
-        <div className="flex flex-col gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 border-b border-slate-200 dark:border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <FileSignature className="h-5 w-5 shrink-0 text-amber-400" />
-              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-white sm:text-2xl">
+              <FileSignature className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 Zulassungsbescheinigung
               </h2>
             </div>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               Berufsfeuerwehr Köln · Sachgebiet 2 (Personal & Verwaltung) · Zulassungen mit frei wählbaren Kreuzen & Unterschrift ausstellen
             </p>
           </div>
@@ -859,7 +859,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Zurücksetzen
@@ -868,10 +868,10 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
             <button
               type="button"
               onClick={() => void handleCopyPngToClipboard()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               {copiedImage ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
@@ -881,9 +881,9 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
             <button
               type="button"
               onClick={handleDownloadPng}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:border-slate-600 hover:bg-slate-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white transition-colors hover:border-slate-300 hover:dark:border-slate-600 hover:bg-slate-300 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
             >
-              <Download className="h-3.5 w-3.5 text-amber-400" />
+              <Download className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               Als PNG laden
             </button>
 
@@ -900,16 +900,16 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
 
         {/* 1. Allgemeine Daten & Personalangaben */}
         <div className="mt-5 space-y-3">
-          <div className="text-xs font-semibold text-amber-400">
+          <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
             1. Allgemeine Daten & Personalangaben
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
             <div className="md:col-span-3 space-y-1.5">
               <label
                 htmlFor="zul-aktenzeichen"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
-                <Hash className="h-3.5 w-3.5 text-amber-400" />
+                <Hash className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Aktenzeichen (Ticket)
               </label>
               <input
@@ -918,7 +918,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 value={aktenzeichen}
                 onChange={(e) => setAktenzeichen(e.target.value)}
                 placeholder="z. B. 2026/00428"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 font-mono text-sm tabular-nums text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 font-mono text-sm tabular-nums text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
@@ -926,25 +926,35 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="zul-date"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
-                  <Calendar className="h-3.5 w-3.5 text-amber-400" />
+                  <Calendar className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   Datum
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setIssueDateIso(getTodayIsoDate())}
-                  className="text-[11px] text-amber-400 hover:text-amber-300"
-                >
-                  Heute
-                </button>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setIssueDateIso(getTodayIsoDate())}
+                    className="text-amber-600 dark:text-amber-400 transition-colors hover:text-amber-300"
+                  >
+                    Heute
+                  </button>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setIssueDateIso('')}
+                    className="text-slate-600 dark:text-slate-400 transition-colors hover:text-slate-800 dark:hover:text-slate-200"
+                  >
+                    Leer
+                  </button>
+                </div>
               </div>
               <input
                 id="zul-date"
                 type="date"
                 value={issueDateIso}
                 onChange={(e) => setIssueDateIso(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 font-mono text-sm tabular-nums text-white focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
@@ -952,9 +962,9 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="zul-recipient-name"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
-                  <User className="h-3.5 w-3.5 text-amber-400" />
+                  <User className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   Name, Vorname
                 </label>
                 {quickPickPersonnel.length > 0 && (
@@ -968,7 +978,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                         setRecipientRank(picked.rank);
                       }
                     }}
-                    className="max-w-[180px] truncate rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300 focus:border-amber-500 focus:outline-none"
+                    className="max-w-[180px] truncate rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 focus:border-amber-500 focus:outline-none"
                   >
                     <option value="">Aus Personal wählen…</option>
                     {quickPickPersonnel.map((entry) => (
@@ -985,16 +995,16 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
                 placeholder="z. B. Schneider, Silas"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
             <div className="md:col-span-8 space-y-1.5">
               <label
                 htmlFor="zul-recipient-rank"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
-                <Shield className="h-3.5 w-3.5 text-amber-400" />
+                <Shield className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Dienstgrad / Funktion
               </label>
               <input
@@ -1003,16 +1013,16 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 value={recipientRank}
                 onChange={(e) => setRecipientRank(e.target.value)}
                 placeholder="z. B. Brandoberinspektor"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
             <div className="md:col-span-4 space-y-1.5">
               <label
                 htmlFor="zul-service-number"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
-                <Hash className="h-3.5 w-3.5 text-amber-400" />
+                <Hash className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Dienstnummer / ID
               </label>
               <input
@@ -1021,16 +1031,16 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 value={serviceNumber}
                 onChange={(e) => setServiceNumber(e.target.value)}
                 placeholder="z. B. 113"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 font-mono text-sm tabular-nums text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 font-mono text-sm tabular-nums text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
           </div>
         </div>
 
         {/* 2. Umfang der Zulassung (Frei wählbare Kreuze) */}
-        <div className="mt-5 space-y-3 border-t border-slate-800/80 pt-5">
+        <div className="mt-5 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-amber-400">
+            <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
               2. Umfang der Zulassung (Kreuze frei wählbar)
             </div>
             <button
@@ -1046,7 +1056,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                   sonstige: false,
                 })
               }
-              className="text-[11px] text-slate-400 hover:text-slate-200"
+              className="text-[11px] text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
             >
               Alle Kreuze entfernen
             </button>
@@ -1060,19 +1070,19 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                   key={opt.key}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition-colors ${
                     checked
-                      ? 'border-amber-500/70 bg-amber-950/30 text-white'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
+                      ? 'border-amber-500/70 bg-amber-50 dark:bg-amber-950/30 text-slate-900 dark:text-white'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700'
                   } ${opt.key === 'sonstige' ? 'sm:col-span-2 lg:col-span-3' : ''}`}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleScope(opt.key)}
-                    className="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-amber-500"
+                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 accent-amber-500"
                   />
                   <span className="leading-snug">
                     {opt.prefix}
-                    {opt.boldPart && <strong className="font-semibold text-white">{opt.boldPart}</strong>}
+                    {opt.boldPart && <strong className="font-semibold text-slate-900 dark:text-white">{opt.boldPart}</strong>}
                   </span>
                 </label>
               );
@@ -1083,7 +1093,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
             <div className="space-y-1.5">
               <label
                 htmlFor="zul-sonstige-detail"
-                className="text-xs font-medium text-slate-300"
+                className="text-xs font-medium text-slate-700 dark:text-slate-300"
               >
                 Ergänzung für „Sonstige Funktionen / Sonderzulassung“ (optional)
               </label>
@@ -1093,26 +1103,26 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 value={sonstigeDetail}
                 onChange={(e) => setSonstigeDetail(e.target.value)}
                 placeholder="z. B. Drehleitermaschinist / Höhenretter / Sonderberechtigung"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
           )}
         </div>
 
         {/* 3. Inhalt, Berechtigung und Auflagen */}
-        <div className="mt-5 space-y-2.5 border-t border-slate-800/80 pt-5">
+        <div className="mt-5 space-y-2.5 border-t border-slate-200/80 dark:border-slate-800/80 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="zul-body-text" className="text-xs font-semibold text-amber-400">
+            <label htmlFor="zul-body-text" className="text-xs font-semibold text-amber-600 dark:text-amber-400">
               3. Inhalt, Berechtigung und Auflagen der Zulassung (Freitext)
             </label>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-slate-400">Textvorlage einfügen:</span>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400">Textvorlage einfügen:</span>
               {SCOPE_OPTIONS.map((opt) => (
                 <button
                   key={opt.key}
                   type="button"
                   onClick={() => applyTemplateForScope(opt.key)}
-                  className="rounded border border-slate-800 bg-slate-950 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:border-amber-500/50 hover:text-amber-200 whitespace-nowrap shrink-0"
+                  className="rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition-colors hover:border-amber-500/50 hover:text-amber-200 whitespace-nowrap shrink-0"
                 >
                   {opt.shortLabel}
                 </button>
@@ -1125,14 +1135,14 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
             rows={4}
             value={bodyText}
             onChange={(e) => setBodyText(e.target.value)}
-            placeholder="Ausführlicher Text zu Inhalt, Berechtigung und Auflagen der Zulassung…"
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+            placeholder="z. B. Hiermit wird die Zulassung zum Lehrgang B4 im Feuerwehrtechnischen Dienst der Berufsfeuerwehr Köln erteilt… (oder oben eine Textvorlage wählen)"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
           />
         </div>
 
         {/* 4. Aussteller & Ausfertigung + Unterschrift-Feld */}
-        <div className="mt-5 space-y-3 border-t border-slate-800/80 pt-5">
-          <div className="text-xs font-semibold text-amber-400">
+        <div className="mt-5 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 pt-5">
+          <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
             4. Aussteller, Ausfertigung & Unterschrift
           </div>
 
@@ -1140,7 +1150,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
             <div className="md:col-span-4 space-y-1.5">
               <label
                 htmlFor="zul-issuer-name"
-                className="block text-xs font-semibold text-slate-200"
+                className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
                 Name des Ausstellers
               </label>
@@ -1149,15 +1159,15 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 type="text"
                 value={issuerName}
                 onChange={(e) => setIssuerName(e.target.value)}
-                placeholder="z. B. Jake Hunter"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                placeholder={currentUserName.trim() ? `z. B. ${currentUserName.trim()}` : 'z. B. Jake Hunter'}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
             <div className="md:col-span-4 space-y-1.5">
               <label
                 htmlFor="zul-issuer-rank"
-                className="block text-xs font-semibold text-slate-200"
+                className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
                 Rang / Dienstgrad (Aussteller)
               </label>
@@ -1166,8 +1176,8 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 type="text"
                 value={issuerRank}
                 onChange={(e) => setIssuerRank(e.target.value)}
-                placeholder="z. B. (08) Brandrat"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                placeholder={currentUserRank.trim() ? `z. B. ${currentUserRank.trim()}` : 'z. B. (08) Brandrat'}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
@@ -1175,7 +1185,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="zul-issuer-pos"
-                  className="block text-xs font-semibold text-slate-200"
+                  className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
                   Position / Funktion
                 </label>
@@ -1185,7 +1195,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                   onChange={(e) => {
                     if (e.target.value) setIssuerPosition(e.target.value);
                   }}
-                  className="max-w-[140px] truncate rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-300 focus:border-amber-500 focus:outline-none"
+                  className="max-w-[140px] truncate rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 focus:border-amber-500 focus:outline-none"
                 >
                   <option value="">Vorlage…</option>
                   {ISSUER_POSITION_PRESETS.map((pos) => (
@@ -1201,7 +1211,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 value={issuerPosition}
                 onChange={(e) => setIssuerPosition(e.target.value)}
                 placeholder="z. B. Stellv. Leitung Sachgebiet 2 Verwaltung"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
@@ -1210,16 +1220,16 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="zul-signature"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
-                  <PenTool className="h-3.5 w-3.5 text-amber-400" />
+                  <PenTool className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   Unterschrift / Siegel (Text wird handschriftlich unten gezeichnet)
                 </label>
                 {issuerName.trim() && (
                   <button
                     type="button"
                     onClick={() => setSignatureText(issuerName.trim())}
-                    className="text-[11px] text-amber-400 hover:text-amber-300"
+                    className="text-[11px] text-amber-600 dark:text-amber-400 hover:text-amber-300"
                   >
                     Aus Ausstellername übernehmen
                   </button>
@@ -1230,21 +1240,21 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                 type="text"
                 value={signatureText}
                 onChange={(e) => setSignatureText(e.target.value)}
-                placeholder="z. B. Jake Hunter"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+                placeholder={currentUserName.trim() ? `z. B. ${currentUserName.trim()}` : 'z. B. Jake Hunter'}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
               />
             </div>
 
             <div className="md:col-span-4 space-y-1.5">
-              <div className="text-xs font-semibold text-slate-200">Unterschriftsstil</div>
-              <div className="inline-flex w-full items-center rounded-lg border border-slate-800 bg-slate-950 p-1">
+              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">Unterschriftsstil</div>
+              <div className="inline-flex w-full items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1">
                 <button
                   type="button"
                   onClick={() => setSignatureStyle('brush')}
                   className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     signatureStyle === 'brush'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   Schwungvoll
@@ -1254,8 +1264,8 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
                   onClick={() => setSignatureStyle('hand')}
                   className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     signatureStyle === 'hand'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   Handschrift
@@ -1266,7 +1276,7 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
         </div>
 
         {exportStatus && (
-          <div className="mt-4 flex items-center gap-2 text-xs font-medium text-emerald-400">
+          <div className="mt-4 flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
             <Check className="h-3.5 w-3.5 shrink-0" />
             <span>{exportStatus}</span>
           </div>
@@ -1274,8 +1284,8 @@ export const AdmissionCertificateView: React.FC<AdmissionCertificateViewProps> =
       </section>
 
       {/* Live-Vorschau der Zulassungsbescheinigung direkt unter den Eingabefeldern */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
           <span>Live-Vorschau · DIN A4 Druckauflösung 1654 × 2339 px</span>
           <span className="font-mono tabular-nums text-slate-500">
             {downloadFilenameBase}.pdf

@@ -149,7 +149,7 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="no-print fixed bottom-4 left-4 md:left-[16rem] xl:left-[17rem] z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500/60 bg-slate-900/95 hover:bg-amber-500 text-amber-300 hover:text-slate-950 shadow-xl backdrop-blur-sm text-xs font-semibold transition-colors whitespace-nowrap"
+        className="no-print fixed bottom-4 left-4 md:left-[16rem] xl:left-[17rem] z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500/60 bg-white/95 dark:bg-slate-900/95 hover:bg-amber-500 text-amber-800 dark:text-amber-300 hover:text-slate-950 shadow-xl backdrop-blur-sm text-xs font-semibold transition-colors whitespace-nowrap"
         aria-label="Kollegen-Feedback öffnen"
       >
         <MessageSquarePlus className="w-4 h-4 shrink-0" />
@@ -164,22 +164,22 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden"
+            className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
           >
             {/* Header */}
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   Kollegen-Feedback
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   4 kurze Fragen zur App · Aktuelle Seite: {currentPageLabel}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
                 aria-label="Schließen"
               >
                 <X className="w-4 h-4" />
@@ -191,13 +191,13 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
               {submittedOk ? (
                 <div className="py-8 text-center space-y-4">
                   <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+                    <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="font-display text-lg font-semibold text-white">
+                    <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                       Vielen Dank für dein Feedback!
                     </h3>
-                    <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto">
                       Deine Rückmeldung wurde vertraulich gespeichert und kann ausschließlich von der App-Leitung eingesehen werden.
                     </p>
                   </div>
@@ -205,7 +205,7 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
                     <button
                       type="button"
                       onClick={resetForm}
-                      className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+                      className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap"
                     >
                       Weiteres Feedback senden
                     </button>
@@ -224,14 +224,14 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
               ) : (
                 <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
                   {error && (
-                    <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+                    <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 px-3 py-2 text-xs text-red-800 dark:text-red-200">
                       {error}
                     </div>
                   )}
 
                   {/* Frage 1: Gesamtbewertung */}
                   <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-white">
+                    <label className="block text-xs font-semibold text-slate-900 dark:text-white">
                       1. Wie zufrieden bist du insgesamt mit der App im Dienst?
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
@@ -244,8 +244,8 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
                             onClick={() => setRating(star)}
                             className={`p-2 rounded-lg border transition-colors ${
                               active
-                                ? 'border-amber-500/70 bg-amber-500/15 text-amber-400'
-                                : 'border-slate-800 bg-slate-950 text-slate-500 hover:text-slate-300'
+                                ? 'border-amber-500/70 bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                             }`}
                             aria-label={`${star} von 5 Sternen`}
                           >
@@ -254,7 +254,7 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
                         );
                       })}
                       {rating > 0 && (
-                        <span className="ml-1 text-xs font-medium text-amber-300 tabular-nums">
+                        <span className="ml-1 text-xs font-medium text-amber-800 dark:text-amber-300 tabular-nums">
                           {rating}/5 · {RATING_LABELS[rating]}
                         </span>
                       )}
@@ -263,7 +263,7 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
 
                   {/* Frage 2: Übersichtlichkeit & Bedienung */}
                   <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-white">
+                    <label className="block text-xs font-semibold text-slate-900 dark:text-white">
                       2. Wie übersichtlich und einfach findest du die Bedienung?
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -276,8 +276,8 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
                             onClick={() => setUsability(opt)}
                             className={`text-left px-3 py-2.5 rounded-lg border text-xs font-medium transition-colors ${
                               selected
-                                ? 'border-amber-500 bg-amber-500/15 text-amber-200'
-                                : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 hover:text-white'
+                                ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-950 dark:hover:text-white'
                             }`}
                           >
                             {opt}
@@ -289,7 +289,7 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
 
                   {/* Frage 3: Wichtigste Bereiche */}
                   <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-white">
+                    <label className="block text-xs font-semibold text-slate-900 dark:text-white">
                       3. Welche Funktionen nutzt du am häufigsten? (Mehrfachauswahl)
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -302,8 +302,8 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
                             onClick={() => toggleArea(area)}
                             className={`text-left px-3 py-2 rounded-lg border text-xs font-medium transition-colors flex items-center justify-between gap-2 ${
                               checked
-                                ? 'border-emerald-500/70 bg-emerald-950/40 text-emerald-200'
-                                : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 hover:text-white'
+                                ? 'border-emerald-500/70 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-950 dark:hover:text-white'
                             }`}
                           >
                             <span>{area}</span>
@@ -316,7 +316,7 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
 
                   {/* Frage 4: Wünsche, Ideen oder Fehler */}
                   <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-white">
+                    <label className="block text-xs font-semibold text-slate-900 dark:text-white">
                       4. Was sollen wir verbessern, ergänzen oder beheben? (optional)
                     </label>
                     <textarea
@@ -325,15 +325,15 @@ export const FloatingFeedbackWidget: React.FC<FloatingFeedbackWidgetProps> = ({
                       value={suggestions}
                       onChange={(e) => setSuggestions(e.target.value)}
                       placeholder="Schreibe hier gerne Wünsche, Ideen oder aufgefallene Fehler hinein..."
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
                     />
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                     <button
                       type="button"
                       onClick={() => setOpen(false)}
-                      className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+                      className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap"
                     >
                       Abbrechen
                     </button>

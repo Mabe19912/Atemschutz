@@ -81,18 +81,18 @@ export const CoffeeCounterMug: React.FC<CoffeeCounterMugProps> = ({
   };
 
   return (
-    <div className="px-3.5 py-3 border-t border-slate-800 bg-slate-950/90 select-none">
+    <div className="px-3.5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/90 select-none">
       <div className="flex items-center justify-between gap-2 mb-2">
         <div className="inline-flex items-center gap-1.5 min-w-0">
-          <Coffee className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-          <span className="text-xs font-semibold text-slate-200 tracking-tight truncate">
+          <Coffee className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tracking-tight truncate">
             Kaffeezähler
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className="font-mono tabular-nums text-xs font-bold text-amber-400"
+            className="font-mono tabular-nums text-xs font-bold text-amber-600 dark:text-amber-400"
             aria-live="polite"
             title={`${count} ${count === 1 ? 'Tasse' : 'Tassen'} Kaffee`}
           >
@@ -104,7 +104,7 @@ export const CoffeeCounterMug: React.FC<CoffeeCounterMugProps> = ({
               onClick={handleReset}
               title="Kaffeezähler auf 0 zurücksetzen"
               aria-label="Kaffeezähler zurücksetzen"
-              className="p-1 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               <RotateCcw className="w-3 h-3" />
             </button>
@@ -228,12 +228,12 @@ export const CoffeeCounterMug: React.FC<CoffeeCounterMugProps> = ({
 
         {/* Rechte Info-Spalte: großer Zähler + klarer Hinweis */}
         <div className="min-w-0 flex-1 flex flex-col items-start justify-center">
-          <div className="font-mono tabular-nums text-2xl font-bold leading-none text-white">
+          <div className="font-mono tabular-nums text-2xl font-bold leading-none text-slate-900 dark:text-white">
             {count}
           </div>
-          <div className="mt-1 text-[11px] leading-snug text-slate-400">
+          <div className="mt-1 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
             Tasse klicken für{' '}
-            <span className="text-amber-300 font-medium">+1 Kaffee</span>
+            <span className="text-amber-600 dark:text-amber-300 font-medium">+1 Kaffee</span>
           </div>
         </div>
       </div>

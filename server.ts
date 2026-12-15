@@ -2925,6 +2925,82 @@ async function startServer() {
     }
   });
 
+  app.delete(
+    '/api/admin/users/:id/permanent',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const store = await ensureStore();
+        const targetId = String(req.params.id || '').trim();
+        if (!targetId) {
+          res.status(400).json({ error: 'Ungültige Benutzer-ID.' });
+          return;
+        }
+        if (targetId === req.rpUser!.id) {
+          res.status(400).json({ error: 'Das eigene Konto kann nicht gelöscht werden.' });
+          return;
+        }
+
+        const target = await store.getUserById(targetId);
+        if (!target) {
+          res.status(404).json({ error: 'Gelöschter Benutzer nicht gefunden.' });
+          return;
+        }
+        if (!target.deletedAt) {
+          res.status(400).json({
+            error: 'Nur bereits deaktivierte/gelöschte Benutzer können endgültig entfernt werden.',
+          });
+          return;
+        }
+
+        const targetRole = normalizeRole(target.role);
+        if (targetRole === 'owner' || isOwnerName(target.rpName)) {
+          res.status(403).json({ error: 'Das Inhaber-Konto kann nicht endgültig gelöscht werden.' });
+          return;
+        }
+        if (
+          getRoleTier(targetRole) > getRoleTier(req.rpUser!.role) ||
+          (!canManageAdminRoles(req.rpUser!.role) && isAdminOrHigher(targetRole))
+        ) {
+          res.status(403).json({
+            error: 'Du darfst kein gelöschtes Konto mit Admin- oder höherer Rolle endgültig löschen.',
+          });
+          return;
+        }
+
+        const ok = await store.permanentlyDeleteUser(targetId);
+        if (!ok) {
+          res.status(404).json({ error: 'Gelöschter Benutzer nicht gefunden.' });
+          return;
+        }
+
+        // Clean up metadata maps referencing this user ID
+        try {
+          const userOrgs = await loadUserOrgs();
+          if (userOrgs[targetId]) {
+            delete userOrgs[targetId];
+            await store.setMeta(USER_ORGS_META_KEY, JSON.stringify(userOrgs));
+          }
+          const invalidBefore = await loadUserInvalidBeforeMap();
+          if (invalidBefore[targetId]) {
+            delete invalidBefore[targetId];
+            userInvalidBeforeCache = invalidBefore;
+            await store.setMeta(USER_TOKEN_INVALID_BEFORE_META_KEY, JSON.stringify(invalidBefore));
+          }
+        } catch {
+          // non-fatal metadata cleanup
+        }
+
+        broadcastEvent({ type: 'users:updated' });
+        res.json({ ok: true, id: targetId });
+      } catch (error) {
+        console.error('Admin permanently delete user error:', error);
+        res.status(500).json({ error: 'Benutzer konnte nicht endgültig gelöscht werden.' });
+      }
+    }
+  );
+
   app.get('/api/admin/users/backup', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();

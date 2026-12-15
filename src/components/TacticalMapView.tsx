@@ -688,15 +688,15 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
         <div>
           <div className="flex items-center gap-2.5">
             {isRd ? (
-              <HeartPulse className="w-5 h-5 text-red-400 shrink-0" />
+              <HeartPulse className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
             ) : (
-              <MapIcon className="w-5 h-5 text-amber-400 shrink-0" />
+              <MapIcon className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
             )}
-            <h1 className="font-display text-xl font-semibold text-white">
+            <h1 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
               {isRd ? 'Lagekarte Rettungsdienst (RD & MANV)' : 'Lagekarte Feuerwehr (FW & Führungsdienst)'}
             </h1>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
             {isRd
               ? 'Weiße taktische Lagekarte für LNA, OrgL & Rettungsdienst · Symbole, Triage (SK I–IV) und Fahrzeuge per Drag & Drop platzieren'
               : 'Weiße taktische Lagekarte nach DV 102 für Einsatzleitung & Führungsdienst · Taktische Zeichen und Fahrzeuge per Drag & Drop platzieren'}
@@ -707,17 +707,17 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
           <button
             type="button"
             onClick={handleExportPng}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5 text-amber-400" />
+            <Download className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>Als PNG speichern</span>
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0"
           >
-            <Printer className="w-3.5 h-3.5 text-slate-300" />
+            <Printer className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300" />
             <span>Drucken</span>
           </button>
           <button
@@ -736,7 +736,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               confirmClear
                 ? 'border-red-500 bg-red-600 text-white hover:bg-red-500'
-                : 'border-red-500/40 bg-red-950/30 text-red-300 hover:bg-red-900/50'
+                : 'border-red-500/40 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50'
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -746,9 +746,9 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
       </div>
 
       {/* Metadata strip: Lage-Titel, Einsatz-Nr., Windrichtung */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5">
         <div>
-          <label className="block text-[11px] font-medium text-slate-400 mb-1">
+          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
             Lagebezeichnung / Objekt
           </label>
           <input
@@ -757,11 +757,11 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
             value={state.title}
             onChange={(e) => commitState({ title: e.target.value })}
             placeholder={isRd ? 'z. B. MANV 25 · Messehalle Nord' : 'z. B. FEU 3 Y · Industriehalle Deutz'}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-slate-400 mb-1">
+          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
             Einsatznummer / Stichwort
           </label>
           <input
@@ -770,11 +770,11 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
             value={state.incidentRef}
             onChange={(e) => commitState({ incidentRef: e.target.value })}
             placeholder="z. B. BFK-2026-0412 · MANV-Stufe 2"
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-slate-400 mb-1">
+          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
             Windrichtung / Führungsnotiz
           </label>
           <input
@@ -783,20 +783,20 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
             value={state.windDirection}
             onChange={(e) => commitState({ windDirection: e.target.value })}
             placeholder="z. B. Wind West → Ost · Anfahrt über B55"
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
       </div>
 
       {/* RD Triage Live Overview Bar (only on Lagekarte RD) */}
       {isRd && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
-            <div className="text-xs font-semibold text-white">
+            <div className="text-xs font-semibold text-slate-900 dark:text-white">
               Sichtungs- & Triage-Übersicht (mSTaRT · live von der Karte)
             </div>
-            <div className="text-xs font-mono tabular-nums text-slate-300">
-              Gesamt erfasst: <span className="font-bold text-white">{triageSummary.total}</span> Patienten
+            <div className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              Gesamt erfasst: <span className="font-bold text-slate-900 dark:text-white">{triageSummary.total}</span> Patienten
             </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -807,40 +807,40 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   icon: 'triage_sk1' as const,
                   code: 'SK I',
                   title: 'Rot · Sofort',
-                  bg: 'bg-red-600/20 border-red-500/50 text-red-200',
-                  countColor: 'text-red-400',
+                  bg: 'bg-red-600/20 border-red-500/50 text-red-800 dark:text-red-200',
+                  countColor: 'text-red-600 dark:text-red-400',
                 },
                 {
                   key: 'sk2' as const,
                   icon: 'triage_sk2' as const,
                   code: 'SK II',
                   title: 'Gelb · Dringend',
-                  bg: 'bg-amber-500/15 border-amber-400/50 text-amber-200',
-                  countColor: 'text-amber-300',
+                  bg: 'bg-amber-500/15 border-amber-400/50 text-amber-800 dark:text-amber-200',
+                  countColor: 'text-amber-800 dark:text-amber-300',
                 },
                 {
                   key: 'sk3' as const,
                   icon: 'triage_sk3' as const,
                   code: 'SK III',
                   title: 'Grün · Später',
-                  bg: 'bg-emerald-600/15 border-emerald-500/50 text-emerald-200',
-                  countColor: 'text-emerald-400',
+                  bg: 'bg-emerald-600/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200',
+                  countColor: 'text-emerald-600 dark:text-emerald-400',
                 },
                 {
                   key: 'sk4' as const,
                   icon: 'triage_sk4' as const,
                   code: 'SK IV',
                   title: 'Blau · Abwartend',
-                  bg: 'bg-blue-600/20 border-blue-500/50 text-blue-200',
-                  countColor: 'text-blue-400',
+                  bg: 'bg-blue-600/20 border-blue-500/50 text-blue-800 dark:text-blue-200',
+                  countColor: 'text-blue-600 dark:text-blue-400',
                 },
                 {
                   key: 'ex' as const,
                   icon: 'triage_ex' as const,
                   code: 'EX / TOT',
                   title: 'Schwarz · Tot',
-                  bg: 'bg-slate-800/80 border-slate-600 text-slate-200',
-                  countColor: 'text-slate-100',
+                  bg: 'bg-slate-100/80 dark:bg-slate-800/80 border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200',
+                  countColor: 'text-slate-900 dark:text-slate-100',
                 },
               ] as const
             ).map((cat) => (
@@ -868,7 +868,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                         count: 1,
                       })
                     }
-                    className="p-1 rounded bg-slate-950/60 hover:bg-slate-950 text-white transition-colors"
+                    className="p-1 rounded bg-slate-50/60 dark:bg-slate-950/60 hover:bg-slate-100 dark:hover:bg-slate-950 text-slate-900 dark:text-white transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -882,22 +882,22 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
       {/* Main Split Workspace: Left Tactical Symbol & Vehicle Palette + Right White Drawing Board */}
       <div className="grid grid-cols-1 xl:grid-cols-[310px_minmax(0,1fr)] gap-4 items-start">
         {/* Left Palette: Fleet Vehicles + DV 102 Symbols */}
-        <aside className="no-print rounded-xl border border-slate-800 bg-slate-900 flex flex-col max-h-[780px] overflow-hidden">
-          <div className="p-3 border-b border-slate-800 space-y-2.5 shrink-0">
+        <aside className="no-print rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col max-h-[780px] overflow-hidden">
+          <div className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-white">
+              <span className="text-xs font-semibold text-slate-900 dark:text-white">
                 Taktische Zeichen & Fahrzeuge
               </span>
-              <span className="text-[11px] text-slate-400">Ziehen oder klicken</span>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400">Ziehen oder klicken</span>
             </div>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={paletteSearch}
                 onChange={(e) => setPaletteSearch(e.target.value)}
                 placeholder="Symbol oder Fahrzeug suchen..."
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-8 pr-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
           </div>
@@ -906,7 +906,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
             {/* Section 1: Dynamic Fleet Vehicles (auto-updates whenever a new vehicle is created!) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                   <Truck className="w-3.5 h-3.5 shrink-0" />
                   <span>Fuhrpark ({fleetVehiclesForBoard.length})</span>
                 </div>
@@ -914,14 +914,14 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAllFleetVehicles((v) => !v)}
-                    className="text-[10px] font-medium text-slate-400 hover:text-white underline underline-offset-2 whitespace-nowrap"
+                    className="text-[10px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white underline underline-offset-2 whitespace-nowrap"
                   >
                     {showAllFleetVehicles ? (isRd ? 'Nur RD/FüD' : 'Nur FW/FüD') : 'Alle Kfz'}
                   </button>
                   <button
                     type="button"
                     onClick={onNavigateToCreateVehicle}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-[10px] font-semibold text-amber-300 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-[10px] font-semibold text-amber-800 dark:text-amber-300 transition-colors whitespace-nowrap"
                   >
                     <Plus className="w-3 h-3" />
                     <span>Kfz</span>
@@ -930,7 +930,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
               </div>
 
               {fleetVehiclesForBoard.length === 0 ? (
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-[11px] text-slate-400">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 p-2.5 text-[11px] text-slate-600 dark:text-slate-400">
                   Keine Fahrzeuge gefunden. Lege unter „Kfz anlegen“ neue Fahrzeuge an – sie erscheinen sofort hier.
                 </div>
               ) : (
@@ -955,18 +955,18 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                         title={`${veh.callsign} (${veh.vehicleType}) auf die Lagekarte ziehen oder anklicken`}
                         className={`group cursor-grab active:cursor-grabbing rounded-lg border p-2 transition-colors select-none flex flex-col items-center text-center gap-1 ${
                           isPlaced
-                            ? 'border-emerald-500/40 bg-emerald-950/20 hover:bg-slate-800'
-                            : 'border-slate-800 bg-slate-950/70 hover:border-amber-500/60 hover:bg-slate-800/80'
+                            ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/20 hover:bg-slate-200 dark:hover:bg-slate-800'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-amber-500/60 hover:bg-slate-200/80 dark:hover:bg-slate-800/80'
                         }`}
                       >
                         <div className="w-full flex justify-center bg-white rounded p-1">
                           <TacticalSymbolSvg icon={icon} shortCode={shortCode} className="w-14 h-9" />
                         </div>
-                        <span className="text-[10px] font-semibold text-slate-100 leading-tight line-clamp-2 w-full">
+                        <span className="text-[10px] font-semibold text-slate-900 dark:text-slate-100 leading-tight line-clamp-2 w-full">
                           {veh.callsign}
                         </span>
                         {isPlaced && (
-                          <span className="text-[9px] font-mono text-emerald-400">auf Karte</span>
+                          <span className="text-[9px] font-mono text-emerald-600 dark:text-emerald-400">auf Karte</span>
                         )}
                       </div>
                     );
@@ -977,8 +977,8 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
 
             {/* Section 2: Tactical Symbol Categories */}
             {groupedTemplates.map((group) => (
-              <div key={group.key} className="space-y-2 pt-2 border-t border-slate-800/80">
-                <div className="text-[11px] font-semibold text-slate-300">{group.title}</div>
+              <div key={group.key} className="space-y-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+                <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">{group.title}</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {group.items.map((tpl) => {
                     const payload: DragTemplatePayload = {
@@ -995,7 +995,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                         onDragStart={(e) => handlePaletteDragStart(e, payload)}
                         onClick={() => placeSymbolQuick(payload)}
                         title={`${tpl.label}: ${tpl.description} (ziehen oder klicken)`}
-                        className="cursor-grab active:cursor-grabbing rounded-lg border border-slate-800 bg-slate-950/70 hover:border-amber-500/60 hover:bg-slate-800/80 p-2 transition-colors select-none flex flex-col items-center text-center gap-1"
+                        className="cursor-grab active:cursor-grabbing rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-amber-500/60 hover:bg-slate-200/80 dark:hover:bg-slate-800/80 p-2 transition-colors select-none flex flex-col items-center text-center gap-1"
                       >
                         <div className="w-full flex justify-center bg-white rounded p-1">
                           <TacticalSymbolSvg
@@ -1005,7 +1005,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                             className="w-14 h-9"
                           />
                         </div>
-                        <span className="text-[10px] font-medium text-slate-200 leading-tight line-clamp-2 w-full">
+                        <span className="text-[10px] font-medium text-slate-800 dark:text-slate-200 leading-tight line-clamp-2 w-full">
                           {tpl.label}
                         </span>
                       </div>
@@ -1020,7 +1020,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
         {/* Right Workspace: Toolbar + Inspector + Crisp White Drawing Canvas */}
         <div className="space-y-3 min-w-0">
           {/* Drawing & Grid Toolbar */}
-          <div className="no-print rounded-xl border border-slate-800 bg-slate-900 p-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="no-print rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1">
               {(
                 [
@@ -1039,7 +1039,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     tool === id
                       ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -1051,7 +1051,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
             {/* Colors, Line style, Grid & Undo/Redo */}
             <div className="flex flex-wrap items-center gap-2">
               {tool !== 'select' && (
-                <div className="flex items-center gap-1.5 pr-2 border-r border-slate-800">
+                <div className="flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-800">
                   {DRAW_COLORS.map((c) => (
                     <button
                       key={c.id}
@@ -1060,7 +1060,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                       onClick={() => setDrawColor(c.hex)}
                       style={{ backgroundColor: c.hex }}
                       className={`w-5 h-5 rounded-full border-2 transition-transform ${
-                        drawColor === c.hex ? 'border-white scale-110' : 'border-slate-700'
+                        drawColor === c.hex ? 'border-white scale-110' : 'border-slate-300 dark:border-slate-700'
                       }`}
                     />
                   ))}
@@ -1070,8 +1070,8 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                       onClick={() => setDashedLine((v) => !v)}
                       className={`ml-1 px-2 py-1 rounded text-[11px] font-medium border whitespace-nowrap ${
                         dashedLine
-                          ? 'border-amber-500 bg-amber-500/20 text-amber-300'
-                          : 'border-slate-700 bg-slate-950 text-slate-300'
+                          ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                          : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       Gestrichelt
@@ -1081,7 +1081,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                     value={strokeWidth}
                     onChange={(e) => setStrokeWidth(Number(e.target.value))}
                     aria-label="Linienstärke"
-                    className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-200"
+                    className="rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-1.5 py-1 text-[11px] text-slate-800 dark:text-slate-200"
                   >
                     <option value={2}>Dünn</option>
                     <option value={3}>Mittel</option>
@@ -1091,7 +1091,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
               )}
 
               {/* Grid selector */}
-              <div className="inline-flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+              <div className="inline-flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
                 {(
                   [
                     ['plain', 'Weiß'],
@@ -1105,8 +1105,8 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                     onClick={() => commitState({ gridMode: mode }, { immediate: true })}
                     className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
                       state.gridMode === mode
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     {mode !== 'plain' && <Grid className="w-3 h-3" />}
@@ -1122,7 +1122,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   onClick={handleUndo}
                   disabled={undoStack.length === 0}
                   title="Rückgängig (Strg+Z)"
-                  className="p-1.5 rounded-lg border border-slate-800 bg-slate-950 hover:bg-slate-800 text-slate-300 disabled:opacity-35"
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-35"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                 </button>
@@ -1131,7 +1131,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   onClick={handleRedo}
                   disabled={redoStack.length === 0}
                   title="Wiederholen"
-                  className="p-1.5 rounded-lg border border-slate-800 bg-slate-950 hover:bg-slate-800 text-slate-300 disabled:opacity-35"
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-35"
                 >
                   <Redo2 className="w-3.5 h-3.5" />
                 </button>
@@ -1139,7 +1139,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   <button
                     type="button"
                     onClick={deleteLastStroke}
-                    className="px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950 hover:bg-slate-800 text-[11px] text-slate-300 whitespace-nowrap"
+                    className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 whitespace-nowrap"
                   >
                     Letzte Linie weg
                   </button>
@@ -1150,8 +1150,8 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
 
           {/* Inline Text Tool Prompt (no window.prompt!) */}
           {tool === 'text' && (
-            <div className="no-print rounded-xl border border-amber-500/40 bg-slate-900 p-3 flex flex-wrap items-center gap-2.5">
-              <Type className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="no-print rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900 p-3 flex flex-wrap items-center gap-2.5">
+              <Type className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <input
                 type="text"
                 autoFocus
@@ -1159,9 +1159,9 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                 value={pendingText}
                 onChange={(e) => setPendingText(e.target.value)}
                 placeholder="Beschriftung eingeben (z. B. Hauptstraße, EA 1, Nordseite) und danach auf die weiße Karte klicken..."
-                className="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="flex-1 min-w-[220px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
-              <span className="text-[11px] text-amber-300">
+              <span className="text-[11px] text-amber-800 dark:text-amber-300">
                 Danach Position auf der weißen Karte anklicken
               </span>
             </div>
@@ -1169,9 +1169,9 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
 
           {/* Selected Symbol Inspector */}
           {selectedItem && (
-            <div className="no-print rounded-xl border border-amber-500/40 bg-slate-900 p-3 flex flex-wrap items-end gap-3">
+            <div className="no-print rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900 p-3 flex flex-wrap items-end gap-3">
               <div className="flex-1 min-w-[150px]">
-                <label className="block text-[10px] font-medium text-slate-400 mb-1">
+                <label className="block text-[10px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                   Bezeichnung auf Karte
                 </label>
                 <input
@@ -1179,11 +1179,11 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   maxLength={48}
                   value={selectedItem.label}
                   onChange={(e) => updateSelectedItem({ label: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               <div className="w-28">
-                <label className="block text-[10px] font-medium text-slate-400 mb-1">
+                <label className="block text-[10px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                   Kürzel im Zeichen
                 </label>
                 <input
@@ -1191,11 +1191,11 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   maxLength={10}
                   value={selectedItem.shortCode}
                   onChange={(e) => updateSelectedItem({ shortCode: e.target.value })}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
               <div className="flex-1 min-w-[140px]">
-                <label className="block text-[10px] font-medium text-slate-400 mb-1">
+                <label className="block text-[10px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                   Auftrag / Zusatznotiz
                 </label>
                 <input
@@ -1204,13 +1204,13 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   value={selectedItem.note || ''}
                   onChange={(e) => updateSelectedItem({ note: e.target.value })}
                   placeholder="z. B. 1. OG, 2 C-Rohre, Klinik Merheim"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               {selectedItem.triageCategory && (
                 <div className="w-24">
-                  <label className="block text-[10px] font-medium text-amber-300 mb-1">
+                  <label className="block text-[10px] font-medium text-amber-800 dark:text-amber-300 mb-1">
                     Patienten
                   </label>
                   <input
@@ -1223,7 +1223,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                         count: Math.max(1, Math.min(999, Number(e.target.value) || 1)),
                       })
                     }
-                    className="w-full rounded-lg border border-amber-500/50 bg-slate-950 px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-amber-500/50 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
               )}
@@ -1233,7 +1233,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   value={selectedItem.scale}
                   onChange={(e) => updateSelectedItem({ scale: Number(e.target.value) })}
                   aria-label="Symbolgröße"
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200"
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1.5 text-xs text-slate-800 dark:text-slate-200"
                 >
                   <option value={0.8}>Klein</option>
                   <option value={1}>Mittel</option>
@@ -1245,7 +1245,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   onClick={() =>
                     updateSelectedItem({ rotation: (selectedItem.rotation - 45 + 360) % 360 })
                   }
-                  className="p-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-200"
+                  className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
@@ -1255,7 +1255,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   onClick={() =>
                     updateSelectedItem({ rotation: (selectedItem.rotation + 45) % 360 })
                   }
-                  className="p-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-200"
+                  className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                 </button>
@@ -1263,7 +1263,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   type="button"
                   title="Duplizieren"
                   onClick={duplicateSelectedItem}
-                  className="p-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-200"
+                  className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
                 >
                   <Copy className="w-3.5 h-3.5" />
                 </button>
@@ -1271,7 +1271,7 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
                   type="button"
                   title="Symbol entfernen"
                   onClick={deleteSelectedItem}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/50 bg-red-950/40 hover:bg-red-900/60 text-xs font-medium text-red-200"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/50 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 text-xs font-medium text-red-800 dark:text-red-200"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Löschen</span>
@@ -1486,12 +1486,12 @@ export const TacticalMapView: React.FC<TacticalMapViewProps> = ({
               {/* Empty Hint on White Canvas */}
               {state.items.length === 0 && state.strokes.length === 0 && (
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-6">
-                  <div className="text-sm font-semibold text-slate-400">
+                  <div className="text-sm font-semibold text-slate-600 dark:text-slate-400">
                     {isRd
                       ? 'Ziehe Triage-Zeichen, MANV-Einrichtungen oder Rettungsmittel auf diese weiße Lagekarte'
                       : 'Ziehe taktische Zeichen oder Fahrzeuge aus der linken Leiste auf diese weiße Lagekarte'}
                   </div>
-                  <div className="text-xs text-slate-400 mt-1">
+                  <div className="text-xs text-slate-600 dark:text-slate-400 mt-1">
                     Alternativ links ein Symbol anklicken oder oben mit Stift, Linie, Pfeil & Zone zeichnen
                   </div>
                 </div>

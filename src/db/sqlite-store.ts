@@ -460,6 +460,18 @@ export class SqliteStore implements AppStore {
     return Number(res.changes || 0);
   }
 
+  async permanentlyDeleteUser(id: string): Promise<boolean> {
+    const db = this.getDb();
+    const res = db
+      .prepare("DELETE FROM users WHERE id = ? AND deleted_at != ''")
+      .run(id);
+    if (Number(res.changes || 0) === 0) return false;
+    db.prepare('DELETE FROM rp_states WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM weekly_duty_stats WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM scba_recorded_sessions WHERE user_id = ?').run(id);
+    return true;
+  }
+
   async getMeta(key: string): Promise<string | null> {
     const row = this.getDb().prepare('SELECT value FROM app_meta WHERE key = ? LIMIT 1').get(key) as
       | { value: string }
