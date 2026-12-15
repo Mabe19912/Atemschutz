@@ -1,14 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 
-const LF_VEHICLE_IMAGE = '/assets/aistudio/image_ef00eabf-Photoroom_ce26bd76.png';
-const ELW_VEHICLE_IMAGE = '/assets/aistudio/image_76f91186-Photoroom_9109c674.png';
-const RTW_VEHICLE_IMAGE = '/assets/aistudio/image_7f4d0d62_12174ecb.png';
+const BANNER_TRUCK_IMAGE = '/assets/aistudio/image_ef00eabf-Photoroom_ce26bd76.png';
+
+// Die drei neuen Einsatzfahrzeuge (16:9 transparent PNG)
+const HLF_HASPEL_IMAGE = '/assets/aistudio/image_15affb3c_a6aeaa35.png';
+const HLF_DACHBALKEN_IMAGE = '/assets/aistudio/image_f2db484b_5c120e94.png';
+const GW_LOGISTIK_IMAGE = '/assets/aistudio/image_35fd1675_8af146eb.png';
 
 const VEHICLE_WIDTH = 88;
-const MIN_BUMPER_GAP = 24;
+const MIN_BUMPER_GAP = 22;
+const PASSING_LANE_OFFSET_Y = -5;
+const PASSING_LANE_SCALE = 0.94;
 
-type VehicleId = 0 | 1 | 2; // 0 = LF, 1 = ELW, 2 = RTW
-type WaveMode = 'convoy_all' | 'all_staggered' | 'single' | 'pair_varied';
+type VehicleId = 0 | 1 | 2; // 0 = HLF Haspel, 1 = HLF Dachbalken, 2 = GW-Logistik
+type WaveMode = 'overtake_sprint' | 'convoy_all' | 'all_staggered' | 'single' | 'pair_varied';
 
 function randRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -24,7 +29,13 @@ function shuffledVehicleIds(): VehicleId[] {
 }
 
 function pickNextWaveMode(previous: WaveMode | null): WaveMode {
-  const pool: WaveMode[] = ['convoy_all', 'all_staggered', 'single', 'pair_varied'];
+  const pool: WaveMode[] = [
+    'overtake_sprint',
+    'all_staggered',
+    'convoy_all',
+    'pair_varied',
+    'single',
+  ];
   const candidates = previous ? pool.filter((m) => m !== previous) : pool;
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
@@ -32,7 +43,7 @@ function pickNextWaveMode(previous: WaveMode | null): WaveMode {
 function FireTruckGraphic() {
   return (
     <img
-      src={LF_VEHICLE_IMAGE}
+      src={BANNER_TRUCK_IMAGE}
       alt=""
       aria-hidden="true"
       referrerPolicy="no-referrer"
@@ -68,67 +79,86 @@ interface VehicleSimState {
   stopTimer: number;
   nextStopIn: number;
   desiredFollowGap: number;
+  /** 0 = rechte Fahrspur (Normal), 1 = linke Überholspur */
+  lane: 0 | 1;
+  /** Sanft interpolierter Spurwert 0..1 */
+  laneProgress: number;
+  /** ID des Fahrzeugs, das aktuell überholt wird */
+  overtakingId: VehicleId | null;
+  /** Kurzer Cooldown nach dem Einscheren, bevor erneut überholt wird */
+  overtakeCooldown: number;
 }
 
-function BlaulichtBeacon({
+function LedDoubleFlashBeacon({
   leftPct,
   topPct,
-  flashClass,
+  durationSec,
+  delaySec,
   sizePx = 22,
   corePx = 6,
-  rotating = false,
 }: {
   leftPct: string;
   topPct: string;
-  flashClass: string;
+  durationSec: number;
+  delaySec: number;
   sizePx?: number;
   corePx?: number;
-  rotating?: boolean;
 }) {
+  const animStyle: React.CSSProperties = {
+    animationDuration: `${durationSec}s`,
+    animationDelay: `${delaySec}s`,
+  };
   return (
     <span
       aria-hidden="true"
       className="pointer-events-none absolute"
       style={{ left: leftPct, top: topPct }}
     >
-      {/* Outer blue halo */}
+      {/* Scharfer LED-Blaulicht-Halo */}
       <span
-        className={`${flashClass} block rounded-full`}
+        className="blaulicht-led-double block rounded-full"
         style={{
+          ...animStyle,
           width: `${sizePx}px`,
-          height: `${rotating ? Math.round(sizePx * 0.78) : sizePx}px`,
-          background: rotating
-            ? 'radial-gradient(ellipse, rgba(224,242,254,0.96) 0%, rgba(56,189,248,0.88) 26%, rgba(37,99,235,0.52) 56%, rgba(29,78,216,0) 78%)'
-            : 'radial-gradient(circle, rgba(224,242,254,0.98) 0%, rgba(56,189,248,0.9) 24%, rgba(37,99,235,0.55) 52%, rgba(29,78,216,0) 76%)',
-          filter: 'drop-shadow(0 0 6px rgba(56,189,248,0.95))',
+          height: `${sizePx}px`,
+          background:
+            'radial-gradient(circle, rgba(224,242,254,0.98) 0%, rgba(56,189,248,0.92) 24%, rgba(37,99,235,0.58) 52%, rgba(29,78,216,0) 76%)',
+          filter: 'drop-shadow(0 0 6px rgba(56,189,248,0.98))',
         }}
       />
-      {/* Crisp bright LED / Halogen core */}
+      {/* Heller LED-Kern */}
       <span
-        className={`${flashClass} block rounded-full`}
+        className="blaulicht-led-double block rounded-full"
         style={{
+          ...animStyle,
           position: 'absolute',
           left: '0',
           top: '0',
           width: `${corePx}px`,
           height: `${corePx}px`,
-          background: '#e0f2fe',
-          boxShadow: '0 0 6px 2px rgba(56,189,248,0.95)',
+          background: '#f0f9ff',
+          boxShadow: '0 0 6px 2px rgba(56,189,248,0.98)',
         }}
       />
     </span>
   );
 }
 
-function Frontblitzer({
+function LedFrontblitzer({
   leftPct,
   topPct,
-  flashClass,
+  durationSec,
+  delaySec,
 }: {
   leftPct: string;
   topPct: string;
-  flashClass: string;
+  durationSec: number;
+  delaySec: number;
 }) {
+  const animStyle: React.CSSProperties = {
+    animationDuration: `${durationSec}s`,
+    animationDelay: `${delaySec}s`,
+  };
   return (
     <span
       aria-hidden="true"
@@ -136,25 +166,27 @@ function Frontblitzer({
       style={{ left: leftPct, top: topPct }}
     >
       <span
-        className={`${flashClass} block rounded-full`}
+        className="blaulicht-led-double block rounded-full"
         style={{
-          width: '13px',
+          ...animStyle,
+          width: '14px',
           height: '9px',
           background:
-            'radial-gradient(ellipse, rgba(224,242,254,1) 0%, rgba(56,189,248,0.92) 32%, rgba(37,99,235,0.45) 62%, rgba(29,78,216,0) 80%)',
-          filter: 'drop-shadow(0 0 4px rgba(56,189,248,0.95))',
+            'radial-gradient(ellipse, rgba(240,249,255,1) 0%, rgba(56,189,248,0.95) 30%, rgba(37,99,235,0.5) 60%, rgba(29,78,216,0) 80%)',
+          filter: 'drop-shadow(0 0 5px rgba(56,189,248,0.98))',
         }}
       />
       <span
-        className={`${flashClass} block rounded-full`}
+        className="blaulicht-led-double block rounded-full"
         style={{
+          ...animStyle,
           position: 'absolute',
           left: '0',
           top: '0',
-          width: '4px',
+          width: '4.5px',
           height: '3px',
           background: '#f0f9ff',
-          boxShadow: '0 0 4px 1px rgba(56,189,248,0.95)',
+          boxShadow: '0 0 5px 1.5px rgba(56,189,248,0.98)',
         }}
       />
     </span>
@@ -163,19 +195,19 @@ function Frontblitzer({
 
 function EmergencyVehiclesRoadStrip() {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const lfWrapRef = useRef<HTMLDivElement | null>(null);
-  const elwWrapRef = useRef<HTMLDivElement | null>(null);
-  const rtwWrapRef = useRef<HTMLDivElement | null>(null);
-  const lfBrakeRef = useRef<HTMLSpanElement | null>(null);
-  const elwBrakeRef = useRef<HTMLSpanElement | null>(null);
-  const rtwBrakeRef = useRef<HTMLSpanElement | null>(null);
+  const v0WrapRef = useRef<HTMLDivElement | null>(null);
+  const v1WrapRef = useRef<HTMLDivElement | null>(null);
+  const v2WrapRef = useRef<HTMLDivElement | null>(null);
+  const v0BrakeRef = useRef<HTMLSpanElement | null>(null);
+  const v1BrakeRef = useRef<HTMLSpanElement | null>(null);
+  const v2BrakeRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     const trackEl = trackRef.current;
-    const lfEl = lfWrapRef.current;
-    const elwEl = elwWrapRef.current;
-    const rtwEl = rtwWrapRef.current;
-    if (!trackEl || !lfEl || !elwEl || !rtwEl) return;
+    const v0El = v0WrapRef.current;
+    const v1El = v1WrapRef.current;
+    const v2El = v2WrapRef.current;
+    if (!trackEl || !v0El || !v1El || !v2El) return;
 
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -185,38 +217,88 @@ function EmergencyVehiclesRoadStrip() {
       trackEl.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
 
     if (prefersReduced) {
-      lfEl.style.transform = `translate3d(${Math.max(24, trackWidth * 0.24)}px, 0, 0)`;
-      elwEl.style.transform = `translate3d(${Math.max(150, trackWidth * 0.48)}px, 0, 0)`;
-      rtwEl.style.transform = `translate3d(${Math.max(280, trackWidth * 0.72)}px, 0, 0)`;
+      v0El.style.transform = `translate3d(${Math.max(24, trackWidth * 0.24)}px, 0, 0)`;
+      v1El.style.transform = `translate3d(${Math.max(150, trackWidth * 0.48)}px, 0, 0)`;
+      v2El.style.transform = `translate3d(${Math.max(280, trackWidth * 0.72)}px, 0, 0)`;
       return;
     }
 
-    const domEls: [HTMLDivElement, HTMLDivElement, HTMLDivElement] = [lfEl, elwEl, rtwEl];
+    const domEls: [HTMLDivElement, HTMLDivElement, HTMLDivElement] = [v0El, v1El, v2El];
     const brakeEls: [HTMLSpanElement | null, HTMLSpanElement | null, HTMLSpanElement | null] = [
-      lfBrakeRef.current,
-      elwBrakeRef.current,
-      rtwBrakeRef.current,
+      v0BrakeRef.current,
+      v1BrakeRef.current,
+      v2BrakeRef.current,
     ];
 
     const vehicles: [VehicleSimState, VehicleSimState, VehicleSimState] = [
-      { id: 0, active: false, x: trackWidth + 400, speed: 0, cruiseSpeed: 68, stopTimer: 0, nextStopIn: 9, desiredFollowGap: 50 },
-      { id: 1, active: false, x: trackWidth + 400, speed: 0, cruiseSpeed: 72, stopTimer: 0, nextStopIn: 11, desiredFollowGap: 50 },
-      { id: 2, active: false, x: trackWidth + 400, speed: 0, cruiseSpeed: 74, stopTimer: 0, nextStopIn: 13, desiredFollowGap: 50 },
+      {
+        id: 0,
+        active: false,
+        x: trackWidth + 400,
+        speed: 0,
+        cruiseSpeed: 68,
+        stopTimer: 0,
+        nextStopIn: 9,
+        desiredFollowGap: 48,
+        lane: 0,
+        laneProgress: 0,
+        overtakingId: null,
+        overtakeCooldown: 0,
+      },
+      {
+        id: 1,
+        active: false,
+        x: trackWidth + 400,
+        speed: 0,
+        cruiseSpeed: 76,
+        stopTimer: 0,
+        nextStopIn: 11,
+        desiredFollowGap: 48,
+        lane: 0,
+        laneProgress: 0,
+        overtakingId: null,
+        overtakeCooldown: 0,
+      },
+      {
+        id: 2,
+        active: false,
+        x: trackWidth + 400,
+        speed: 0,
+        cruiseSpeed: 62,
+        stopTimer: 0,
+        nextStopIn: 13,
+        desiredFollowGap: 48,
+        lane: 0,
+        laneProgress: 0,
+        overtakingId: null,
+        overtakeCooldown: 0,
+      },
     ];
 
     let lastWaveMode: WaveMode | null = null;
     let waveRestTimer = 0;
 
+    const applyTransform = (v: VehicleSimState) => {
+      const el = domEls[v.id];
+      const y = PASSING_LANE_OFFSET_Y * v.laneProgress;
+      const scale = 1 - (1 - PASSING_LANE_SCALE) * v.laneProgress;
+      el.style.zIndex = v.laneProgress > 0.35 ? '10' : '20';
+      el.style.transform = `translate3d(${v.x.toFixed(1)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(3)})`;
+    };
+
     const launchWave = (forcedMode?: WaveMode, startVisible = false) => {
       const mode = forcedMode ?? pickNextWaveMode(lastWaveMode);
       lastWaveMode = mode;
 
-      // Reset all vehicles to parked off-screen right
       for (const v of vehicles) {
         v.active = false;
         v.x = trackWidth + 240;
         v.speed = 0;
         v.stopTimer = 0;
+        v.lane = 0;
+        v.laneProgress = 0;
+        v.overtakingId = null;
+        v.overtakeCooldown = 0;
       }
 
       const order = shuffledVehicleIds();
@@ -228,9 +310,9 @@ function EmergencyVehiclesRoadStrip() {
       }
 
       const baseStartX = startVisible
-        ? Math.max(trackWidth * 0.56, 220)
+        ? Math.max(trackWidth * 0.52, 220)
         : trackWidth + randRange(24, 90);
-      const sharedConvoySpeed = randRange(60, 78);
+      const sharedConvoySpeed = randRange(58, 74);
 
       let cursorX = baseStartX;
 
@@ -239,52 +321,65 @@ function EmergencyVehiclesRoadStrip() {
         v.active = true;
         v.x = cursorX;
         v.stopTimer = 0;
+        v.lane = 0;
+        v.laneProgress = 0;
+        v.overtakingId = null;
+        v.overtakeCooldown = 0.6;
 
-        if (mode === 'convoy_all') {
-          // Alle zusammen im Verband mit engem, leicht variierendem Abstand
-          v.cruiseSpeed = sharedConvoySpeed + randRange(-4, 4);
+        if (mode === 'overtake_sprint') {
+          // Vorne etwas ruhiger, dahinter schnellere Fahrzeuge für flüssige Überholmanöver
+          if (positionIdx === 0) {
+            v.cruiseSpeed = randRange(46, 56);
+            v.nextStopIn = randRange(6.5, 13.0);
+          } else if (positionIdx === 1) {
+            v.cruiseSpeed = randRange(82, 98);
+            v.nextStopIn = randRange(12.0, 20.0);
+          } else {
+            v.cruiseSpeed = randRange(66, 94);
+            v.nextStopIn = randRange(9.0, 18.0);
+          }
+          v.speed = v.cruiseSpeed;
+          v.desiredFollowGap = randRange(32, 68);
+          cursorX += VEHICLE_WIDTH + randRange(52, 135);
+        } else if (mode === 'convoy_all') {
+          v.cruiseSpeed = sharedConvoySpeed + randRange(-8, 12);
           v.speed = v.cruiseSpeed;
           v.desiredFollowGap = randRange(28, 56);
           v.nextStopIn = positionIdx === 0 ? randRange(5.5, 11.5) : randRange(12, 22);
-          cursorX += VEHICLE_WIDTH + randRange(34, 78);
+          cursorX += VEHICLE_WIDTH + randRange(36, 80);
         } else if (mode === 'single') {
-          // Nur ein Fahrzeug alleine unterwegs
-          v.cruiseSpeed = randRange(56, 86);
+          v.cruiseSpeed = randRange(58, 90);
           v.speed = v.cruiseSpeed;
           v.desiredFollowGap = 40;
           v.nextStopIn = randRange(4.8, 10.5);
         } else if (mode === 'pair_varied') {
-          // Zwei Fahrzeuge mit deutlich unterschiedlichem Abstand
-          v.cruiseSpeed = randRange(55, 86);
+          v.cruiseSpeed = positionIdx === 0 ? randRange(48, 66) : randRange(74, 96);
           v.speed = v.cruiseSpeed;
-          v.desiredFollowGap = randRange(38, 130);
+          v.desiredFollowGap = randRange(36, 110);
           v.nextStopIn = randRange(6.0, 14.0);
-          cursorX += VEHICLE_WIDTH + randRange(70, 340);
+          cursorX += VEHICLE_WIDTH + randRange(70, 290);
         } else {
-          // all_staggered: Alle 3 mit stark unterschiedlichen Abständen & Geschwindigkeiten
-          v.cruiseSpeed = randRange(52, 88);
+          // all_staggered: Alle 3 mit unterschiedlichen Abständen & Geschwindigkeiten
+          v.cruiseSpeed = randRange(48, 94);
           v.speed = v.cruiseSpeed;
-          v.desiredFollowGap = randRange(34, 145);
+          v.desiredFollowGap = randRange(34, 130);
           v.nextStopIn = randRange(6.0, 15.5);
           const gap =
-            positionIdx === 0
-              ? randRange(55, 195)
-              : randRange(130, 390);
+            positionIdx === 0 ? randRange(55, 175) : randRange(110, 320);
           cursorX += VEHICLE_WIDTH + gap;
         }
       });
 
-      // Immediately sync initial positions & visibility
       for (let i = 0; i < 3; i++) {
         const v = vehicles[i];
         domEls[i].style.opacity = v.active ? '1' : '0';
-        domEls[i].style.transform = `translate3d(${v.x.toFixed(1)}px, 0, 0)`;
+        applyTransform(v);
         if (brakeEls[i]) brakeEls[i]!.style.opacity = '0';
       }
     };
 
-    // Start immediately with all 3 vehicles in staggered formation so every vehicle & Blaulicht is visible right away
-    launchWave('all_staggered', true);
+    // Direkt beim Laden starten alle 3 neuen Fahrzeuge sichtbar mit flüssigem Überhol-Potenzial
+    launchWave('overtake_sprint', true);
 
     const onResize = () => {
       if (trackRef.current) {
@@ -295,6 +390,31 @@ function EmergencyVehiclesRoadStrip() {
 
     let rafId = 0;
     let lastTime = performance.now();
+
+    const isLaneClearFor = (
+      self: VehicleSimState,
+      targetLane: 0 | 1,
+      frontMargin: number,
+      rearMargin: number
+    ): boolean => {
+      for (const other of vehicles) {
+        if (!other.active || other.id === self.id) continue;
+        const occupiesLane =
+          targetLane === 1
+            ? other.lane === 1 || other.laneProgress > 0.2
+            : other.lane === 0 || other.laneProgress < 0.8;
+        if (!occupiesLane) continue;
+        // self fährt nach links (kleineres x = weiter vorne)
+        const otherFront = other.x;
+        const otherRear = other.x + VEHICLE_WIDTH;
+        const selfCheckFront = self.x - frontMargin;
+        const selfCheckRear = self.x + VEHICLE_WIDTH + rearMargin;
+        if (selfCheckFront < otherRear && selfCheckRear > otherFront) {
+          return false;
+        }
+      }
+      return true;
+    };
 
     const step = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -311,49 +431,121 @@ function EmergencyVehiclesRoadStrip() {
         return;
       }
 
-      // Sort active vehicles from front-most (smallest x) to rear-most (largest x)
+      // Vorne -> Hinten sortieren (kleinstes x zuerst)
       activeVehicles.sort((a, b) => a.x - b.x);
 
-      for (let orderIdx = 0; orderIdx < activeVehicles.length; orderIdx++) {
-        const v = activeVehicles[orderIdx];
-        const ahead = orderIdx > 0 ? activeVehicles[orderIdx - 1] : null;
+      for (const v of activeVehicles) {
+        if (v.overtakeCooldown > 0) {
+          v.overtakeCooldown = Math.max(0, v.overtakeCooldown - dt);
+        }
 
-        // Occasional stops while clearly inside the visible street strip
+        // Gelegentliches kurzes Anhalten (nur auf der Normalspur)
         if (v.stopTimer > 0) {
           v.stopTimer -= dt;
           if (v.stopTimer <= 0) {
             v.stopTimer = 0;
-            v.cruiseSpeed = randRange(54, 88);
-            v.nextStopIn = randRange(8.0, 17.5);
-            v.desiredFollowGap = randRange(30, 130);
+            v.cruiseSpeed = randRange(50, 92);
+            v.nextStopIn = randRange(8.5, 17.5);
+            v.desiredFollowGap = randRange(30, 110);
           }
-        } else {
+        } else if (v.lane === 0 && v.laneProgress < 0.05) {
           v.nextStopIn -= dt;
-          const visibleOnRoad = v.x > 85 && v.x < trackWidth - 175;
+          const visibleOnRoad = v.x > 110 && v.x < trackWidth - 175;
           if (v.nextStopIn <= 0 && visibleOnRoad) {
-            v.stopTimer = randRange(2.0, 4.4);
+            v.stopTimer = randRange(1.8, 3.8);
           }
+        }
+
+        // Nächstes Fahrzeug unmittelbar vor uns auf derselben Spur finden
+        let aheadSameLane: VehicleSimState | null = null;
+        for (const cand of activeVehicles) {
+          if (cand.id === v.id) continue;
+          if (cand.x >= v.x) continue;
+          const sameLane =
+            v.lane === 0
+              ? cand.lane === 0 || cand.laneProgress < 0.65
+              : cand.lane === 1 || cand.laneProgress > 0.35;
+          if (!sameLane) continue;
+          if (!aheadSameLane || cand.x > aheadSameLane.x) {
+            aheadSameLane = cand;
+          }
+        }
+
+        // Überholentscheidung: Auf der Normalspur schneller als Vordermann (oder Vordermann hält an)
+        if (
+          v.lane === 0 &&
+          v.stopTimer <= 0 &&
+          v.overtakeCooldown <= 0 &&
+          aheadSameLane &&
+          aheadSameLane.lane === 0 &&
+          v.x > 90 &&
+          v.x < trackWidth - 40
+        ) {
+          const bumperDist = v.x - (aheadSameLane.x + VEHICLE_WIDTH);
+          const wantsToPass =
+            bumperDist < 95 &&
+            bumperDist > 8 &&
+            (v.cruiseSpeed > aheadSameLane.speed + 7 || aheadSameLane.stopTimer > 0.4);
+
+          if (wantsToPass && isLaneClearFor(v, 1, 65, 36)) {
+            v.lane = 1;
+            v.overtakingId = aheadSameLane.id;
+            v.cruiseSpeed = Math.max(v.cruiseSpeed, aheadSameLane.speed + randRange(24, 38));
+          }
+        }
+
+        // Einscheren zurück auf die Normalspur nach erfolgreichem Überholen
+        if (v.lane === 1) {
+          const passedTarget =
+            v.overtakingId !== null ? vehicles[v.overtakingId] : null;
+          const targetCleared =
+            !passedTarget ||
+            !passedTarget.active ||
+            passedTarget.x - (v.x + VEHICLE_WIDTH) > 28;
+
+          if (targetCleared && isLaneClearFor(v, 0, 26, 26)) {
+            v.lane = 0;
+            v.overtakingId = null;
+            v.overtakeCooldown = randRange(1.4, 2.8);
+          }
+        }
+
+        // Sanfter Spurwechsel (0 = Normalspur, 1 = Überholspur)
+        const targetLaneProgress = v.lane === 1 ? 1 : 0;
+        const laneStep = dt * 3.1;
+        if (v.laneProgress < targetLaneProgress) {
+          v.laneProgress = Math.min(targetLaneProgress, v.laneProgress + laneStep);
+        } else if (v.laneProgress > targetLaneProgress) {
+          v.laneProgress = Math.max(targetLaneProgress, v.laneProgress - laneStep);
         }
 
         let targetSpeed = v.stopTimer > 0 ? 0 : v.cruiseSpeed;
         let braking = v.stopTimer > 0;
 
-        // Collision-free following logic behind any vehicle ahead
-        if (ahead) {
-          const bumperDistance = v.x - (ahead.x + VEHICLE_WIDTH);
-          const safeThreshold = MIN_BUMPER_GAP + v.desiredFollowGap * 0.35;
-          const slowZone = safeThreshold + 85;
+        // Beim Überholen leicht extra Schub, damit der Vorgang dynamisch wirkt
+        if (v.lane === 1 && v.overtakingId !== null) {
+          const targetV = vehicles[v.overtakingId];
+          if (targetV && targetV.active) {
+            targetSpeed = Math.max(targetSpeed, targetV.speed + 28, 86);
+          }
+        }
+
+        // Kollisionsfreie Abstandsregelung innerhalb derselben Spur
+        if (aheadSameLane) {
+          const bumperDistance = v.x - (aheadSameLane.x + VEHICLE_WIDTH);
+          const safeThreshold = MIN_BUMPER_GAP + v.desiredFollowGap * 0.3;
+          const slowZone = safeThreshold + 75;
 
           if (bumperDistance < slowZone) {
             if (bumperDistance <= safeThreshold) {
-              targetSpeed = Math.min(targetSpeed, Math.max(0, ahead.speed * 0.92));
-              if (ahead.speed < 8 || bumperDistance <= MIN_BUMPER_GAP + 6) {
+              targetSpeed = Math.min(targetSpeed, Math.max(0, aheadSameLane.speed * 0.92));
+              if (aheadSameLane.speed < 8 || bumperDistance <= MIN_BUMPER_GAP + 6) {
                 targetSpeed = 0;
                 braking = true;
               }
             } else {
               const ratio = (bumperDistance - safeThreshold) / (slowZone - safeThreshold);
-              const blended = ahead.speed + (targetSpeed - ahead.speed) * ratio;
+              const blended = aheadSameLane.speed + (targetSpeed - aheadSameLane.speed) * ratio;
               if (blended < targetSpeed - 4) {
                 braking = true;
               }
@@ -362,39 +554,41 @@ function EmergencyVehiclesRoadStrip() {
           }
         }
 
-        // Smooth acceleration & braking
+        // Sanftes Beschleunigen & Bremsen
         if (v.speed > targetSpeed) {
-          const decel = targetSpeed === 0 ? 96 : 68;
+          const decel = targetSpeed === 0 ? 96 : 70;
           v.speed = Math.max(targetSpeed, v.speed - decel * dt);
           if (v.speed - targetSpeed > 4 || v.speed < 2) {
             braking = true;
           }
         } else if (v.speed < targetSpeed) {
-          const accel = 46;
+          const accel = v.lane === 1 ? 64 : 48;
           v.speed = Math.min(targetSpeed, v.speed + accel * dt);
         }
 
         v.x -= v.speed * dt;
 
-        // Hard non-overlap guard
-        if (ahead) {
-          const minAllowedX = ahead.x + VEHICLE_WIDTH + MIN_BUMPER_GAP;
+        // Harter Überlappungsschutz nur auf derselben Spur
+        if (aheadSameLane) {
+          const minAllowedX = aheadSameLane.x + VEHICLE_WIDTH + MIN_BUMPER_GAP;
           if (v.x < minAllowedX) {
             v.x = minAllowedX;
-            v.speed = Math.min(v.speed, ahead.speed);
-            if (ahead.speed < 4) braking = true;
+            v.speed = Math.min(v.speed, aheadSameLane.speed);
+            if (aheadSameLane.speed < 4) braking = true;
           }
         }
 
-        // Deactivate once fully exited off the left edge
         if (v.x < -(VEHICLE_WIDTH + 34)) {
           v.active = false;
           v.speed = 0;
+          v.lane = 0;
+          v.laneProgress = 0;
+          v.overtakingId = null;
           braking = false;
           domEls[v.id].style.opacity = '0';
         } else {
           domEls[v.id].style.opacity = '1';
-          domEls[v.id].style.transform = `translate3d(${v.x.toFixed(1)}px, 0, 0)`;
+          applyTransform(v);
         }
 
         const brakeEl = brakeEls[v.id];
@@ -403,9 +597,8 @@ function EmergencyVehiclesRoadStrip() {
         }
       }
 
-      // If all vehicles from the current wave have finished passing, queue the next randomized wave after a short natural pause
       if (vehicles.every((v) => !v.active)) {
-        waveRestTimer = randRange(0.7, 2.2);
+        waveRestTimer = randRange(0.7, 2.0);
       }
 
       rafId = window.requestAnimationFrame(step);
@@ -424,91 +617,59 @@ function EmergencyVehiclesRoadStrip() {
       aria-hidden="true"
       className="relative w-full h-11 overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 border-b border-slate-800/90 pointer-events-none select-none"
     >
-      {/* Subtle night-shift road surface & dashed lane line */}
-      <div className="absolute inset-x-0 bottom-0 h-[14px] bg-slate-950/75 border-t border-slate-800/60" />
+      {/* Zweistreifige Nacht-Fahrbahn für Überholmanöver */}
+      <div className="absolute inset-x-0 bottom-0 h-[17px] bg-slate-950/80 border-t border-slate-800/65" />
       <div
-        className="absolute inset-x-0 bottom-[5px] h-[1px] opacity-35"
+        className="absolute inset-x-0 bottom-[7px] h-[1px] opacity-40"
         style={{
           backgroundImage:
-            'repeating-linear-gradient(to right, rgba(148,163,184,0.65) 0 18px, transparent 18px 42px)',
+            'repeating-linear-gradient(to right, rgba(148,163,184,0.7) 0 18px, transparent 18px 42px)',
         }}
       />
 
-      {/* Vehicle 1: LF / Löschfahrzeug — Drehspiegel vorne & hinten + langsamer Doppelblitz-Frontblitzer */}
+      {/* Fahrzeug 1: HLF Feuerwehr Stadt Köln (mit Haspel) — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
       <div
-        ref={lfWrapRef}
+        ref={v0WrapRef}
         className="absolute left-0 bottom-[-3px] w-[88px] h-[49.5px] will-change-transform"
-        style={{ transform: 'translate3d(120vw, 0, 0)' }}
+        style={{ transform: 'translate3d(120vw, 0, 0)', zIndex: 20 }}
       >
-        {/* Subtle blue asphalt reflection under front & rear rotating beacons */}
         <span
-          className="blaulicht-spill-drehspiegel absolute left-[22%] bottom-[4px] w-11 h-2.5 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[24%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
           style={{
+            animationDuration: '0.79s',
+            animationDelay: '-0.11s',
             background:
               'radial-gradient(ellipse, rgba(56,189,248,0.52) 0%, rgba(37,99,235,0) 75%)',
           }}
         />
         <span
-          className="blaulicht-spill-drehspiegel absolute left-[88%] bottom-[4px] w-9 h-2 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[86%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
           style={{
-            animationDelay: '-0.27s',
+            animationDuration: '0.87s',
+            animationDelay: '-0.43s',
             background:
               'radial-gradient(ellipse, rgba(56,189,248,0.45) 0%, rgba(37,99,235,0) 75%)',
           }}
         />
-        {/* Soft warm headlight cone to the left */}
         <span
           className="absolute left-[-16px] bottom-[8px] w-7 h-3 rounded-full opacity-55"
           style={{
             background:
-              'radial-gradient(ellipse at right, rgba(254,249,195,0.7) 0%, rgba(254,249,195,0) 78%)',
+              'radial-gradient(ellipse at right, rgba(254,249,195,0.72) 0%, rgba(254,249,195,0) 78%)',
           }}
         />
         <img
-          src={LF_VEHICLE_IMAGE}
+          src={HLF_HASPEL_IMAGE}
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.75)]"
         />
-
-        {/* Drehspiegelteller hinten (Sockel + blaue Haube am Heckdach des Aufbaus) */}
+        <LedDoubleFlashBeacon leftPct="13.1%" topPct="34.3%" durationSec={0.79} delaySec={-0.11} sizePx={22} corePx={5.5} />
+        <LedDoubleFlashBeacon leftPct="89.0%" topPct="32.6%" durationSec={0.87} delaySec={-0.43} sizePx={21} corePx={5.5} />
+        <LedFrontblitzer leftPct="7.0%" topPct="64.5%" durationSec={0.73} delaySec={-0.29} />
         <span
-          className="pointer-events-none absolute -translate-x-1/2"
-          style={{ left: '91.6%', top: '18.5%' }}
-        >
-          <span className="block w-[4.5px] h-[4px] mx-auto rounded-t-[2px] bg-gradient-to-b from-sky-300 via-blue-500 to-blue-700 border border-blue-900/80 shadow-[0_0_3px_rgba(56,189,248,0.75)]" />
-          <span className="block w-[6px] h-[1.5px] mx-auto bg-slate-800 rounded-[1px]" />
-        </span>
-
-        {/* Vorne: Klassische Drehspiegelrundumleuchte */}
-        <BlaulichtBeacon
-          leftPct="14.8%"
-          topPct="25.5%"
-          flashClass="blaulicht-drehspiegel-front"
-          sizePx={23}
-          corePx={5}
-          rotating
-        />
-        {/* Hinten: Drehspiegelteller (leicht phasenversetzt für realistischen Umlauf) */}
-        <BlaulichtBeacon
-          leftPct="91.6%"
-          topPct="21.5%"
-          flashClass="blaulicht-drehspiegel-rear"
-          sizePx={21}
-          corePx={5}
-          rotating
-        />
-        {/* Frontblitzer im Kühlergrill: sehr langsamer Doppelblitz */}
-        <Frontblitzer
-          leftPct="7.4%"
-          topPct="57.5%"
-          flashClass="frontblitzer-lf-slow"
-        />
-
-        {/* Red rear brake light (illuminates when braking / stopped) */}
-        <span
-          ref={lfBrakeRef}
-          className="absolute right-[4.5%] top-[70%] w-2.5 h-2.5 rounded-full transition-opacity duration-150"
+          ref={v0BrakeRef}
+          className="absolute right-[10%] top-[69%] w-2.5 h-2.5 rounded-full transition-opacity duration-150"
           style={{
             opacity: 0,
             background:
@@ -518,40 +679,49 @@ function EmergencyVehiclesRoadStrip() {
         />
       </div>
 
-      {/* Vehicle 2: ELW / MTW Sprinter — LED-Doppelblitz vorne/hinten + Frontblitzer */}
+      {/* Fahrzeug 2: HLF Feuerwehr Stadt Köln (Dach-LED-Anlage) — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
       <div
-        ref={elwWrapRef}
+        ref={v1WrapRef}
         className="absolute left-0 bottom-[-3px] w-[88px] h-[49.5px] will-change-transform"
-        style={{ transform: 'translate3d(145vw, 0, 0)' }}
+        style={{ transform: 'translate3d(145vw, 0, 0)', zIndex: 20 }}
       >
-        {/* Subtle blue asphalt reflection */}
         <span
-          className="blaulicht-spill absolute left-[52%] bottom-[4px] w-14 h-2.5 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[24%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
           style={{
+            animationDuration: '0.83s',
+            animationDelay: '-0.37s',
             background:
               'radial-gradient(ellipse, rgba(56,189,248,0.55) 0%, rgba(37,99,235,0) 75%)',
           }}
         />
-        {/* Soft warm headlight cone */}
         <span
-          className="absolute left-[-16px] bottom-[9px] w-7 h-3 rounded-full opacity-55"
+          className="blaulicht-spill absolute left-[86%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
+          style={{
+            animationDuration: '0.91s',
+            animationDelay: '-0.08s',
+            background:
+              'radial-gradient(ellipse, rgba(56,189,248,0.46) 0%, rgba(37,99,235,0) 75%)',
+          }}
+        />
+        <span
+          className="absolute left-[-16px] bottom-[8px] w-7 h-3 rounded-full opacity-55"
           style={{
             background:
-              'radial-gradient(ellipse at right, rgba(254,249,195,0.7) 0%, rgba(254,249,195,0) 78%)',
+              'radial-gradient(ellipse at right, rgba(254,249,195,0.72) 0%, rgba(254,249,195,0) 78%)',
           }}
         />
         <img
-          src={ELW_VEHICLE_IMAGE}
+          src={HLF_DACHBALKEN_IMAGE}
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.75)]"
         />
-        <BlaulichtBeacon leftPct="44%" topPct="20.5%" flashClass="blaulicht-flash" sizePx={22} />
-        <BlaulichtBeacon leftPct="88.2%" topPct="20.8%" flashClass="blaulicht-flash-alt" sizePx={20} />
-        <Frontblitzer leftPct="6.2%" topPct="66.5%" flashClass="frontblitzer-led" />
+        <LedDoubleFlashBeacon leftPct="14.5%" topPct="33.5%" durationSec={0.83} delaySec={-0.37} sizePx={22} corePx={5.5} />
+        <LedDoubleFlashBeacon leftPct="88.2%" topPct="33.4%" durationSec={0.91} delaySec={-0.08} sizePx={21} corePx={5.5} />
+        <LedFrontblitzer leftPct="7.4%" topPct="65.0%" durationSec={0.77} delaySec={-0.54} />
         <span
-          ref={elwBrakeRef}
-          className="absolute right-[4%] top-[66%] w-2.5 h-3 rounded-full transition-opacity duration-150"
+          ref={v1BrakeRef}
+          className="absolute right-[9.5%] top-[74%] w-2.5 h-2.5 rounded-full transition-opacity duration-150"
           style={{
             opacity: 0,
             background:
@@ -561,44 +731,49 @@ function EmergencyVehiclesRoadStrip() {
         />
       </div>
 
-      {/* Vehicle 3: RTW Koffer-Sprinter — LED-Dachhaube vorne, Heckblaulicht & Frontblitzer */}
+      {/* Fahrzeug 3: GW-Logistik / FTZ Einsatzlogistik — asynchrone LED-Doppelblitzer + LED-Frontblitzer */}
       <div
-        ref={rtwWrapRef}
+        ref={v2WrapRef}
         className="absolute left-0 bottom-[-3px] w-[88px] h-[49.5px] will-change-transform"
-        style={{ transform: 'translate3d(170vw, 0, 0)' }}
+        style={{ transform: 'translate3d(170vw, 0, 0)', zIndex: 20 }}
       >
-        {/* Subtle blue asphalt reflection */}
         <span
-          className="blaulicht-spill-rtw absolute left-[46%] bottom-[4px] w-14 h-2.5 -translate-x-1/2 rounded-full"
+          className="blaulicht-spill absolute left-[22%] bottom-[4px] w-12 h-2.5 -translate-x-1/2 rounded-full"
           style={{
+            animationDuration: '0.89s',
+            animationDelay: '-0.62s',
             background:
-              'radial-gradient(ellipse, rgba(56,189,248,0.55) 0%, rgba(37,99,235,0) 75%)',
+              'radial-gradient(ellipse, rgba(56,189,248,0.54) 0%, rgba(37,99,235,0) 75%)',
           }}
         />
-        {/* Soft warm headlight cone */}
         <span
-          className="absolute left-[-15px] bottom-[9px] w-7 h-3 rounded-full opacity-55"
+          className="blaulicht-spill absolute left-[90%] bottom-[4px] w-10 h-2 -translate-x-1/2 rounded-full"
+          style={{
+            animationDuration: '0.81s',
+            animationDelay: '-0.19s',
+            background:
+              'radial-gradient(ellipse, rgba(56,189,248,0.46) 0%, rgba(37,99,235,0) 75%)',
+          }}
+        />
+        <span
+          className="absolute left-[-16px] bottom-[8px] w-7 h-3 rounded-full opacity-55"
           style={{
             background:
-              'radial-gradient(ellipse at right, rgba(254,249,195,0.7) 0%, rgba(254,249,195,0) 78%)',
+              'radial-gradient(ellipse at right, rgba(254,249,195,0.72) 0%, rgba(254,249,195,0) 78%)',
           }}
         />
         <img
-          src={RTW_VEHICLE_IMAGE}
+          src={GW_LOGISTIK_IMAGE}
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.75)]"
         />
-        {/* Integrierte Dachhaube vorne */}
-        <BlaulichtBeacon leftPct="34.5%" topPct="26.2%" flashClass="blaulicht-flash-rtw" sizePx={22} />
-        {/* Heckblaulicht oben am Koffer */}
-        <BlaulichtBeacon leftPct="93.4%" topPct="21.8%" flashClass="blaulicht-flash-rtw-alt" sizePx={20} />
-        {/* Frontblitzer im Kühlergrill */}
-        <Frontblitzer leftPct="7.8%" topPct="66.5%" flashClass="frontblitzer-led" />
-        {/* Bremslicht hinten am Koffer */}
+        <LedDoubleFlashBeacon leftPct="12.6%" topPct="31.0%" durationSec={0.89} delaySec={-0.62} sizePx={22} corePx={5.5} />
+        <LedDoubleFlashBeacon leftPct="93.8%" topPct="25.5%" durationSec={0.81} delaySec={-0.19} sizePx={20} corePx={5} />
+        <LedFrontblitzer leftPct="7.4%" topPct="64.5%" durationSec={0.71} delaySec={-0.41} />
         <span
-          ref={rtwBrakeRef}
-          className="absolute right-[7.5%] top-[78%] w-2.5 h-3 rounded-full transition-opacity duration-150"
+          ref={v2BrakeRef}
+          className="absolute right-[7.5%] top-[76%] w-2.5 h-3 rounded-full transition-opacity duration-150"
           style={{
             opacity: 0,
             background:
@@ -633,7 +808,7 @@ export const FestiveTickerBanner: React.FC = () => {
         </div>
       </div>
 
-      {/* Silent driving emergency vehicles (LF, ELW, RTW) directly under the banner */}
+      {/* Silent driving emergency vehicles with overtaking & asynchronous LED Doppelblitz directly under the banner */}
       <EmergencyVehiclesRoadStrip />
     </div>
   );

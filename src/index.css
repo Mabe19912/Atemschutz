@@ -44,25 +44,32 @@
 
 @keyframes blaulicht-doppelblitz {
   0%, 100% {
-    opacity: 0.1;
-    transform: translate(-50%, -50%) scale(0.72);
+    opacity: 0.04;
+    transform: translate(-50%, -50%) scale(0.68);
   }
-  8% {
+  5% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.26);
+    transform: translate(-50%, -50%) scale(1.28);
   }
-  16% {
-    opacity: 0.16;
-    transform: translate(-50%, -50%) scale(0.84);
+  12% {
+    opacity: 0.08;
+    transform: translate(-50%, -50%) scale(0.76);
   }
-  25% {
+  20% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1.36);
   }
-  38% {
-    opacity: 0.08;
-    transform: translate(-50%, -50%) scale(0.72);
+  29% {
+    opacity: 0.05;
+    transform: translate(-50%, -50%) scale(0.68);
   }
+}
+
+.blaulicht-led-double {
+  animation-name: blaulicht-doppelblitz;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
 }
 
 /* Klassische Halogen-Drehspiegelrundumleuchte: weicher, kontinuierlicher Umlaufblitz */
@@ -303,6 +310,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .festive-marquee-track,
+  .blaulicht-led-double,
   .blaulicht-flash,
   .blaulicht-flash-alt,
   .blaulicht-flash-rtw,
