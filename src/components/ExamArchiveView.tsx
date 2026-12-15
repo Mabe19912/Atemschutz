@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Eye,
   FileArchive,
   Pencil,
   Plus,
@@ -49,6 +50,20 @@ function toDateInputValue(iso?: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+function formatArchiveDuration(seconds?: number): string {
+  if (!seconds || !Number.isFinite(seconds)) return '—';
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins} Min. ${secs} Sek.`;
+}
+
+function getQuestionTypeLabel(type: string): string {
+  if (type === 'single_choice') return 'Einzelauswahl';
+  if (type === 'multiple_choice') return 'Mehrfachauswahl';
+  if (type === 'long_text') return 'Langtext (schriftlich)';
+  return 'Kurzantwort (schriftlich)';
+}
+
 export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   rpToken,
   rpUser,
@@ -79,10 +94,12 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   const [maxPoints, setMaxPoints] = useState('');
   const [percentage, setPercentage] = useState('');
   const [examDate, setExamDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [instructorName, setInstructorName] = useState('');
   const [examinerName, setExaminerName] = useState(rpUser.rpName);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [selectedDetailEntry, setSelectedDetailEntry] = useState<ExamArchiveEntry | null>(null);
 
   const loadArchive = useCallback(
     async (silent = false) => {
@@ -151,6 +168,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
         entry.candidateName.toLowerCase().includes(q) ||
         entry.examTitle.toLowerCase().includes(q) ||
         entry.candidateRank.toLowerCase().includes(q) ||
+        (entry.instructorName || '').toLowerCase().includes(q) ||
         entry.examinerName.toLowerCase().includes(q) ||
         entry.notes.toLowerCase().includes(q)
       );
@@ -168,6 +186,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
     setMaxPoints('');
     setPercentage('');
     setExamDate(new Date().toISOString().slice(0, 10));
+    setInstructorName('');
     setExaminerName(rpUser.rpName);
     setNotes('');
     setError(null);
@@ -191,6 +210,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
       entry.percentage !== null && entry.percentage !== undefined ? String(entry.percentage) : ''
     );
     setExamDate(toDateInputValue(entry.examDate));
+    setInstructorName(entry.instructorName || '');
     setExaminerName(entry.examinerName || rpUser.rpName);
     setNotes(entry.notes || '');
     setError(null);
@@ -211,8 +231,8 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (candidateName.trim().length < 2 || examTitle.trim().length < 2) {
-      setError('Bitte mindestens Teilnehmername und Prüfungsbezeichnung eingeben.');
+    if (candidateName.trim().length < 2 || examTitle.trim().length < 2 || instructorName.trim().length < 2) {
+      setError('Bitte Teilnehmername, Prüfungsbezeichnung und Ausbilder (Pflichtfeld) eingeben.');
       return;
     }
 
@@ -228,6 +248,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
         maxPoints: maxPoints.trim() === '' ? null : Number(maxPoints.replace(',', '.')),
         percentage: percentage.trim() === '' ? null : Number(percentage.replace(',', '.')),
         examDate: examDate ? new Date(`${examDate}T12:00:00`).toISOString() : new Date().toISOString(),
+        instructorName: instructorName.trim(),
         examinerName: examinerName.trim() || rpUser.rpName,
         notes: notes.trim(),
       };
@@ -308,6 +329,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
       'Punkte',
       'Max. Punkte',
       'Prozent',
+      'Ausbilder',
       'Prüfer',
       'Notiz',
     ];
@@ -329,6 +351,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
       escapeCsvCell(
         entry.percentage !== null && entry.percentage !== undefined ? `${entry.percentage}%` : ''
       ),
+      escapeCsvCell(entry.instructorName || ''),
       escapeCsvCell(entry.examinerName),
       escapeCsvCell(entry.notes),
     ]);
@@ -387,9 +410,9 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
               type="button"
               disabled={filteredEntries.length === 0}
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-white disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white disabled:opacity-40 whitespace-nowrap shrink-0"
             >
-              <Download className="h-3.5 w-3.5 text-amber-400" />
+              <Download className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
               CSV-Export
             </button>
 
@@ -407,38 +430,38 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
         {/* Kompakte Kennzahlen */}
         <div className="grid grid-cols-2 gap-3 border-t border-slate-200 dark:border-slate-800 pt-4 sm:grid-cols-4">
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
-            <div className="text-xs text-slate-400">Abgelegte Prüfungen</div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-white">
+            <div className="text-xs text-slate-600 dark:text-slate-400">Abgelegte Prüfungen</div>
+            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
               {stats.total}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
-            <div className="text-xs text-slate-400">Bestanden</div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-400">
+            <div className="text-xs text-slate-600 dark:text-slate-400">Bestanden</div>
+            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
               {stats.passed}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
-            <div className="text-xs text-slate-400">Nicht bestanden</div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-red-400">
+            <div className="text-xs text-slate-600 dark:text-slate-400">Nicht bestanden</div>
+            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-red-600 dark:text-red-400">
               {stats.failed}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 px-4 py-3">
-            <div className="text-xs text-slate-400">In Korrektur</div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-300">
+            <div className="text-xs text-slate-600 dark:text-slate-400">In Korrektur</div>
+            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">
               {stats.submitted}
             </div>
           </div>
         </div>
 
         {error && !showModal && (
-          <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200">
+          <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-200">
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
+          <div className="rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
             {notice}
           </div>
         )}
@@ -454,8 +477,8 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Name, Prüfung, Prüfer suchen…"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                placeholder="Name, Prüfung, Ausbilder, Prüfer…"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
               />
             </div>
 
@@ -525,11 +548,12 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                   <th className="px-4 py-3 font-medium">Datum</th>
                   <th className="px-4 py-3 font-medium text-right">Punkte / %</th>
                   <th className="px-4 py-3 font-medium">Ergebnis</th>
+                  <th className="px-4 py-3 font-medium">Ausbilder</th>
                   <th className="px-4 py-3 font-medium">Prüfer & Vermerk</th>
                   <th className="px-5 py-3 font-medium text-right">Aktionen</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
                 {filteredEntries.map((entry) => {
                   const isConfirmDel = confirmDeleteId === entry.id;
                   const hasPts =
@@ -539,11 +563,11 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                     entry.maxPoints !== undefined;
                   const hasPct = entry.percentage !== null && entry.percentage !== undefined;
                   return (
-                    <tr key={entry.id} className="hover:bg-slate-800/30">
+                    <tr key={entry.id} className="hover:bg-slate-100/70 dark:hover:bg-slate-800/30">
                       <td className="px-5 py-3.5">
-                        <div className="font-semibold text-white">{entry.candidateName}</div>
+                        <div className="font-semibold text-slate-900 dark:text-white">{entry.candidateName}</div>
                         {(entry.candidateRank || entry.candidateStation) && (
-                          <div className="mt-0.5 text-[11px] text-slate-400">
+                          <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                             {[entry.candidateRank, entry.candidateStation]
                               .filter(Boolean)
                               .join(' · ')}
@@ -551,7 +575,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="font-medium text-slate-100">{entry.examTitle}</div>
+                        <div className="font-medium text-slate-900 dark:text-slate-100">{entry.examTitle}</div>
                         <div className="mt-0.5 text-[11px] text-slate-500">
                           {entry.source === 'exam_submission'
                             ? 'Online-Prüfung'
@@ -567,14 +591,14 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono tabular-nums whitespace-nowrap">
                         {hasPts ? (
-                          <div className="font-semibold text-white">
+                          <div className="font-semibold text-slate-900 dark:text-white">
                             {entry.totalPoints} / {entry.maxPoints}
                           </div>
                         ) : (
                           <div className="text-slate-500">—</div>
                         )}
                         {hasPct && (
-                          <div className="text-[11px] text-slate-400">{entry.percentage} %</div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">{entry.percentage} %</div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
@@ -597,8 +621,13 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                           <span>{getResultLabel(entry.result)}</span>
                         </span>
                       </td>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
+                          {entry.instructorName || '—'}
+                        </div>
+                      </td>
                       <td className="px-4 py-3.5 max-w-xs">
-                        <div className="text-slate-200">{entry.examinerName || '—'}</div>
+                        <div className="text-slate-700 dark:text-slate-200">{entry.examinerName || '—'}</div>
                         {entry.notes && (
                           <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
                             {entry.notes}
@@ -609,9 +638,19 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
+                            onClick={() => setSelectedDetailEntry(entry)}
+                            aria-label={`Alle Ergebnisse von ${entry.candidateName} anzeigen`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
+                          >
+                            <Eye className="h-3 w-3" />
+                            Ergebnisse{entry.questionResults?.length ? ` (${entry.questionResults.length})` : ''}
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => openEditModal(entry)}
                             aria-label={`Eintrag für ${entry.candidateName} bearbeiten`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-amber-600/60 hover:text-white whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-[11px] font-medium text-slate-800 dark:text-slate-200 hover:border-amber-600/60 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
                           >
                             <Pencil className="h-3 w-3" />
                             Bearbeiten
@@ -629,7 +668,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] text-slate-300"
+                                className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] text-slate-700 dark:text-slate-300"
                               >
                                 Nein
                               </button>
@@ -639,7 +678,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                               type="button"
                               onClick={() => setConfirmDeleteId(entry.id)}
                               aria-label={`Eintrag für ${entry.candidateName} löschen`}
-                              className="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:border-red-800/60 hover:bg-red-950/40 hover:text-red-300"
+                              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-500 dark:hover:text-red-300"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -835,18 +874,38 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  Prüfer / Abgenommen durch
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={examinerName}
-                  onChange={(e) => setExaminerName(e.target.value)}
-                  placeholder="z. B. Florian Schuhmann"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Ausbilder <span className="text-red-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    list="exam-archive-users-list"
+                    value={instructorName}
+                    onChange={(e) => setInstructorName(e.target.value)}
+                    placeholder="z. B. Florian Schuhmann"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Prüfer / Abgenommen durch
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    list="exam-archive-users-list"
+                    value={examinerName}
+                    onChange={(e) => setExaminerName(e.target.value)}
+                    placeholder="z. B. Florian Schuhmann"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div>
@@ -881,6 +940,202 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Vollständige Prüfungsergebnisse ansehen */}
+      {selectedDetailEntry && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-6 py-4">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                  Prüfungsablage · Vollständige Ergebnisse · {selectedDetailEntry.examTitle}
+                </div>
+                <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  {selectedDetailEntry.candidateName}
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                  {selectedDetailEntry.candidateRank && <span>{selectedDetailEntry.candidateRank}</span>}
+                  {selectedDetailEntry.candidateStation && (
+                    <>
+                      {selectedDetailEntry.candidateRank && <span aria-hidden="true">·</span>}
+                      <span>{selectedDetailEntry.candidateStation}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Datum:{' '}
+                    {new Date(selectedDetailEntry.examDate || selectedDetailEntry.createdAt).toLocaleString('de-DE', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                  {selectedDetailEntry.elapsedSeconds ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        Dauer: {formatArchiveDuration(selectedDetailEntry.elapsedSeconds)}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="text-right font-mono tabular-nums">
+                  {selectedDetailEntry.totalPoints !== null &&
+                  selectedDetailEntry.totalPoints !== undefined &&
+                  selectedDetailEntry.maxPoints !== null &&
+                  selectedDetailEntry.maxPoints !== undefined ? (
+                    <div className="text-base font-bold text-slate-900 dark:text-white">
+                      {selectedDetailEntry.totalPoints} / {selectedDetailEntry.maxPoints} Pkt.
+                    </div>
+                  ) : null}
+                  <div
+                    className={`text-xs font-semibold ${
+                      selectedDetailEntry.result === 'passed'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : selectedDetailEntry.result === 'failed'
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    {getResultLabel(selectedDetailEntry.result)}
+                    {selectedDetailEntry.percentage !== null &&
+                    selectedDetailEntry.percentage !== undefined
+                      ? ` · ${selectedDetailEntry.percentage} % (Grenze: ${selectedDetailEntry.passPercentage ?? 50} %)`
+                      : ''}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedDetailEntry(null)}
+                  className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {/* Metadaten-Leiste: Ausbilder, Prüfer & Vermerk */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 text-xs">
+                <div>
+                  <div className="text-slate-500 dark:text-slate-400">Ausbilder</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                    {selectedDetailEntry.instructorName || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-500 dark:text-slate-400">Prüfer</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                    {selectedDetailEntry.examinerName || 'Noch nicht ausgewertet'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-500 dark:text-slate-400">Quelle</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                    {selectedDetailEntry.source === 'exam_submission'
+                      ? 'Online-Prüfung'
+                      : 'Manueller Eintrag'}
+                  </div>
+                </div>
+              </div>
+
+              {selectedDetailEntry.notes && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-4 py-3 text-xs text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold">Gesamtkommentar / Vermerk: </span>
+                  {selectedDetailEntry.notes}
+                </div>
+              )}
+
+              {/* Alle Einzelfragen & Antworten */}
+              {selectedDetailEntry.questionResults && selectedDetailEntry.questionResults.length > 0 ? (
+                <div className="space-y-3">
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Alle Fragen & Antworten ({selectedDetailEntry.questionResults.length})
+                  </div>
+                  {selectedDetailEntry.questionResults.map((qr, idx) => (
+                    <div
+                      key={`${qr.questionId}_${idx}`}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="font-mono text-amber-600 dark:text-amber-400">
+                              Frage {idx + 1}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{getQuestionTypeLabel(qr.type)}</span>
+                          </div>
+                          <h4 className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
+                            {qr.prompt}
+                          </h4>
+                        </div>
+
+                        {qr.maxPoints > 0 && (
+                          <span
+                            className={`font-mono text-xs font-bold tabular-nums ${
+                              qr.awardedPoints === null
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : qr.awardedPoints >= qr.maxPoints
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : qr.awardedPoints > 0
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-red-600 dark:text-red-400'
+                            }`}
+                          >
+                            {qr.awardedPoints === null ? 'Offen' : `${qr.awardedPoints} / ${qr.maxPoints} Pkt.`}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs text-slate-900 dark:text-slate-100">
+                        <div className="mb-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          Antwort des Prüflings:
+                        </div>
+                        <p className="whitespace-pre-wrap text-sm">{qr.givenAnswer}</p>
+                      </div>
+
+                      {qr.correctAnswer && (
+                        <div className="rounded-lg border border-emerald-300 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/25 px-3.5 py-2 text-xs text-emerald-800 dark:text-emerald-200">
+                          <span className="font-semibold">Richtige Antwort / Musterlösung: </span>
+                          {qr.correctAnswer}
+                        </div>
+                      )}
+
+                      {qr.graderNote && (
+                        <div className="rounded-lg border border-amber-300 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/25 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200">
+                          <span className="font-semibold">Prüfer-Hinweis: </span>
+                          {qr.graderNote}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 p-6 text-center text-xs text-slate-600 dark:text-slate-400">
+                  Für diesen manuellen Eintrag liegen keine einzelnen Online-Prüfungsfragen vor.
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-6 py-3.5">
+              <button
+                type="button"
+                onClick={() => setSelectedDetailEntry(null)}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+              >
+                Schließen
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -14,7 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ALL_BF_RD_UNITS,
   ALL_RD_UNITS,
+  BF_RD_LEVEL_1_LEITUNG,
+  BF_RD_LEVEL_2_KOORDINATION,
+  BF_RD_LEVEL_3_NOTARZT_UNITS,
+  BF_RD_LEVEL_4_RTW_UNITS,
   RD_LEVEL_1_LEITUNG,
   RD_LEVEL_2_KOORDINATION,
   RD_LEVEL_3_NOTARZT_UNITS,
@@ -28,6 +33,7 @@ import { isAdminOrHigher } from '../types/sg1AndExams';
 import type { DutyUser, RpUser } from './RpLoginModal';
 
 interface UkkRosterViewProps {
+  variant?: 'ukk' | 'bf';
   roster: RdRosterState;
   loading: boolean;
   rpUser: RpUser | null;
@@ -113,14 +119,23 @@ const UNIT_ACCENT_STYLES: Record<
   },
 };
 
-const SHIFT_OPTIONS = [
+const UKK_SHIFT_OPTIONS = [
   'Tagdienst · Unfallklinikum Köln',
   'Nachtdienst · Unfallklinikum Köln',
   '24-Stunden-Dienst · Unfallklinikum Köln',
   'Großlage / MANV · Unfallklinikum Köln',
 ];
 
+const BF_SHIFT_OPTIONS = [
+  '1. Wachabteilung · Feuerwache 2 (RD)',
+  '2. Wachabteilung · Feuerwache 2 (RD)',
+  '3. Wachabteilung · Feuerwache 2 (RD)',
+  '24-Stunden-Dienst · Feuerwache 2 (RD)',
+  'Großlage / MANV · Berufsfeuerwehr Köln',
+];
+
 export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
+  variant = 'ukk',
   roster,
   loading,
   rpUser,
@@ -131,6 +146,14 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
   onClearAll,
   onRefresh,
 }) => {
+  const isBf = variant === 'bf';
+  const level1Slots = isBf ? BF_RD_LEVEL_1_LEITUNG : RD_LEVEL_1_LEITUNG;
+  const level2Slots = isBf ? BF_RD_LEVEL_2_KOORDINATION : RD_LEVEL_2_KOORDINATION;
+  const level3Units = isBf ? BF_RD_LEVEL_3_NOTARZT_UNITS : RD_LEVEL_3_NOTARZT_UNITS;
+  const level4Units = isBf ? BF_RD_LEVEL_4_RTW_UNITS : RD_LEVEL_4_RTW_UNITS;
+  const allUnits = isBf ? ALL_BF_RD_UNITS : ALL_RD_UNITS;
+  const shiftOptions = isBf ? BF_SHIFT_OPTIONS : UKK_SHIFT_OPTIONS;
+
   const [editingSlot, setEditingSlot] = useState<RdSlotDefinition | null>(null);
   const [draftUserId, setDraftUserId] = useState('');
   const [draftName, setDraftName] = useState('');
@@ -142,11 +165,11 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
 
   const allSlots = useMemo(
     () => [
-      ...RD_LEVEL_1_LEITUNG,
-      ...RD_LEVEL_2_KOORDINATION,
-      ...ALL_RD_UNITS.flatMap((u) => u.slots),
+      ...level1Slots,
+      ...level2Slots,
+      ...allUnits.flatMap((u) => u.slots),
     ],
-    []
+    [level1Slots, level2Slots, allUnits]
   );
 
   const filledCount = useMemo(
@@ -155,8 +178,8 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
   );
 
   const leadershipSlots = useMemo(
-    () => [...RD_LEVEL_1_LEITUNG, ...RD_LEVEL_2_KOORDINATION],
-    []
+    () => [...level1Slots, ...level2Slots],
+    [level1Slots, level2Slots]
   );
   const filledLeadershipCount = useMemo(
     () => leadershipSlots.filter((s) => Boolean(roster.assignments[s.slotId]?.name)).length,
@@ -394,13 +417,19 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 text-xs font-mono text-rose-600 dark:text-rose-400 uppercase tracking-wider">
               <HeartPulse className="w-4 h-4" />
-              <span>Unfallklinikum Köln · Rettungsdienst-Rangsystem</span>
+              <span>
+                {isBf
+                  ? 'Berufsfeuerwehr Köln · SG 3 Rettungsdienst · Feuerwache 2'
+                  : 'Unfallklinikum Köln · Rettungsdienst-Rangsystem'}
+              </span>
             </div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Fahrzeugeinteilung Rettungsdienst
+              {isBf ? 'Wacheinteilung Rettungsdienst (RD)' : 'Fahrzeugeinteilung Rettungsdienst'}
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
-              Hierarchische Besetzung von oben nach unten: LNA & OrgL RD an der Spitze, darunter Notarzt vom Dienst, Wachleitung & UKK-Disposition sowie NEF, ITW, RTW und KTW. Änderungen werden für alle Kollegen live synchronisiert.
+              {isBf
+                ? 'Hierarchische RD-Wacheinteilung der Feuer- und Rettungswache 2: LNA & OrgL RD an der Spitze, darunter Notarzt vom Dienst, Wachleitung RD & Leitstelle sowie Florian Köln 2 NEF 1–2, 2 ITW 1, 2 RTW 1–4 und 2 KTW 1. Änderungen werden live synchronisiert.'
+                : 'Hierarchische Besetzung von oben nach unten: LNA & OrgL RD an der Spitze, darunter Notarzt vom Dienst, Wachleitung & UKK-Disposition sowie NEF, ITW, RTW und KTW. Änderungen werden für alle Kollegen live synchronisiert.'}
             </p>
           </div>
 
@@ -444,7 +473,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
               onChange={(e) => void onUpdateMeta({ shiftName: e.target.value })}
               className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
             >
-              {SHIFT_OPTIONS.map((opt) => (
+              {shiftOptions.map((opt) => (
                 <option key={opt} value={opt}>
                   {opt}
                 </option>
@@ -486,7 +515,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
           </h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl mx-auto">
-          {RD_LEVEL_1_LEITUNG.map((slot) => renderSlotCard(slot))}
+          {level1Slots.map((slot) => renderSlotCard(slot))}
         </div>
       </section>
 
@@ -495,18 +524,20 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
         <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
       </div>
 
-      {/* EBENE 2: NA, Wachleiter RD & Disponent UKK */}
+      {/* EBENE 2: NA, Wachleiter RD & Disponent */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 font-mono text-[10px] font-bold text-rose-800 dark:text-rose-300">
             EBENE 2
           </span>
           <h2 className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Notarzt vom Dienst · Wachleitung RD · Disponent UKK
+            {isBf
+              ? 'Notarzt vom Dienst · Wachleitung RD (FW 2) · Disponent Leitstelle'
+              : 'Notarzt vom Dienst · Wachleitung RD · Disponent UKK'}
           </h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {RD_LEVEL_2_KOORDINATION.map((slot) => renderSlotCard(slot))}
+          {level2Slots.map((slot) => renderSlotCard(slot))}
         </div>
       </section>
 
@@ -522,10 +553,12 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
             EBENE 3
           </span>
           <h2 className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Notarzteinsatzfahrzeuge & Intensivtransport (NEF 1–2 · ITW 1)
+            {isBf
+              ? 'Notarzteinsatzfahrzeuge & Intensivtransport (Florian Köln 2 NEF 1–2 · 2 ITW 1)'
+              : 'Notarzteinsatzfahrzeuge & Intensivtransport (NEF 1–2 · ITW 1)'}
           </h2>
         </div>
-        {renderUnitGrid(RD_LEVEL_3_NOTARZT_UNITS, 'md:grid-cols-2 xl:grid-cols-3')}
+        {renderUnitGrid(level3Units, 'md:grid-cols-2 xl:grid-cols-3')}
       </section>
 
       {/* Verbindungslinie */}
@@ -540,10 +573,12 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
             EBENE 4
           </span>
           <h2 className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Rettungswagen & Krankentransport (RTW 1–4 · KTW 1)
+            {isBf
+              ? 'Rettungswagen & Krankentransport (Florian Köln 2 RTW 1–4 · 2 KTW 1)'
+              : 'Rettungswagen & Krankentransport (RTW 1–4 · KTW 1)'}
           </h2>
         </div>
-        {renderUnitGrid(RD_LEVEL_4_RTW_UNITS, 'md:grid-cols-2 xl:grid-cols-3')}
+        {renderUnitGrid(level4Units, 'md:grid-cols-2 xl:grid-cols-3')}
       </section>
 
       {/* Modal: Funktion besetzen */}
@@ -722,11 +757,13 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
             <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
               <Stethoscope className="w-5 h-5" />
               <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                Gesamte RD-Fahrzeugeinteilung leeren?
+                {isBf ? 'Gesamte RD-Wacheinteilung leeren?' : 'Gesamte RD-Fahrzeugeinteilung leeren?'}
               </h3>
             </div>
             <p className="text-xs text-slate-700 dark:text-slate-300">
-              Alle eingetragenen Besatzungen (LNA, OrgL RD, NA, NEF, ITW, RTW und KTW) werden für den Schichtwechsel zurückgesetzt.
+              {isBf
+                ? 'Alle eingetragenen Besatzungen (LNA, OrgL RD, NA, Florian Köln 2 NEF, 2 ITW, 2 RTW und 2 KTW) werden für den Schichtwechsel zurückgesetzt.'
+                : 'Alle eingetragenen Besatzungen (LNA, OrgL RD, NA, NEF, ITW, RTW und KTW) werden für den Schichtwechsel zurückgesetzt.'}
             </p>
             <div className="flex justify-end gap-2">
               <button

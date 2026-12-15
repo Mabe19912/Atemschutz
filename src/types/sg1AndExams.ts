@@ -138,6 +138,17 @@ export function hasSg2Access(role: unknown): boolean {
 export type ExamArchiveResult = 'passed' | 'failed' | 'submitted';
 export type ExamArchiveSource = 'exam_submission' | 'manual';
 
+export interface ExamArchiveQuestionResult {
+  questionId: string;
+  prompt: string;
+  type: ExamQuestionType;
+  givenAnswer: string;
+  correctAnswer?: string;
+  awardedPoints: number | null;
+  maxPoints: number;
+  graderNote?: string;
+}
+
 export interface ExamArchiveEntry {
   id: string;
   submissionId?: string;
@@ -150,9 +161,15 @@ export interface ExamArchiveEntry {
   totalPoints?: number | null;
   maxPoints?: number | null;
   percentage?: number | null;
+  passPercentage?: number;
+  elapsedSeconds?: number;
   examDate: string;
+  /** Name of the responsible instructor (Ausbilder) entered during exam or archive entry */
+  instructorName?: string;
   examinerName: string;
   notes: string;
+  /** Complete per-question breakdown copied from evaluated exam submissions */
+  questionResults?: ExamArchiveQuestionResult[];
   source: ExamArchiveSource;
   createdById: string;
   createdByName: string;
@@ -230,7 +247,7 @@ export function createDefaultSg1Repository(): Sg1RepositoryState {
 // Prüfungen & Auswertung (orientiert an BF-B4 Prüfung Zugführer)
 // ============================================================
 
-export type ExamQuestionType = 'short_text' | 'long_text' | 'single_choice';
+export type ExamQuestionType = 'short_text' | 'long_text' | 'single_choice' | 'multiple_choice';
 
 export interface ExamQuestion {
   id: string;
@@ -242,6 +259,8 @@ export interface ExamQuestion {
   options?: string[];
   /** Only visible to Admin & SG 1 — stripped by server for normal exam takers */
   correctOptionIndex?: number;
+  /** Multiple correct option indices for multiple_choice — stripped by server for normal exam takers */
+  correctOptionIndices?: number[];
   /** Optional grading hint for Admin & SG 1 — stripped by server for normal exam takers */
   sampleAnswer?: string;
   /** Marks identifier fields such as Dienstnummer & Name */
@@ -270,6 +289,7 @@ export interface ExamAnswerRecord {
   questionId: string;
   textAnswer?: string;
   selectedOptionIndex?: number | null;
+  selectedOptionIndices?: number[];
   awardedPoints?: number | null;
   graderNote?: string;
 }
@@ -286,6 +306,8 @@ export interface ExamSubmission {
   station: string;
   /** Value entered in question 1 ("Dienstnummer und Name") */
   candidateIdentifier: string;
+  /** Required instructor name (Ausbilder) entered before submitting the exam */
+  instructorName?: string;
   startedAt: string;
   submittedAt: string;
   elapsedSeconds: number;

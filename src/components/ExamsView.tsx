@@ -9,6 +9,7 @@ import {
   Globe,
   GraduationCap,
   Link2,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -29,11 +30,12 @@ import {
   type ExamSubmission,
   type ExamSubmissionStatus,
 } from '../types/sg1AndExams';
-import type { RpUser } from './RpLoginModal';
+import type { DutyUser, RpUser } from './RpLoginModal';
 
 interface ExamsViewProps {
   rpToken: string;
   rpUser: RpUser;
+  registeredUsers?: DutyUser[];
   refreshSignal?: number;
 }
 
@@ -107,6 +109,7 @@ function buildDefaultQuestions(): ExamQuestion[] {
 export const ExamsView: React.FC<ExamsViewProps> = ({
   rpToken,
   rpUser,
+  registeredUsers = [],
   refreshSignal = 0,
 }) => {
   const canEvaluate = hasSg1Access(rpUser.role);
@@ -123,11 +126,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   const [activeExam, setActiveExam] = useState<ExamDefinition | null>(null);
   const [examStartedAtMs, setExamStartedAtMs] = useState<number>(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const [instructorName, setInstructorName] = useState<string>('');
   const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
   const [choiceAnswers, setChoiceAnswers] = useState<Record<string, number | null>>({});
+  const [multiChoiceAnswers, setMultiChoiceAnswers] = useState<Record<string, number[]>>({});
   const [submittingExam, setSubmittingExam] = useState(false);
   const [justSubmittedExamTitle, setJustSubmittedExamTitle] = useState<string | null>(null);
   const autoSubmittedRef = useRef(false);
+  const instructorInputRef = useRef<HTMLInputElement | null>(null);
 
   // Evaluation (Admin & SG 1 only)
   const [evalSearch, setEvalSearch] = useState('');
@@ -139,8 +145,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   const [savingGrade, setSavingGrade] = useState(false);
   const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<string | null>(null);
 
-  // Create new exam modal (Admin & SG 1 only)
+  // Create / Edit exam modal (Admin & SG 1 only)
   const [showCreateExamModal, setShowCreateExamModal] = useState(false);
+  const [editingExamId, setEditingExamId] = useState<string | null>(null);
   const [newExamDeliveryMode, setNewExamDeliveryMode] = useState<ExamDeliveryMode>('native');
   const [googleFormInputUrl, setGoogleFormInputUrl] = useState('');
   const [importingGoogleForm, setImportingGoogleForm] = useState(false);
@@ -226,17 +233,22 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   const startExam = (exam: ExamDefinition) => {
     const initialTexts: Record<string, string> = {};
     const initialChoices: Record<string, number | null> = {};
+    const initialMultiChoices: Record<string, number[]> = {};
     for (const q of exam.questions) {
       if (q.type === 'single_choice') {
         initialChoices[q.id] = null;
+      } else if (q.type === 'multiple_choice') {
+        initialMultiChoices[q.id] = [];
       } else if (q.isIdentifierField) {
         initialTexts[q.id] = [rpUser.rank, rpUser.rpName].filter(Boolean).join(' ').trim();
       } else {
         initialTexts[q.id] = '';
       }
     }
+    setInstructorName('');
     setTextAnswers(initialTexts);
     setChoiceAnswers(initialChoices);
+    setMultiChoiceAnswers(initialMultiChoices);
     setExamStartedAtMs(Date.now());
     setRemainingSeconds(exam.durationMinutes * 60);
     autoSubmittedRef.current = false;
@@ -250,6 +262,18 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       if (!activeExam || submittingExam) return;
       setError(null);
 
+      const trimmedInstructor = instructorName.replace(/\s+/g, ' ').trim();
+      if (trimmedInstructor.length < 2) {
+        setError(
+          isAutoExpire
+            ? 'Die Prüfungszeit ist abgelaufen – bitte trage noch den Ausbilder (Pflichtfeld) ein, bevor die Prüfung abgegeben werden kann.'
+            : 'Bitte trage zuerst den Ausbilder ein (Pflichtfeld). Vorher kann die Prüfung nicht abgegeben werden.'
+        );
+        instructorInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        instructorInputRef.current?.focus();
+        return;
+      }
+
       if (!isAutoExpire) {
         for (let i = 0; i < activeExam.questions.length; i += 1) {
           const q = activeExam.questions[i];
@@ -257,6 +281,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           if (q.type === 'single_choice') {
             if (choiceAnswers[q.id] === null || choiceAnswers[q.id] === undefined) {
               setError(`Bitte beantworte Frage ${i + 1}: „${q.prompt}“`);
+              return;
+            }
+          } else if (q.type === 'multiple_choice') {
+            if (!multiChoiceAnswers[q.id] || multiChoiceAnswers[q.id].length === 0) {
+              setError(`Bitte wähle bei Frage ${i + 1} mindestens eine Antwort aus: „${q.prompt}“`);
               return;
             }
           } else if (!(textAnswers[q.id] || '').trim()) {
@@ -269,11 +298,18 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       setSubmittingExam(true);
       try {
         const elapsedSeconds = Math.max(1, Math.round((Date.now() - examStartedAtMs) / 1000));
-        const answers = activeExam.questions.map((q) =>
-          q.type === 'single_choice'
-            ? { questionId: q.id, selectedOptionIndex: choiceAnswers[q.id] ?? null }
-            : { questionId: q.id, textAnswer: (textAnswers[q.id] || '').trim() }
-        );
+        const answers = activeExam.questions.map((q) => {
+          if (q.type === 'single_choice') {
+            return { questionId: q.id, selectedOptionIndex: choiceAnswers[q.id] ?? null };
+          }
+          if (q.type === 'multiple_choice') {
+            return {
+              questionId: q.id,
+              selectedOptionIndices: [...(multiChoiceAnswers[q.id] || [])].sort((a, b) => a - b),
+            };
+          }
+          return { questionId: q.id, textAnswer: (textAnswers[q.id] || '').trim() };
+        });
 
         const res = await fetch(`/api/exams/${encodeURIComponent(activeExam.id)}/submit`, {
           method: 'POST',
@@ -282,6 +318,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             Authorization: `Bearer ${rpToken}`,
           },
           body: JSON.stringify({
+            instructorName: trimmedInstructor,
             startedAt: new Date(examStartedAtMs).toISOString(),
             elapsedSeconds,
             answers,
@@ -297,6 +334,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         }
         setJustSubmittedExamTitle(activeExam.title);
         setActiveExam(null);
+        setInstructorName('');
         await loadAllData(true);
         setSubTab('my_results');
       } catch {
@@ -305,7 +343,17 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         setSubmittingExam(false);
       }
     },
-    [activeExam, submittingExam, choiceAnswers, textAnswers, examStartedAtMs, rpToken, loadAllData]
+    [
+      activeExam,
+      submittingExam,
+      instructorName,
+      choiceAnswers,
+      multiChoiceAnswers,
+      textAnswers,
+      examStartedAtMs,
+      rpToken,
+      loadAllData,
+    ]
   );
 
   // Live countdown timer during active native exam
@@ -325,12 +373,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
   const answeredCount = useMemo(() => {
     if (!activeExam) return 0;
-    return activeExam.questions.filter((q) =>
-      q.type === 'single_choice'
-        ? choiceAnswers[q.id] !== null && choiceAnswers[q.id] !== undefined
-        : Boolean((textAnswers[q.id] || '').trim())
-    ).length;
-  }, [activeExam, choiceAnswers, textAnswers]);
+    return activeExam.questions.filter((q) => {
+      if (q.type === 'single_choice') {
+        return choiceAnswers[q.id] !== null && choiceAnswers[q.id] !== undefined;
+      }
+      if (q.type === 'multiple_choice') {
+        return (multiChoiceAnswers[q.id] || []).length > 0;
+      }
+      return Boolean((textAnswers[q.id] || '').trim());
+    }).length;
+  }, [activeExam, choiceAnswers, multiChoiceAnswers, textAnswers]);
 
   const openGradingDrawer = (sub: ExamSubmission) => {
     const ptsMap: Record<string, string> = {};
@@ -355,13 +407,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   }, [gradingSubmission, exams]);
 
   const liveGradingTotals = useMemo(() => {
-    if (!gradingSubmission) return { total: 0, max: 0, pct: 0, ungradedCount: 0 };
+    if (!gradingSubmission) {
+      return { total: 0, max: 0, pct: 0, ungradedCount: 0, writtenUngradedCount: 0 };
+    }
     const qMap = new Map<string, ExamQuestion>(
       (gradingExamDef?.questions || []).map((q) => [q.id, q])
     );
     let total = 0;
     let max = 0;
     let ungradedCount = 0;
+    let writtenUngradedCount = 0;
     for (const ans of gradingSubmission.answers) {
       const q = qMap.get(ans.questionId);
       const qMax = q ? q.maxPoints : 0;
@@ -369,6 +424,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       const raw = (gradePointsMap[ans.questionId] || '').trim();
       if (qMax > 0 && raw === '') {
         ungradedCount += 1;
+        if (!q || q.type === 'short_text' || q.type === 'long_text') {
+          writtenUngradedCount += 1;
+        }
       }
       const num = Number(raw.replace(',', '.'));
       if (raw !== '' && Number.isFinite(num)) {
@@ -376,7 +434,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       }
     }
     const pct = max > 0 ? Math.round((total / max) * 1000) / 10 : 0;
-    return { total: Math.round(total * 2) / 2, max, pct, ungradedCount };
+    return { total: Math.round(total * 2) / 2, max, pct, ungradedCount, writtenUngradedCount };
   }, [gradingSubmission, gradingExamDef, gradePointsMap]);
 
   const handleSaveGrade = async (mode: 'draft' | 'finalize' | 'passed' | 'failed') => {
@@ -482,19 +540,8 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     }
   };
 
-  const openCreateExamModal = (focusGoogleForms = false) => {
-    setError(null);
-    setGoogleFormImportError(null);
-    setGoogleFormImportMessage(null);
-    setShowCreateExamModal(true);
-    if (focusGoogleForms) {
-      window.setTimeout(() => {
-        googleFormInputRef.current?.focus();
-      }, 60);
-    }
-  };
-
   const resetCreateExamForm = () => {
+    setEditingExamId(null);
     setNewExamDeliveryMode('native');
     setGoogleFormInputUrl('');
     setGoogleFormImportMessage(null);
@@ -505,6 +552,41 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     setNewExamDuration(45);
     setNewExamPassPct(50);
     setNewExamQuestions(buildDefaultQuestions());
+  };
+
+  const openCreateExamModal = (focusGoogleForms = false) => {
+    resetCreateExamForm();
+    setError(null);
+    setShowCreateExamModal(true);
+    if (focusGoogleForms) {
+      window.setTimeout(() => {
+        googleFormInputRef.current?.focus();
+      }, 60);
+    }
+  };
+
+  const openEditExamModal = (exam: ExamDefinition) => {
+    setError(null);
+    setGoogleFormImportError(null);
+    setGoogleFormImportMessage(null);
+    setEditingExamId(exam.id);
+    setNewExamDeliveryMode(exam.deliveryMode === 'google_form' ? 'google_form' : 'native');
+    setGoogleFormInputUrl(exam.googleFormUrl || '');
+    setNewExamTitle(exam.title || '');
+    setNewExamSubtitle(exam.subtitle || '');
+    setNewExamDescription(exam.description || '');
+    setNewExamDuration(exam.durationMinutes || 45);
+    setNewExamPassPct(exam.passPercentage ?? 50);
+    setNewExamQuestions(
+      exam.questions && exam.questions.length > 0
+        ? exam.questions.map((q) => ({
+            ...q,
+            options: q.options ? [...q.options] : undefined,
+            correctOptionIndices: q.correctOptionIndices ? [...q.correctOptionIndices] : undefined,
+          }))
+        : buildDefaultQuestions()
+    );
+    setShowCreateExamModal(true);
   };
 
   const handleImportGoogleForm = async () => {
@@ -558,11 +640,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       setNewExamPassPct(imp.passPercentage);
       setNewExamQuestions(imp.questions);
 
-      const mcCount = imp.questions.filter((q) => q.type === 'single_choice').length;
+      const mcCount = imp.questions.filter(
+        (q) => q.type === 'single_choice' || q.type === 'multiple_choice'
+      ).length;
       setGoogleFormImportMessage(
         `${imp.questions.length} Fragen aus Google Forms erfolgreich eingelesen.${
           mcCount > 0
-            ? ` Bitte kontrolliere bei den ${mcCount} Multiple-Choice-Fragen noch die richtige Antwort und Punktzahl.`
+            ? ` Bitte kontrolliere bei den ${mcCount} Auswahlfragen noch die richtigen Antworten und Punktzahlen.`
             : ' Du kannst Titel, Punkte und Musterlösungen vor dem Speichern noch anpassen.'
         }`
       );
@@ -628,42 +712,69 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       return;
     }
 
+    for (let i = 0; i < cleanedQuestions.length; i += 1) {
+      const q = cleanedQuestions[i];
+      if (q.type === 'single_choice' || q.type === 'multiple_choice') {
+        const nonEmptyOpts = (q.options || []).map((o) => o.trim()).filter(Boolean);
+        if (nonEmptyOpts.length < 2) {
+          setError(`Frage ${i + 1} benötigt mindestens 2 ausgefüllte Antwortoptionen.`);
+          return;
+        }
+        if (q.type === 'multiple_choice' && (!q.correctOptionIndices || q.correctOptionIndices.length === 0)) {
+          setError(`Bitte markiere bei Frage ${i + 1} mindestens eine richtige Antwort.`);
+          return;
+        }
+      }
+    }
+
     setSavingExam(true);
     try {
-      const res = await fetch('/api/exams', {
-        method: 'POST',
+      const isEditing = Boolean(editingExamId);
+      const url = isEditing
+        ? `/api/exams/${encodeURIComponent(editingExamId!)}`
+        : '/api/exams';
+      const method = isEditing ? 'PATCH' : 'POST';
+
+      const payload: Record<string, unknown> = {
+        title: newExamTitle.trim(),
+        subtitle: newExamSubtitle.trim(),
+        description: newExamDescription.trim(),
+        durationMinutes: newExamDuration,
+        passPercentage: newExamPassPct,
+        deliveryMode: newExamDeliveryMode,
+        googleFormUrl: parsedGf ? parsedGf.viewformUrl : undefined,
+        questions: newExamDeliveryMode === 'google_form' ? [] : cleanedQuestions,
+      };
+      if (!isEditing) {
+        payload.isActive = true;
+      }
+
+      const res = await fetch(url, {
+        method,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${rpToken}`,
         },
-        body: JSON.stringify({
-          title: newExamTitle.trim(),
-          subtitle: newExamSubtitle.trim(),
-          description: newExamDescription.trim(),
-          durationMinutes: newExamDuration,
-          passPercentage: newExamPassPct,
-          isActive: true,
-          deliveryMode: newExamDeliveryMode,
-          googleFormUrl: parsedGf ? parsedGf.viewformUrl : undefined,
-          questions: newExamDeliveryMode === 'google_form' ? [] : cleanedQuestions,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as { exams?: ExamDefinition[]; error?: string };
       if (!res.ok || !data.exams) {
-        setError(data.error || 'Prüfung konnte nicht angelegt werden.');
+        setError(data.error || 'Prüfung konnte nicht gespeichert werden.');
         return;
       }
       setExams(data.exams);
       setShowCreateExamModal(false);
       resetCreateExamForm();
       setNotice(
-        newExamDeliveryMode === 'google_form'
+        isEditing
+          ? 'Prüfung, Antworten und Punkte wurden erfolgreich aktualisiert.'
+          : newExamDeliveryMode === 'google_form'
           ? 'Google-Forms-Prüfung wurde eingebettet und freigeschaltet.'
           : 'Neue Prüfung wurde erfolgreich angelegt und freigeschaltet.'
       );
       window.setTimeout(() => setNotice(null), 3500);
     } catch {
-      setError('Netzwerkfehler beim Anlegen der Prüfung.');
+      setError('Netzwerkfehler beim Speichern der Prüfung.');
     } finally {
       setSavingExam(false);
     }
@@ -682,6 +793,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       return (
         s.rpName.toLowerCase().includes(q) ||
         s.candidateIdentifier.toLowerCase().includes(q) ||
+        (s.instructorName || '').toLowerCase().includes(q) ||
         s.examTitle.toLowerCase().includes(q) ||
         s.rank.toLowerCase().includes(q)
       );
@@ -769,6 +881,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     const totalPointsPossible = activeExam.questions.reduce((acc, q) => acc + q.maxPoints, 0);
     const isLowTime = remainingSeconds <= 5 * 60;
     const isWarnTime = remainingSeconds <= 10 * 60 && !isLowTime;
+    const hasValidInstructor = instructorName.replace(/\s+/g, ' ').trim().length >= 2;
 
     return (
       <div className="space-y-5">
@@ -812,9 +925,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
               <button
                 type="button"
-                disabled={submittingExam}
+                disabled={submittingExam || !hasValidInstructor}
+                title={
+                  hasValidInstructor
+                    ? 'Prüfung jetzt abgeben'
+                    : 'Bitte zuerst den Ausbilder eintragen (Pflichtfeld)'
+                }
                 onClick={() => void handleSubmitExam(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
               >
                 <Send className="h-3.5 w-3.5" />
                 {submittingExam ? 'Wird abgegeben…' : 'Prüfung abgeben'}
@@ -843,6 +961,67 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           {activeExam.description && (
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{activeExam.description}</p>
           )}
+        </section>
+
+        {/* Pflichtfeld: Zuständiger Ausbilder */}
+        <section
+          className={`rounded-xl border p-5 space-y-2.5 transition-colors ${
+            hasValidInstructor
+              ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/20'
+              : 'border-amber-400 dark:border-amber-600/70 bg-amber-50/50 dark:bg-amber-950/25'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-mono font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wide">
+                Ausbilder
+              </span>
+              <span aria-hidden="true" className="text-slate-400">·</span>
+              <span className="font-semibold text-red-600 dark:text-red-400">Pflichtfeld</span>
+            </div>
+            {hasValidInstructor ? (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Eingetragen
+              </span>
+            ) : (
+              <span className="text-xs font-medium text-red-600 dark:text-red-400">
+                Vor Abgabe zwingend ausfüllen
+              </span>
+            )}
+          </div>
+          <div>
+            <label
+              htmlFor="exam-instructor-input"
+              className="block text-sm font-semibold text-slate-900 dark:text-white sm:text-base"
+            >
+              Name des zuständigen Ausbilders
+            </label>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+              Wird zusammen mit deiner Prüfung gespeichert und automatisch in der Prüfungsablage dokumentiert.
+            </p>
+          </div>
+          <input
+            id="exam-instructor-input"
+            ref={instructorInputRef}
+            type="text"
+            required
+            minLength={2}
+            maxLength={100}
+            list="exam-instructor-users-list"
+            value={instructorName}
+            onChange={(e) => {
+              setInstructorName(e.target.value);
+              if (error) setError(null);
+            }}
+            placeholder="z. B. Florian Schuhmann"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+          />
+          <datalist id="exam-instructor-users-list">
+            {registeredUsers.map((u) => (
+              <option key={u.id} value={u.rpName} />
+            ))}
+          </datalist>
         </section>
 
         {/* Alle Prüfungsfragen */}
@@ -904,6 +1083,42 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     );
                   })}
                 </div>
+              ) : q.type === 'multiple_choice' && Array.isArray(q.options) ? (
+                <div className="space-y-2 pt-1">
+                  <div className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                    Mehrfachauswahl · mehrere Antworten möglich
+                  </div>
+                  {q.options.map((opt, optIdx) => {
+                    const currentArr = multiChoiceAnswers[q.id] || [];
+                    const selected = currentArr.includes(optIdx);
+                    return (
+                      <label
+                        key={`${q.id}_mopt_${optIdx}`}
+                        className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm transition-colors ${
+                          selected
+                            ? 'border-amber-500/70 bg-amber-500/10 text-slate-900 dark:text-white'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-950 dark:hover:text-white'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() =>
+                            setMultiChoiceAnswers((prev) => {
+                              const prevArr = prev[q.id] || [];
+                              const nextArr = prevArr.includes(optIdx)
+                                ? prevArr.filter((v) => v !== optIdx)
+                                : [...prevArr, optIdx].sort((a, b) => a - b);
+                              return { ...prev, [q.id]: nextArr };
+                            })
+                          }
+                          className="h-4 w-4 accent-amber-500"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               ) : q.type === 'long_text' ? (
                 <textarea
                   rows={4}
@@ -936,13 +1151,30 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         {/* Untere Abgabe-Leiste */}
         <div className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-xs text-slate-600 dark:text-slate-400">
-            Nach der Abgabe wird deine Prüfung automatisch an die Prüfer (Admins & Sachgebiet 1) zur Auswertung übermittelt.
+            {hasValidInstructor ? (
+              <>
+                Nach der Abgabe wird deine Prüfung (Ausbilder:{' '}
+                <span className="font-semibold text-slate-900 dark:text-slate-200">
+                  {instructorName.trim()}
+                </span>
+                ) automatisch an die Prüfer (Admins & Sachgebiet 1) übermittelt.
+              </>
+            ) : (
+              <span className="font-medium text-red-600 dark:text-red-400">
+                Bitte trage oben zuerst den zuständigen Ausbilder ein (Pflichtfeld), bevor die Prüfung abgegeben werden kann.
+              </span>
+            )}
           </div>
           <button
             type="button"
-            disabled={submittingExam}
+            disabled={submittingExam || !hasValidInstructor}
+            title={
+              hasValidInstructor
+                ? 'Prüfung jetzt verbindlich abgeben'
+                : 'Bitte zuerst den Ausbilder eintragen (Pflichtfeld)'
+            }
             onClick={() => void handleSubmitExam(false)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
           >
             <Send className="h-4 w-4" />
             {submittingExam ? 'Wird eingereicht…' : 'Prüfung jetzt verbindlich abgeben'}
@@ -1236,6 +1468,17 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         <span className="font-mono tabular-nums">
                           Dauer: {formatDurationLabel(sub.elapsedSeconds)}
                         </span>
+                        {sub.instructorName && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              Ausbilder:{' '}
+                              <strong className="font-medium text-slate-800 dark:text-slate-200">
+                                {sub.instructorName}
+                              </strong>
+                            </span>
+                          </>
+                        )}
                       </div>
                       {isGraded && sub.graderComment && (
                         <p className="mt-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
@@ -1341,6 +1584,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   <tr>
                     <th className="py-2.5 pr-4 font-medium">Teilnehmer</th>
                     <th className="py-2.5 pr-4 font-medium">Prüfung</th>
+                    <th className="py-2.5 pr-4 font-medium">Ausbilder</th>
                     <th className="py-2.5 pr-4 font-medium">Abgabe</th>
                     <th className="py-2.5 pr-4 font-medium text-right">Punkte / %</th>
                     <th className="py-2.5 pr-4 font-medium">Status</th>
@@ -1362,6 +1606,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                           </div>
                         </td>
                         <td className="py-3 pr-4 text-slate-800 dark:text-slate-200">{sub.examTitle}</td>
+                        <td className="py-3 pr-4 text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          {sub.instructorName || '—'}
+                        </td>
                         <td className="py-3 pr-4 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                           <div>
                             {new Date(sub.submittedAt).toLocaleString('de-DE', {
@@ -1511,15 +1758,26 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       )}
                     </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-                      {isEmbeddedGf ? 'Google Formular (eingebettet)' : `${exam.questions.length} Fragen`} ·{' '}
-                      {exam.durationMinutes} Min. · ab {exam.passPercentage}% bestanden · Status:{' '}
+                      {isEmbeddedGf
+                        ? 'Google Formular (eingebettet)'
+                        : `${exam.questions.length} Fragen · ${exam.questions.reduce((acc, q) => acc + q.maxPoints, 0)} Punkte`}{' '}
+                      · {exam.durationMinutes} Min. · ab {exam.passPercentage}% bestanden · Status:{' '}
                       <span className={exam.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}>
                         {exam.isActive ? 'Freigeschaltet' : 'Gesperrt'}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditExamModal(exam)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-amber-500" />
+                      Bearbeiten
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => void handleToggleExamActive(exam)}
@@ -1587,6 +1845,17 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       <span>{gradingSubmission.rank}</span>
                     </>
                   )}
+                  {gradingSubmission.instructorName && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Ausbilder:{' '}
+                        <strong className="font-semibold text-slate-900 dark:text-slate-200">
+                          {gradingSubmission.instructorName}
+                        </strong>
+                      </span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">
                     Bearbeitungszeit: {formatDurationLabel(gradingSubmission.elapsedSeconds)}
@@ -1620,38 +1889,77 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {error && (
+                <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-200">
+                  {error}
+                </div>
+              )}
+
               {gradingSubmission.answers.map((ans, idx) => {
                 const q = gradingExamDef?.questions.find((item) => item.id === ans.questionId);
                 const maxPts = q?.maxPoints ?? 0;
-                const isChoice = q?.type === 'single_choice';
+                const isSingleChoice = q?.type === 'single_choice';
+                const isMultiChoice = q?.type === 'multiple_choice';
+                const isWritten = !q || q.type === 'short_text' || q.type === 'long_text';
+                const rawPts = (gradePointsMap[ans.questionId] || '').trim();
+                const needsWrittenReview = isWritten && maxPts > 0 && rawPts === '';
+
                 const chosenLabel =
-                  isChoice &&
+                  isSingleChoice &&
                   typeof ans.selectedOptionIndex === 'number' &&
                   q?.options?.[ans.selectedOptionIndex]
                     ? q.options[ans.selectedOptionIndex]
                     : null;
                 const correctLabel =
-                  isChoice &&
+                  isSingleChoice &&
                   typeof q?.correctOptionIndex === 'number' &&
                   q?.options?.[q.correctOptionIndex]
                     ? q.options[q.correctOptionIndex]
                     : null;
                 const isChoiceCorrect =
-                  isChoice &&
+                  isSingleChoice &&
                   typeof q?.correctOptionIndex === 'number' &&
                   ans.selectedOptionIndex === q.correctOptionIndex;
+
+                const chosenMultiIndices = isMultiChoice ? ans.selectedOptionIndices || [] : [];
+                const correctMultiIndices = isMultiChoice ? q?.correctOptionIndices || [] : [];
+                const correctMultiLabels = correctMultiIndices
+                  .map((i) => q?.options?.[i])
+                  .filter((v): v is string => Boolean(v));
 
                 return (
                   <div
                     key={ans.questionId}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 p-4 space-y-3"
+                    className={`rounded-xl border p-4 space-y-3 transition-colors ${
+                      needsWrittenReview
+                        ? 'border-amber-400 dark:border-amber-600/70 bg-amber-50/40 dark:bg-amber-950/20'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60'
+                    }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400">
-                          Frage {idx + 1}
-                        </span>
-                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400">
+                            Frage {idx + 1}
+                          </span>
+                          {isWritten && maxPts > 0 && (
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                needsWrittenReview
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-emerald-700 dark:text-emerald-400'
+                              }`}
+                            >
+                              · {needsWrittenReview ? 'Schriftliche Antwort · Kontrolle erforderlich' : 'Schriftliche Antwort · kontrolliert'}
+                            </span>
+                          )}
+                          {isMultiChoice && (
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              · Mehrfachauswahl
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">
                           {q?.prompt || ans.questionId}
                         </h4>
                       </div>
@@ -1665,7 +1973,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     {/* Antwort des Teilnehmers */}
                     <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100">
                       <div className="mb-1 text-[11px] text-slate-600 dark:text-slate-400">Antwort des Prüflings:</div>
-                      {isChoice ? (
+                      {isSingleChoice ? (
                         <div className="flex items-center gap-2">
                           {typeof q?.correctOptionIndex === 'number' &&
                             (isChoiceCorrect ? (
@@ -1675,6 +1983,28 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                             ))}
                           <span>{chosenLabel ?? 'Keine Antwort gewählt'}</span>
                         </div>
+                      ) : isMultiChoice ? (
+                        chosenMultiIndices.length > 0 ? (
+                          <ul className="space-y-1">
+                            {chosenMultiIndices.map((optIdx) => {
+                              const label = q?.options?.[optIdx] || `Option ${optIdx + 1}`;
+                              const isRight = correctMultiIndices.includes(optIdx);
+                              return (
+                                <li key={optIdx} className="flex items-center gap-2 text-sm">
+                                  {correctMultiIndices.length > 0 &&
+                                    (isRight ? (
+                                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                    ) : (
+                                      <XCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                                    ))}
+                                  <span>{label}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : (
+                          <span className="text-slate-500">Keine Antwort gewählt</span>
+                        )
                       ) : (
                         <p className="whitespace-pre-wrap">
                           {ans.textAnswer?.trim() || 'Keine Antwort eingetragen'}
@@ -1683,10 +2013,26 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     </div>
 
                     {/* Musterlösung / Hinweis für SG 1 & Admin */}
-                    {(correctLabel || q?.sampleAnswer) && (
-                      <div className="rounded-lg border border-emerald-300 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/25 px-3.5 py-2 text-xs text-emerald-800 dark:text-emerald-200">
-                        <span className="font-semibold">Musterlösung / Hinweis: </span>
-                        {q?.sampleAnswer || correctLabel}
+                    {(correctLabel || correctMultiLabels.length > 0 || q?.sampleAnswer) && (
+                      <div className="rounded-lg border border-emerald-300 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/25 px-3.5 py-2 text-xs text-emerald-800 dark:text-emerald-200 space-y-0.5">
+                        {correctMultiLabels.length > 0 && (
+                          <div>
+                            <span className="font-semibold">Richtige Antworten: </span>
+                            {correctMultiLabels.join(' · ')}
+                          </div>
+                        )}
+                        {correctLabel && (
+                          <div>
+                            <span className="font-semibold">Richtige Antwort: </span>
+                            {correctLabel}
+                          </div>
+                        )}
+                        {q?.sampleAnswer && (
+                          <div>
+                            <span className="font-semibold">Musterlösung / Hinweis: </span>
+                            {q.sampleAnswer}
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1707,7 +2053,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 [ans.questionId]: e.target.value,
                               }))
                             }
-                            className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
+                            className={`w-20 rounded-lg border px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none ${
+                              needsWrittenReview
+                                ? 'border-amber-400 dark:border-amber-600 bg-white dark:bg-slate-900'
+                                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                            }`}
                           />
                           <button
                             type="button"
@@ -1768,14 +2118,31 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-6 py-4">
-              <div className="text-xs text-slate-600 dark:text-slate-400">
-                {liveGradingTotals.ungradedCount > 0
-                  ? `${liveGradingTotals.ungradedCount} Freitextfrage(n) noch ohne Punkte`
-                  : 'Alle bewertbaren Fragen sind ausgepunktet'}
+            <div className="flex flex-col gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-0.5 text-xs">
+                {liveGradingTotals.writtenUngradedCount > 0 ? (
+                  <div className="font-semibold text-amber-700 dark:text-amber-400">
+                    Bitte zuerst alle {liveGradingTotals.writtenUngradedCount} schriftliche(n) Frage(n) kontrollieren & Punkte vergeben
+                  </div>
+                ) : (
+                  <div
+                    className={`font-semibold ${
+                      liveGradingTotals.pct >= gradingSubmission.passPercentage
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-red-700 dark:text-red-400'
+                    }`}
+                  >
+                    {liveGradingTotals.pct >= gradingSubmission.passPercentage
+                      ? `Ab ${gradingSubmission.passPercentage} % bestanden (${liveGradingTotals.pct} % erreicht)`
+                      : `Unter ${gradingSubmission.passPercentage} % – nicht bestanden (${liveGradingTotals.pct} % erreicht)`}
+                  </div>
+                )}
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Nach Abschluss wandert die Prüfung mit allen Ergebnissen in die geschützte Prüfungsablage.
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   disabled={savingGrade}
@@ -1787,21 +2154,39 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={savingGrade}
+                  disabled={savingGrade || liveGradingTotals.writtenUngradedCount > 0}
+                  title={
+                    liveGradingTotals.writtenUngradedCount > 0
+                      ? 'Bitte zuerst alle schriftlichen Fragen kontrollieren'
+                      : 'Prüfung als Nicht bestanden abschließen'
+                  }
                   onClick={() => void handleSaveGrade('failed')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/60 px-3.5 py-2 text-xs font-semibold text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/70 disabled:opacity-50"
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                    liveGradingTotals.pct < gradingSubmission.passPercentage
+                      ? 'bg-red-600 text-white hover:bg-red-500'
+                      : 'border border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/70'
+                  }`}
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Nicht bestanden
                 </button>
                 <button
                   type="button"
-                  disabled={savingGrade}
+                  disabled={savingGrade || liveGradingTotals.writtenUngradedCount > 0}
+                  title={
+                    liveGradingTotals.writtenUngradedCount > 0
+                      ? 'Bitte zuerst alle schriftlichen Fragen kontrollieren'
+                      : 'Prüfung als Bestanden abschließen'
+                  }
                   onClick={() => void handleSaveGrade('passed')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                    liveGradingTotals.pct >= gradingSubmission.passPercentage
+                      ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                      : 'border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/70'
+                  }`}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Bestanden freigeben
+                  Bestanden
                 </button>
               </div>
             </div>
@@ -1809,22 +2194,29 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         </div>
       )}
 
-      {/* MODAL: Neue Prüfung anlegen / aus Google Forms einfügen (Admin & SG 1) */}
+      {/* MODAL: Prüfung anlegen oder bearbeiten (Admin & SG 1) */}
       {showCreateExamModal && canEvaluate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
           <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden my-auto">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4">
               <div>
                 <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white">
-                  Prüfung erstellen oder aus Google Forms einfügen
+                  {editingExamId
+                    ? 'Prüfung, Antworten & Punkte bearbeiten'
+                    : 'Prüfung erstellen oder aus Google Forms einfügen'}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Google-Forms-Link einfügen, um Fragen automatisch einzulesen oder das Formular direkt einzubetten
+                  {editingExamId
+                    ? 'Fragen, Einzel- oder Mehrfachantworten, eigene Punktzahlen und Bestehensgrenze flexibel anpassen'
+                    : 'Fragen mit eigenen Punkten, Mehrfachantworten oder Freitext anlegen – oder aus Google Forms importieren'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowCreateExamModal(false)}
+                onClick={() => {
+                  setShowCreateExamModal(false);
+                  setEditingExamId(null);
+                }}
                 className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -2011,10 +2403,24 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      Prüfungsfragen ({newExamQuestions.length})
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        Prüfungsfragen ({newExamQuestions.length})
+                      </span>
+                      {(() => {
+                        const sumPts = newExamQuestions.reduce(
+                          (acc, item) => acc + (Number(item.maxPoints) || 0),
+                          0
+                        );
+                        const passPts = Math.round((sumPts * (newExamPassPct / 100)) * 2) / 2;
+                        return (
+                          <span className="font-mono text-[11px] tabular-nums text-amber-700 dark:text-amber-400">
+                            · Gesamt: {sumPts} Pkt. (Bestanden ab {newExamPassPct}% = {passPts} Pkt.)
+                          </span>
+                        );
+                      })()}
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -2075,127 +2481,233 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                       />
 
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <select
-                          value={q.type}
-                          onChange={(e) => {
-                            const nextType = e.target.value as ExamQuestionType;
-                            setNewExamQuestions((prev) =>
-                              prev.map((item, i) =>
-                                i === idx
-                                  ? {
-                                      ...item,
-                                      type: nextType,
-                                      options:
-                                        nextType === 'single_choice'
-                                          ? item.options?.length
-                                            ? item.options
-                                            : ['Option A', 'Option B', 'Option C']
-                                          : undefined,
-                                      correctOptionIndex:
-                                        nextType === 'single_choice' ? 0 : undefined,
-                                    }
-                                  : item
-                              )
-                            );
-                          }}
-                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                        >
-                          <option value="short_text">Kurzantwort (Freitext)</option>
-                          <option value="long_text">Langtext (Freitext)</option>
-                          <option value="single_choice">Multiple-Choice (Auswahl)</option>
-                        </select>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                        <div className="sm:col-span-5">
+                          <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                            Fragetyp
+                          </label>
+                          <select
+                            value={q.type}
+                            onChange={(e) => {
+                              const nextType = e.target.value as ExamQuestionType;
+                              setNewExamQuestions((prev) =>
+                                prev.map((item, i) => {
+                                  if (i !== idx) return item;
+                                  const isChoice =
+                                    nextType === 'single_choice' || nextType === 'multiple_choice';
+                                  const nextOpts = isChoice
+                                    ? item.options?.length
+                                      ? item.options
+                                      : ['Option A', 'Option B', 'Option C']
+                                    : undefined;
+                                  return {
+                                    ...item,
+                                    type: nextType,
+                                    options: nextOpts,
+                                    correctOptionIndex:
+                                      nextType === 'single_choice'
+                                        ? typeof item.correctOptionIndex === 'number'
+                                          ? item.correctOptionIndex
+                                          : 0
+                                        : undefined,
+                                    correctOptionIndices:
+                                      nextType === 'multiple_choice'
+                                        ? item.correctOptionIndices?.length
+                                          ? item.correctOptionIndices
+                                          : typeof item.correctOptionIndex === 'number'
+                                          ? [item.correctOptionIndex]
+                                          : [0]
+                                        : undefined,
+                                  };
+                                })
+                              );
+                            }}
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                          >
+                            <option value="short_text">Kurzantwort (Freitext · Prüferkontrolle)</option>
+                            <option value="long_text">Langtext (Freitext · Prüferkontrolle)</option>
+                            <option value="single_choice">Einzelauswahl (1 richtige Antwort)</option>
+                            <option value="multiple_choice">Mehrfachauswahl (mehrere Antworten)</option>
+                          </select>
+                        </div>
 
-                        <input
-                          type="number"
-                          min={0}
-                          max={50}
-                          step={0.5}
-                          value={q.maxPoints}
-                          onChange={(e) =>
-                            setNewExamQuestions((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, maxPoints: Number(e.target.value) || 0 } : item
-                              )
-                            )
-                          }
-                          placeholder="Punkte"
-                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:text-white"
-                        />
-
-                        <input
-                          type="text"
-                          value={q.sampleAnswer || ''}
-                          onChange={(e) =>
-                            setNewExamQuestions((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, sampleAnswer: e.target.value } : item
-                              )
-                            )
-                          }
-                          placeholder="Musterlösung (für SG 1)"
-                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                        />
-                      </div>
-
-                      {q.type === 'single_choice' && (
-                        <div className="space-y-1.5 pt-1">
-                          <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                            Antwortoptionen (richtige Antwort markieren):
-                          </div>
-                          {(q.options || []).map((opt, optIdx) => (
-                            <div key={optIdx} className="flex items-center gap-2">
-                              <input
-                                type="radio"
-                                name={`correct_${q.id}`}
-                                checked={q.correctOptionIndex === optIdx}
-                                onChange={() =>
-                                  setNewExamQuestions((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx ? { ...item, correctOptionIndex: optIdx } : item
-                                    )
-                                  )
-                                }
-                                className="accent-emerald-500"
-                              />
-                              <input
-                                type="text"
-                                value={opt}
-                                onChange={(e) =>
-                                  setNewExamQuestions((prev) =>
-                                    prev.map((item, i) => {
-                                      if (i !== idx) return item;
-                                      const nextOpts = [...(item.options || [])];
-                                      nextOpts[optIdx] = e.target.value;
-                                      return { ...item, options: nextOpts };
-                                    })
-                                  )
-                                }
-                                className="flex-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs text-slate-900 dark:text-white"
-                              />
-                            </div>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() =>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                            Punkte
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            value={q.maxPoints}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
                               setNewExamQuestions((prev) =>
                                 prev.map((item, i) =>
                                   i === idx
-                                    ? {
-                                        ...item,
-                                        options: [
-                                          ...(item.options || []),
-                                          `Option ${(item.options?.length || 0) + 1}`,
-                                        ],
-                                      }
+                                    ? { ...item, maxPoints: Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : 0 }
                                     : item
+                                )
+                              );
+                            }}
+                            placeholder="Punkte"
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-white"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-5">
+                          <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                            Musterlösung / Prüfer-Hinweis
+                          </label>
+                          <input
+                            type="text"
+                            value={q.sampleAnswer || ''}
+                            onChange={(e) =>
+                              setNewExamQuestions((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, sampleAnswer: e.target.value } : item
                                 )
                               )
                             }
-                            className="text-[11px] text-amber-600 dark:text-amber-400 hover:text-amber-300"
-                          >
-                            + Weitere Antwortoption
-                          </button>
+                            placeholder="Lösungshinweis für SG 1 / Prüfer…"
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+
+                      {(q.type === 'single_choice' || q.type === 'multiple_choice') && (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                            {q.type === 'multiple_choice'
+                              ? 'Antwortoptionen (eine oder mehrere richtige Antworten anhaken):'
+                              : 'Antwortoptionen (richtige Antwort markieren):'}
+                          </div>
+                          {(q.options || []).map((opt, optIdx) => {
+                            const isChecked =
+                              q.type === 'multiple_choice'
+                                ? (q.correctOptionIndices || []).includes(optIdx)
+                                : q.correctOptionIndex === optIdx;
+                            return (
+                              <div
+                                key={optIdx}
+                                className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${
+                                  isChecked
+                                    ? 'border-emerald-400/60 dark:border-emerald-700/70 bg-emerald-50/60 dark:bg-emerald-950/25'
+                                    : 'border-transparent'
+                                }`}
+                              >
+                                {q.type === 'multiple_choice' ? (
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    title="Als richtige Antwort markieren"
+                                    onChange={() =>
+                                      setNewExamQuestions((prev) =>
+                                        prev.map((item, i) => {
+                                          if (i !== idx) return item;
+                                          const current = item.correctOptionIndices || [];
+                                          const next = current.includes(optIdx)
+                                            ? current.filter((v) => v !== optIdx)
+                                            : [...current, optIdx].sort((a, b) => a - b);
+                                          return { ...item, correctOptionIndices: next };
+                                        })
+                                      )
+                                    }
+                                    className="h-4 w-4 accent-emerald-500"
+                                  />
+                                ) : (
+                                  <input
+                                    type="radio"
+                                    name={`correct_${q.id}`}
+                                    checked={isChecked}
+                                    title="Als richtige Antwort markieren"
+                                    onChange={() =>
+                                      setNewExamQuestions((prev) =>
+                                        prev.map((item, i) =>
+                                          i === idx ? { ...item, correctOptionIndex: optIdx } : item
+                                        )
+                                      )
+                                    }
+                                    className="h-4 w-4 accent-emerald-500"
+                                  />
+                                )}
+                                <input
+                                  type="text"
+                                  value={opt}
+                                  onChange={(e) =>
+                                    setNewExamQuestions((prev) =>
+                                      prev.map((item, i) => {
+                                        if (i !== idx) return item;
+                                        const nextOpts = [...(item.options || [])];
+                                        nextOpts[optIdx] = e.target.value;
+                                        return { ...item, options: nextOpts };
+                                      })
+                                    )
+                                  }
+                                  className="flex-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs text-slate-900 dark:text-white"
+                                />
+                                {(q.options || []).length > 2 && (
+                                  <button
+                                    type="button"
+                                    aria-label="Antwortoption entfernen"
+                                    onClick={() =>
+                                      setNewExamQuestions((prev) =>
+                                        prev.map((item, i) => {
+                                          if (i !== idx) return item;
+                                          const nextOpts = (item.options || []).filter(
+                                            (_, oi) => oi !== optIdx
+                                          );
+                                          let nextSingle = item.correctOptionIndex;
+                                          if (typeof nextSingle === 'number') {
+                                            if (nextSingle === optIdx) nextSingle = 0;
+                                            else if (nextSingle > optIdx) nextSingle -= 1;
+                                          }
+                                          const nextMulti = item.correctOptionIndices
+                                            ? item.correctOptionIndices
+                                                .filter((v) => v !== optIdx)
+                                                .map((v) => (v > optIdx ? v - 1 : v))
+                                            : undefined;
+                                          return {
+                                            ...item,
+                                            options: nextOpts,
+                                            correctOptionIndex: nextSingle,
+                                            correctOptionIndices: nextMulti,
+                                          };
+                                        })
+                                      )
+                                    }
+                                    className="rounded p-1 text-slate-500 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-500"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {(q.options || []).length < 12 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewExamQuestions((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? {
+                                          ...item,
+                                          options: [
+                                            ...(item.options || []),
+                                            `Option ${(item.options?.length || 0) + 1}`,
+                                          ],
+                                        }
+                                      : item
+                                  )
+                                )
+                              }
+                              className="text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:text-amber-500"
+                            >
+                              + Weitere Antwortoption
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2212,7 +2724,10 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               <div className="flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800 pt-4">
                 <button
                   type="button"
-                  onClick={() => setShowCreateExamModal(false)}
+                  onClick={() => {
+                    setShowCreateExamModal(false);
+                    setEditingExamId(null);
+                  }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-4 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700"
                 >
                   Abbrechen
@@ -2222,7 +2737,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   disabled={savingExam}
                   className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
                 >
-                  {savingExam ? 'Speichert…' : 'Prüfung speichern & freischalten'}
+                  {savingExam
+                    ? 'Speichert…'
+                    : editingExamId
+                    ? 'Änderungen speichern'
+                    : 'Prüfung speichern & freischalten'}
                 </button>
               </div>
             </form>

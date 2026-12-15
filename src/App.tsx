@@ -105,6 +105,7 @@ import {
   type OrgContactInfo,
 } from './data/organigrammData';
 import {
+  DEFAULT_BF_RD_ROSTER_STATE,
   DEFAULT_RD_ROSTER_STATE,
   type RdRosterState,
 } from './data/rdRosterStructure';
@@ -186,6 +187,10 @@ type ActiveTab =
   | 'zulassungen'
   | 'vehicles'
   | 'watch_roster'
+  | 'watch_roster_rd'
+  | 'notrufabfrage_rd'
+  | 'todesfeststellung'
+  | 'rd_dokumente'
   | 'duty_times'
   | 'create_personnel'
   | 'create_vehicle'
@@ -200,11 +205,12 @@ type NavGroupId =
   | 'bf_leitstelle'
   | 'bf_lage'
   | 'bf_wache'
-  | 'ukk_sg3_rd'
+  | 'ukk_rd'
   | 'ukk_gefahr'
   | 'sg1'
   | 'sg2'
-  | 'sg3_ukk'
+  | 'sg3'
+  | 'ukk_docs'
   | 'personal_dienst'
   | 'administration';
 
@@ -218,19 +224,20 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
   bf_leitstelle: { id: 'bf_leitstelle', label: 'Einsatz & Leitstelle' },
   bf_lage: { id: 'bf_lage', label: 'Lagekarten & Gefahrstoffe' },
   bf_wache: { id: 'bf_wache', label: 'Wache & Fahrzeuge' },
-  ukk_sg3_rd: { id: 'ukk_sg3_rd', label: 'Rettungsdienst', sgTag: 'SG 3' },
+  ukk_rd: { id: 'ukk_rd', label: 'Rettungsdienst' },
   ukk_gefahr: { id: 'ukk_gefahr', label: 'Gefahrstoffe' },
   sg1: { id: 'sg1', label: 'Feuerwehrschule', sgTag: 'SG 1' },
   sg2: { id: 'sg2', label: 'Personal & Urkunden', sgTag: 'SG 2' },
-  sg3_ukk: { id: 'sg3_ukk', label: 'UKK Dokumente', sgTag: 'SG 3' },
+  sg3: { id: 'sg3', label: 'Rettungsdienst', sgTag: 'SG 3' },
+  ukk_docs: { id: 'ukk_docs', label: 'UKK Dokumente' },
   personal_dienst: { id: 'personal_dienst', label: 'Personal & Dienstbetrieb' },
   administration: { id: 'administration', label: 'Administration & Feedback' },
 };
 
 const BF_LEFT_GROUP_ORDER: NavGroupId[] = ['bf_leitstelle', 'bf_lage', 'bf_wache'];
-const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'personal_dienst', 'administration'];
-const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ukk_sg3_rd', 'ukk_gefahr'];
-const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3_ukk', 'personal_dienst', 'administration'];
+const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
+const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ukk_rd', 'ukk_gefahr'];
+const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'ukk_docs', 'personal_dienst', 'administration'];
 
 type NavItemDef<K extends string> = {
   key: K;
@@ -255,6 +262,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'bf_lage' },
   { key: 'gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz', group: 'bf_lage' },
   { key: 'watch_roster', label: 'Wacheinteilung', icon: Network, section: 'einsatz', group: 'bf_wache' },
+  { key: 'watch_roster_rd', label: 'Wacheinteilung RD', icon: HeartPulse, section: 'einsatz', group: 'bf_wache' },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz', group: 'bf_wache' },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz', group: 'bf_wache' },
 
@@ -266,6 +274,9 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'notrufabfrage_rd', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'verwaltung', group: 'sg3' },
+  { key: 'todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'verwaltung', group: 'sg3' },
+  { key: 'rd_dokumente', label: 'RD-Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'sg3' },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
@@ -279,10 +290,10 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
 const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   // Linke Taskleiste: Einsatzdienst (UKK)
   { key: 'ukk_home', label: 'Startseite UKK', icon: Home, section: 'einsatz' },
-  { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'ukk_sg3_rd' },
-  { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz', group: 'ukk_sg3_rd' },
-  { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz', group: 'ukk_sg3_rd' },
-  { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'einsatz', group: 'ukk_sg3_rd' },
+  { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'ukk_rd' },
+  { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz', group: 'ukk_rd' },
+  { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz', group: 'ukk_rd' },
+  { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz', group: 'ukk_gefahr' },
 
   // Rechte Taskleiste: Verwaltung (UKK)
@@ -293,7 +304,7 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
-  { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'sg3_ukk' },
+  { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'ukk_docs' },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
@@ -407,6 +418,8 @@ export default function App() {
   const [watchRosterLoading, setWatchRosterLoading] = useState(false);
   const [rdRoster, setRdRoster] = useState<RdRosterState>(DEFAULT_RD_ROSTER_STATE);
   const [rdRosterLoading, setRdRosterLoading] = useState(false);
+  const [bfRdRoster, setBfRdRoster] = useState<RdRosterState>(DEFAULT_BF_RD_ROSTER_STATE);
+  const [bfRdRosterLoading, setBfRdRosterLoading] = useState(false);
   const [ukkDocuments, setUkkDocuments] = useState<UkkDocumentRecord[]>([]);
   const [ukkDocumentsLoading, setUkkDocumentsLoading] = useState(false);
   const [organigramm, setOrganigramm] = useState<OrganigrammState>(() =>
@@ -1134,6 +1147,81 @@ export default function App() {
     }
   };
 
+  const refreshBfRdRoster = async (token: string, silent = false) => {
+    if (!silent) setBfRdRosterLoading(true);
+    try {
+      const res = await fetch('/api/bf-rd-roster', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { roster?: RdRosterState };
+      if (data.roster) setBfRdRoster(data.roster);
+    } catch {
+      // ignore transient error
+    } finally {
+      if (!silent) setBfRdRosterLoading(false);
+    }
+  };
+
+  const handleAssignBfRdSlot = async (payload: {
+    slotId: string;
+    userId: string;
+    name: string;
+    rank: string;
+    note: string;
+  }): Promise<string | null> => {
+    if (!rpToken) return 'Bitte zuerst anmelden.';
+    try {
+      const res = await fetch('/api/bf-rd-roster/slot', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { roster?: RdRosterState; error?: string };
+      if (!res.ok) return data.error || 'Position konnte nicht gespeichert werden.';
+      if (data.roster) setBfRdRoster(data.roster);
+      return null;
+    } catch {
+      return 'Netzwerkfehler beim Speichern der RD-Position.';
+    }
+  };
+
+  const handleUpdateBfRdRosterMeta = async (meta: { shiftName?: string; shiftLabel?: string }) => {
+    if (!rpToken) return;
+    try {
+      const res = await fetch('/api/bf-rd-roster/meta', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(meta),
+      });
+      const data = (await res.json()) as { roster?: RdRosterState };
+      if (res.ok && data.roster) setBfRdRoster(data.roster);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleClearBfRdRoster = async () => {
+    if (!rpToken) return;
+    try {
+      const res = await fetch('/api/bf-rd-roster', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as { roster?: RdRosterState };
+      if (res.ok && data.roster) setBfRdRoster(data.roster);
+    } catch {
+      // ignore
+    }
+  };
+
   const refreshUkkDocuments = async (token: string, silent = false) => {
     if (!silent) setUkkDocumentsLoading(true);
     try {
@@ -1424,6 +1512,7 @@ export default function App() {
       | 'tactical_map:fw:updated'
       | 'tactical_map:rd:updated'
       | 'ukk_roster:updated'
+      | 'bf_rd_roster:updated'
       | 'ukk_documents:updated'
       | 'organigramm:updated'
       | 'asu_state:updated'
@@ -1452,6 +1541,8 @@ export default function App() {
       void refreshTacticalMap(rpToken, 'rd', true);
     } else if (eventType === 'ukk_roster:updated') {
       void refreshRdRoster(rpToken, true);
+    } else if (eventType === 'bf_rd_roster:updated') {
+      void refreshBfRdRoster(rpToken, true);
     } else if (eventType === 'ukk_documents:updated') {
       void refreshUkkDocuments(rpToken, true);
     } else if (eventType === 'organigramm:updated') {
@@ -1482,6 +1573,7 @@ export default function App() {
     void refreshTacticalMap(rpToken, 'fw', false);
     void refreshTacticalMap(rpToken, 'rd', false);
     void refreshRdRoster(rpToken, false);
+    void refreshBfRdRoster(rpToken, false);
     void refreshUkkDocuments(rpToken, false);
     void refreshOrganigramm(rpToken, false);
     void refreshSharedAsuState(rpToken, false);
@@ -1494,6 +1586,7 @@ export default function App() {
       void refreshWeeklyDuty(rpToken, true);
       void refreshWatchRoster(rpToken, true);
       void refreshRdRoster(rpToken, true);
+      void refreshBfRdRoster(rpToken, true);
       void refreshSharedAsuState(rpToken, true);
     }, 15000);
     // Schneller 3-Sekunden-Backup-Abruf für FME-Alarme, falls WebSocket kurz unterbrochen ist
@@ -3382,12 +3475,16 @@ export default function App() {
     emerald: 'text-emerald-600 dark:text-emerald-400',
   };
 
+  const userHasSg1 = hasSg1Access(rpUser?.role);
+
   const visibleNavItems = NAV_ITEMS.filter(
     (item) =>
       (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
       (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role)) &&
-      (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
+      (!item.sg1Only || userHasSg1) &&
       (!item.sg2Only || hasSg2Access(rpUser?.role))
+  ).map((item) =>
+    item.key === 'pruefungen' && !userHasSg1 ? { ...item, group: undefined } : item
   );
   const visibleLeftNavItems = visibleNavItems.filter((item) => item.section === 'einsatz');
   const visibleRightNavItems = visibleNavItems.filter((item) => item.section === 'verwaltung');
@@ -3396,8 +3493,10 @@ export default function App() {
     (item) =>
       (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
       (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role)) &&
-      (!item.sg1Only || hasSg1Access(rpUser?.role)) &&
+      (!item.sg1Only || userHasSg1) &&
       (!item.sg2Only || hasSg2Access(rpUser?.role))
+  ).map((item) =>
+    item.key === 'ukk_pruefungen' && !userHasSg1 ? { ...item, group: undefined } : item
   );
   const visibleUkkLeftNavItems = visibleUkkNavItems.filter((item) => item.section === 'einsatz');
   const visibleUkkRightNavItems = visibleUkkNavItems.filter((item) => item.section === 'verwaltung');
@@ -4161,13 +4260,33 @@ export default function App() {
                   />
                 )}
 
-              {ukkTab === 'ukk_pruefungen' && rpUser && rpToken && (
-                <ExamsView
-                  rpToken={rpToken}
-                  rpUser={rpUser}
-                  refreshSignal={examsRefreshSignal}
-                />
-              )}
+              {ukkTab === 'ukk_pruefungen' &&
+                (rpUser && rpToken ? (
+                  <ExamsView
+                    rpToken={rpToken}
+                    rpUser={rpUser}
+                    registeredUsers={registeredUsers}
+                    refreshSignal={examsRefreshSignal}
+                  />
+                ) : (
+                  <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-8 text-center space-y-3">
+                    <GraduationCap className="mx-auto h-9 w-9 text-amber-500" />
+                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                      Prüfungen · Anmeldung erforderlich
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                      Bitte melde dich mit deinem RP-Konto an, um Prüfungen abzulegen und deine Ergebnisse einzusehen.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginModal(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      RP-Login öffnen
+                    </button>
+                  </section>
+                ))}
 
               {ukkTab === 'ukk_pruefungsablage' &&
                 hasExamArchiveAccess(rpUser?.role) &&
@@ -4811,6 +4930,40 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'watch_roster_rd' && (
+            <UkkRosterView
+              variant="bf"
+              roster={bfRdRoster}
+              loading={bfRdRosterLoading}
+              rpUser={rpUser}
+              clockedInUsers={clockedInUsers}
+              registeredUsers={registeredUsers}
+              onAssignSlot={handleAssignBfRdSlot}
+              onUpdateMeta={handleUpdateBfRdRosterMeta}
+              onClearAll={handleClearBfRdRoster}
+              onRefresh={() => {
+                if (rpToken) void refreshBfRdRoster(rpToken, false);
+              }}
+            />
+          )}
+
+          {activeTab === 'notrufabfrage_rd' && <UkkNotrufabfrageView />}
+
+          {activeTab === 'todesfeststellung' && <UkkTodesfeststellungView />}
+
+          {activeTab === 'rd_dokumente' && (
+            <UkkDocumentsView
+              documents={ukkDocuments}
+              loading={ukkDocumentsLoading}
+              rpUser={rpUser}
+              onCreateDocument={handleCreateUkkDocument}
+              onDeleteDocument={handleDeleteUkkDocument}
+              onRefresh={() => {
+                if (rpToken) void refreshUkkDocuments(rpToken, false);
+              }}
+            />
+          )}
+
           {activeTab === 'duty_times' && (
             <DutyTimesView
               data={weeklyDutyData}
@@ -4903,13 +5056,33 @@ export default function App() {
               />
             )}
 
-          {activeTab === 'pruefungen' && rpUser && rpToken && (
-            <ExamsView
-              rpToken={rpToken}
-              rpUser={rpUser}
-              refreshSignal={examsRefreshSignal}
-            />
-          )}
+          {activeTab === 'pruefungen' &&
+            (rpUser && rpToken ? (
+              <ExamsView
+                rpToken={rpToken}
+                rpUser={rpUser}
+                registeredUsers={registeredUsers}
+                refreshSignal={examsRefreshSignal}
+              />
+            ) : (
+              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-8 text-center space-y-3">
+                <GraduationCap className="mx-auto h-9 w-9 text-amber-500" />
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Prüfungen · Anmeldung erforderlich
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                  Bitte melde dich mit deinem RP-Konto an, um Prüfungen abzulegen und deine Ergebnisse einzusehen.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowLoginModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  RP-Login öffnen
+                </button>
+              </section>
+            ))}
 
           {activeTab === 'pruefungsablage' &&
             hasExamArchiveAccess(rpUser?.role) &&

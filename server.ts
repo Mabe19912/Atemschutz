@@ -44,6 +44,7 @@ import {
   normalizeUserRole,
   type ExamAnswerRecord,
   type ExamArchiveEntry,
+  type ExamArchiveQuestionResult,
   type ExamArchiveResult,
   type ExamDefinition,
   type ExamQuestion,
@@ -4519,6 +4520,136 @@ async function startServer() {
     }
   );
 
+  // --- BERUFSFEUERWEHR KÖLN (SG 3 / FEUERWACHE 2): WACHEINTEILUNG RD (persistent in app_meta) ---
+
+  const DEFAULT_BF_RD_ROSTER: StoredRdRosterState = {
+    shiftName: '1. Wachabteilung · Feuerwache 2 (RD)',
+    shiftLabel: 'Berufsfeuerwehr Köln · SG 3 Rettungsdienst (Feuerwache 2)',
+    assignments: {},
+    updatedAt: '',
+  };
+
+  const loadBfRdRoster = async (): Promise<StoredRdRosterState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta('bf_rd_roster_state');
+    if (!raw) return { ...DEFAULT_BF_RD_ROSTER, assignments: {} };
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredRdRosterState>;
+      return {
+        shiftName:
+          typeof parsed.shiftName === 'string' && parsed.shiftName.trim()
+            ? parsed.shiftName.trim().slice(0, 80)
+            : DEFAULT_BF_RD_ROSTER.shiftName,
+        shiftLabel:
+          typeof parsed.shiftLabel === 'string' && parsed.shiftLabel.trim()
+            ? parsed.shiftLabel.trim().slice(0, 120)
+            : DEFAULT_BF_RD_ROSTER.shiftLabel,
+        assignments:
+          parsed.assignments && typeof parsed.assignments === 'object' ? parsed.assignments : {},
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+      };
+    } catch {
+      return { ...DEFAULT_BF_RD_ROSTER, assignments: {} };
+    }
+  };
+
+  app.get('/api/bf-rd-roster', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const roster = await loadBfRdRoster();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ roster });
+    } catch (error) {
+      console.error('BF RD roster load error:', error);
+      res.status(500).json({ error: 'Wacheinteilung RD konnte nicht geladen werden.' });
+    }
+  });
+
+  app.put('/api/bf-rd-roster/slot', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const slotId = typeof body.slotId === 'string' ? body.slotId.trim() : '';
+      if (!ALLOWED_UKK_ROSTER_SLOTS.has(slotId)) {
+        res.status(400).json({ error: 'Unbekannte RD-Funktionsposition.' });
+        return;
+      }
+
+      const name = typeof body.name === 'string' ? body.name.replace(/\s+/g, ' ').trim().slice(0, 64) : '';
+      const userId = typeof body.userId === 'string' ? body.userId.trim().slice(0, 64) : '';
+      const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 120) : '';
+
+      const roster = await loadBfRdRoster();
+      const nowIso = new Date().toISOString();
+
+      if (!name) {
+        delete roster.assignments[slotId];
+      } else {
+        roster.assignments[slotId] = {
+          slotId,
+          userId,
+          name,
+          rank,
+          note,
+          updatedAt: nowIso,
+          updatedBy: req.rpUser!.rpName,
+        };
+      }
+      roster.updatedAt = nowIso;
+
+      const store = await ensureStore();
+      await store.setMeta('bf_rd_roster_state', JSON.stringify(roster));
+      broadcastEvent({ type: 'bf_rd_roster:updated' });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ roster });
+    } catch (error) {
+      console.error('BF RD roster slot update error:', error);
+      res.status(500).json({ error: 'Position konnte nicht gespeichert werden.' });
+    }
+  });
+
+  app.put('/api/bf-rd-roster/meta', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const roster = await loadBfRdRoster();
+      if (typeof body.shiftName === 'string' && body.shiftName.trim()) {
+        roster.shiftName = body.shiftName.trim().slice(0, 80);
+      }
+      if (typeof body.shiftLabel === 'string' && body.shiftLabel.trim()) {
+        roster.shiftLabel = body.shiftLabel.trim().slice(0, 120);
+      }
+      roster.updatedAt = new Date().toISOString();
+      const store = await ensureStore();
+      await store.setMeta('bf_rd_roster_state', JSON.stringify(roster));
+      broadcastEvent({ type: 'bf_rd_roster:updated' });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ roster });
+    } catch (error) {
+      console.error('BF RD roster meta update error:', error);
+      res.status(500).json({ error: 'Schichtdaten konnten nicht aktualisiert werden.' });
+    }
+  });
+
+  app.delete(
+    '/api/bf-rd-roster',
+    requireRpAuth,
+    requireRpAdmin,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const roster = await loadBfRdRoster();
+        roster.assignments = {};
+        roster.updatedAt = new Date().toISOString();
+        const store = await ensureStore();
+        await store.setMeta('bf_rd_roster_state', JSON.stringify(roster));
+        broadcastEvent({ type: 'bf_rd_roster:updated' });
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ roster });
+      } catch (error) {
+        console.error('BF RD roster clear error:', error);
+        res.status(500).json({ error: 'Wacheinteilung RD konnte nicht geleert werden.' });
+      }
+    }
+  );
+
   // --- UNFALLKLINIKUM KÖLN: WICHTIGE DOKUMENTE (persistent in app_meta) ---
 
   interface StoredUkkDocument {
@@ -5358,7 +5489,12 @@ async function startServer() {
   const stripAnswerKeys = (exam: ExamDefinition): ExamDefinition => ({
     ...exam,
     questions: exam.questions.map((q) => {
-      const { correctOptionIndex: _c, sampleAnswer: _s, ...publicQ } = q;
+      const {
+        correctOptionIndex: _c,
+        correctOptionIndices: _cm,
+        sampleAnswer: _s,
+        ...publicQ
+      } = q;
       return publicQ;
     }),
   });
@@ -5372,19 +5508,23 @@ async function startServer() {
       const prompt = typeof q.prompt === 'string' ? q.prompt.trim().slice(0, 400) : '';
       if (!prompt) continue;
       const type =
-        q.type === 'single_choice' || q.type === 'long_text' || q.type === 'short_text'
+        q.type === 'single_choice' ||
+        q.type === 'multiple_choice' ||
+        q.type === 'long_text' ||
+        q.type === 'short_text'
           ? q.type
           : 'short_text';
       const maxPointsRaw = Number(q.maxPoints);
       const maxPoints = Number.isFinite(maxPointsRaw)
-        ? Math.max(0, Math.min(50, Math.round(maxPointsRaw * 2) / 2))
+        ? Math.max(0, Math.min(100, Math.round(maxPointsRaw * 2) / 2))
         : 2;
+      const isChoiceType = type === 'single_choice' || type === 'multiple_choice';
       const options =
-        type === 'single_choice' && Array.isArray(q.options)
+        isChoiceType && Array.isArray(q.options)
           ? q.options
               .map((o) => (typeof o === 'string' ? o.trim().slice(0, 200) : ''))
               .filter(Boolean)
-              .slice(0, 8)
+              .slice(0, 12)
           : undefined;
       const rawCorrectIdx = Number(q.correctOptionIndex);
       const correctOptionIndex =
@@ -5394,6 +5534,17 @@ async function startServer() {
         rawCorrectIdx >= 0 &&
         rawCorrectIdx < options.length
           ? rawCorrectIdx
+          : undefined;
+
+      const correctOptionIndices =
+        type === 'multiple_choice' && options && Array.isArray(q.correctOptionIndices)
+          ? Array.from(
+              new Set(
+                q.correctOptionIndices
+                  .map((v) => Number(v))
+                  .filter((n) => Number.isInteger(n) && n >= 0 && n < options.length)
+              )
+            ).sort((a, b) => a - b)
           : undefined;
 
       result.push({
@@ -5407,6 +5558,7 @@ async function startServer() {
         maxPoints,
         options,
         correctOptionIndex,
+        correctOptionIndices,
         sampleAnswer:
           typeof q.sampleAnswer === 'string' ? q.sampleAnswer.trim().slice(0, 600) : undefined,
         isIdentifierField: Boolean(q.isIdentifierField),
@@ -5661,8 +5813,8 @@ async function startServer() {
             mappedType = 'single_choice';
             options = choiceLabels;
           } else if (qTypeCode === 4 && choiceLabels.length >= 2) {
-            mappedType = 'long_text';
-            promptText = `${promptText} [Optionen: ${choiceLabels.join(' / ')}]`;
+            mappedType = 'multiple_choice';
+            options = choiceLabels;
           } else if (qTypeCode === 1) {
             mappedType = 'long_text';
           } else {
@@ -5677,6 +5829,7 @@ async function startServer() {
             maxPoints: isIdentifier ? 0 : 2,
             options,
             correctOptionIndex: mappedType === 'single_choice' ? 0 : undefined,
+            correctOptionIndices: mappedType === 'multiple_choice' ? [0] : undefined,
             sampleAnswer: '',
             isIdentifierField: isIdentifier,
           });
@@ -5881,6 +6034,17 @@ async function startServer() {
         return;
       }
 
+      const instructorName =
+        typeof body.instructorName === 'string'
+          ? body.instructorName.replace(/\s+/g, ' ').trim().slice(0, 100)
+          : '';
+      if (instructorName.length < 2) {
+        res.status(400).json({
+          error: 'Bitte trage den Ausbilder ein (Pflichtfeld). Vorher kann die Prüfung nicht abgegeben werden.',
+        });
+        return;
+      }
+
       const rawAnswers = Array.isArray(body.answers) ? body.answers : [];
       const answerMap = new Map<string, Record<string, unknown>>();
       for (const a of rawAnswers) {
@@ -5920,6 +6084,38 @@ async function startServer() {
             selectedOptionIndex: sel,
             awardedPoints: awarded,
           });
+        } else if (q.type === 'multiple_choice') {
+          const rawSelArr = Array.isArray(incoming?.selectedOptionIndices)
+            ? incoming.selectedOptionIndices
+            : [];
+          const selIndices = Array.from(
+            new Set(
+              rawSelArr
+                .map((v) => Number(v))
+                .filter(
+                  (n) =>
+                    Number.isInteger(n) &&
+                    Boolean(q.options) &&
+                    n >= 0 &&
+                    n < (q.options?.length || 0)
+                )
+            )
+          ).sort((a, b) => a - b);
+
+          let awarded: number | null = null;
+          if (Array.isArray(q.correctOptionIndices) && q.correctOptionIndices.length > 0) {
+            const expected = Array.from(new Set(q.correctOptionIndices)).sort((a, b) => a - b);
+            const exactMatch =
+              expected.length === selIndices.length &&
+              expected.every((val, i) => val === selIndices[i]);
+            awarded = exactMatch ? q.maxPoints : 0;
+            autoPoints += awarded;
+          }
+          storedAnswers.push({
+            questionId: q.id,
+            selectedOptionIndices: selIndices,
+            awardedPoints: awarded,
+          });
         } else {
           const textAnswer =
             typeof incoming?.textAnswer === 'string'
@@ -5954,6 +6150,7 @@ async function startServer() {
         rank: req.rpUser!.rank,
         station: req.rpUser!.station,
         candidateIdentifier,
+        instructorName,
         startedAt,
         submittedAt: new Date().toISOString(),
         elapsedSeconds,
@@ -5970,7 +6167,7 @@ async function startServer() {
       const submissions = await loadExamSubmissions();
       submissions.unshift(submission);
       await saveExamSubmissions(submissions);
-      await syncSubmissionToExamArchive(submission);
+      await syncSubmissionToExamArchive(submission, exam);
 
       // Return candidate-safe summary (without leaking hidden MC scores before grading)
       res.status(201).json({
@@ -5985,6 +6182,7 @@ async function startServer() {
                 questionId: a.questionId,
                 textAnswer: a.textAnswer,
                 selectedOptionIndex: a.selectedOptionIndex,
+                selectedOptionIndices: a.selectedOptionIndices,
               })),
             },
       });
@@ -6011,6 +6209,7 @@ async function startServer() {
               questionId: a.questionId,
               textAnswer: a.textAnswer,
               selectedOptionIndex: a.selectedOptionIndex,
+              selectedOptionIndices: a.selectedOptionIndices,
             })),
           };
         });
@@ -6077,9 +6276,10 @@ async function startServer() {
 
         let totalPoints = 0;
         let maxPoints = 0;
+        let ungradedWrittenCount = 0;
         for (const ans of submission.answers) {
           const q = questionMap.get(ans.questionId);
-          const qMax = q ? q.maxPoints : 10;
+          const qMax = q ? q.maxPoints : 100;
           maxPoints += qMax;
           const patch = gradeMap.get(ans.questionId);
           if (patch) {
@@ -6093,9 +6293,30 @@ async function startServer() {
               ans.graderNote = patch.graderNote;
             }
           }
+          const isWritten = !q || q.type === 'short_text' || q.type === 'long_text';
+          if (
+            isWritten &&
+            qMax > 0 &&
+            (ans.awardedPoints === null || ans.awardedPoints === undefined)
+          ) {
+            ungradedWrittenCount += 1;
+          }
           if (typeof ans.awardedPoints === 'number' && Number.isFinite(ans.awardedPoints)) {
             totalPoints += ans.awardedPoints;
           }
+        }
+
+        const requestedStatus = body.status;
+        const isFinalizing =
+          requestedStatus === 'passed' ||
+          requestedStatus === 'failed' ||
+          body.finalize === true;
+
+        if (isFinalizing && ungradedWrittenCount > 0) {
+          res.status(400).json({
+            error: `Bitte kontrolliere zuerst alle ${ungradedWrittenCount} schriftlichen Fragen und vergib Punkte, bevor du Bestanden oder Nicht bestanden festlegst.`,
+          });
+          return;
         }
 
         if (maxPoints > 0) {
@@ -6110,7 +6331,6 @@ async function startServer() {
           submission.graderComment = body.graderComment.trim().slice(0, 1200);
         }
 
-        const requestedStatus = body.status;
         if (
           requestedStatus === 'passed' ||
           requestedStatus === 'failed' ||
@@ -6127,7 +6347,7 @@ async function startServer() {
         submission.gradedAt = new Date().toISOString();
 
         await saveExamSubmissions(submissions);
-        await syncSubmissionToExamArchive(submission);
+        await syncSubmissionToExamArchive(submission, exam);
         res.json({ submission });
       } catch (error) {
         console.error('Grade submission error:', error);
@@ -6179,7 +6399,66 @@ async function startServer() {
     broadcastEvent({ type: 'exam_archive:updated' });
   };
 
-  const buildArchiveEntryFromSubmission = (sub: ExamSubmission): ExamArchiveEntry => ({
+  const buildArchiveQuestionResults = (
+    sub: ExamSubmission,
+    exam?: ExamDefinition
+  ): ExamArchiveQuestionResult[] => {
+    const qMap = new Map<string, ExamQuestion>(
+      (exam?.questions || []).map((q) => [q.id, q])
+    );
+    return sub.answers.map((ans) => {
+      const q = qMap.get(ans.questionId);
+      const qType = q?.type || 'short_text';
+      let givenAnswer = '';
+      let correctAnswer = '';
+
+      if (qType === 'single_choice') {
+        givenAnswer =
+          typeof ans.selectedOptionIndex === 'number' && q?.options?.[ans.selectedOptionIndex]
+            ? q.options[ans.selectedOptionIndex]
+            : 'Keine Antwort gewählt';
+        const correctOpt =
+          typeof q?.correctOptionIndex === 'number' && q?.options?.[q.correctOptionIndex]
+            ? q.options[q.correctOptionIndex]
+            : '';
+        correctAnswer = correctOpt || q?.sampleAnswer || '';
+      } else if (qType === 'multiple_choice') {
+        const chosenLabels = (ans.selectedOptionIndices || [])
+          .map((idx) => q?.options?.[idx])
+          .filter((v): v is string => Boolean(v));
+        givenAnswer = chosenLabels.length > 0 ? chosenLabels.join(', ') : 'Keine Antwort gewählt';
+        const correctLabels = (q?.correctOptionIndices || [])
+          .map((idx) => q?.options?.[idx])
+          .filter((v): v is string => Boolean(v));
+        correctAnswer =
+          correctLabels.length > 0
+            ? correctLabels.join(', ')
+            : q?.sampleAnswer || '';
+      } else {
+        givenAnswer = ans.textAnswer?.trim() || 'Keine Antwort eingetragen';
+        correctAnswer = q?.sampleAnswer || '';
+      }
+
+      return {
+        questionId: ans.questionId,
+        prompt: q?.prompt || ans.questionId,
+        type: qType,
+        givenAnswer: givenAnswer.slice(0, 3000),
+        correctAnswer: correctAnswer ? correctAnswer.slice(0, 800) : undefined,
+        awardedPoints:
+          typeof ans.awardedPoints === 'number' && Number.isFinite(ans.awardedPoints)
+            ? ans.awardedPoints
+            : null,
+        maxPoints: q?.maxPoints ?? 0,
+        graderNote: ans.graderNote?.trim() ? ans.graderNote.trim().slice(0, 400) : undefined,
+      };
+    });
+  };
+
+  const buildArchiveEntryFromSubmission = (
+    sub: ExamSubmission,
+    exam?: ExamDefinition
+  ): ExamArchiveEntry => ({
     id: `arch_sub_${sub.id}`,
     submissionId: sub.id,
     examId: sub.examId,
@@ -6191,9 +6470,13 @@ async function startServer() {
     totalPoints: sub.totalPoints,
     maxPoints: sub.maxPoints,
     percentage: sub.percentage,
+    passPercentage: sub.passPercentage ?? exam?.passPercentage ?? 50,
+    elapsedSeconds: sub.elapsedSeconds,
     examDate: sub.submittedAt,
+    instructorName: (sub.instructorName || '').slice(0, 100),
     examinerName: (sub.gradedByName || '').slice(0, 80),
     notes: (sub.graderComment || '').slice(0, 1000),
+    questionResults: buildArchiveQuestionResults(sub, exam),
     source: 'exam_submission',
     createdById: sub.userId,
     createdByName: sub.rpName,
@@ -6201,9 +6484,13 @@ async function startServer() {
     updatedAt: sub.gradedAt || sub.submittedAt,
   });
 
-  async function syncSubmissionToExamArchive(sub: ExamSubmission): Promise<void> {
+  async function syncSubmissionToExamArchive(
+    sub: ExamSubmission,
+    exam?: ExamDefinition
+  ): Promise<void> {
+    const resolvedExam = exam || (await loadExams()).find((e) => e.id === sub.examId);
     const entries = await loadExamArchiveEntries();
-    const mapped = buildArchiveEntryFromSubmission(sub);
+    const mapped = buildArchiveEntryFromSubmission(sub, resolvedExam);
     const idx = entries.findIndex(
       (item) => item.submissionId === sub.id || item.id === mapped.id
     );
@@ -6225,19 +6512,39 @@ async function startServer() {
     requireRpSuperAdminOrOwner,
     async (_req: AuthedRequest, res: Response) => {
       try {
-        const [storedEntries, submissions] = await Promise.all([
+        const [storedEntries, submissions, exams] = await Promise.all([
           loadExamArchiveEntries(),
           loadExamSubmissions(),
+          loadExams(),
         ]);
+        const examMap = new Map<string, ExamDefinition>(exams.map((e) => [e.id, e]));
         const entries = [...storedEntries];
         let changed = false;
         for (const sub of submissions) {
-          const exists = entries.some(
+          const exam = examMap.get(sub.examId);
+          const existingIdx = entries.findIndex(
             (e) => e.submissionId === sub.id || e.id === `arch_sub_${sub.id}`
           );
-          if (!exists) {
-            entries.push(buildArchiveEntryFromSubmission(sub));
+          if (existingIdx === -1) {
+            entries.push(buildArchiveEntryFromSubmission(sub, exam));
             changed = true;
+          } else {
+            const existing = entries[existingIdx];
+            const needsInstructor = Boolean(sub.instructorName && !existing.instructorName);
+            const needsResults =
+              !Array.isArray(existing.questionResults) || existing.questionResults.length === 0;
+            if (needsInstructor || needsResults) {
+              entries[existingIdx] = {
+                ...existing,
+                instructorName: existing.instructorName || (sub.instructorName || '').slice(0, 100),
+                passPercentage: existing.passPercentage ?? sub.passPercentage ?? exam?.passPercentage ?? 50,
+                elapsedSeconds: existing.elapsedSeconds ?? sub.elapsedSeconds,
+                questionResults: needsResults
+                  ? buildArchiveQuestionResults(sub, exam)
+                  : existing.questionResults,
+              };
+              changed = true;
+            }
           }
         }
         entries.sort(
@@ -6270,6 +6577,10 @@ async function startServer() {
           typeof body.candidateRank === 'string' ? body.candidateRank.trim().slice(0, 64) : '';
         const candidateStation =
           typeof body.candidateStation === 'string' ? body.candidateStation.trim().slice(0, 80) : '';
+        const instructorName =
+          typeof body.instructorName === 'string'
+            ? body.instructorName.replace(/\s+/g, ' ').trim().slice(0, 100)
+            : '';
         const examinerName =
           typeof body.examinerName === 'string' && body.examinerName.trim()
             ? body.examinerName.trim().slice(0, 80)
@@ -6281,9 +6592,9 @@ async function startServer() {
             ? rawResult
             : 'passed';
 
-        if (candidateName.length < 2 || examTitle.length < 2) {
+        if (candidateName.length < 2 || examTitle.length < 2 || instructorName.length < 2) {
           res.status(400).json({
-            error: 'Bitte mindestens Teilnehmername und Prüfungsbezeichnung angeben.',
+            error: 'Bitte Teilnehmername, Prüfungsbezeichnung und Ausbilder (Pflichtfeld) angeben.',
           });
           return;
         }
@@ -6335,6 +6646,7 @@ async function startServer() {
           maxPoints,
           percentage,
           examDate,
+          instructorName,
           examinerName,
           notes,
           source: 'manual',
@@ -6384,6 +6696,9 @@ async function startServer() {
         }
         if (typeof body.candidateStation === 'string') {
           entry.candidateStation = body.candidateStation.trim().slice(0, 80);
+        }
+        if (typeof body.instructorName === 'string') {
+          entry.instructorName = body.instructorName.replace(/\s+/g, ' ').trim().slice(0, 100);
         }
         if (typeof body.examinerName === 'string') {
           entry.examinerName = body.examinerName.trim().slice(0, 80);

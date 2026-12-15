@@ -308,6 +308,140 @@
   will-change: transform, opacity;
 }
 
+/* Explosion der Kaffeetasse bei 50 & 100 Tassen */
+@keyframes coffee-explosion-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  12% {
+    transform: translate3d(-4px, -3px, 0) rotate(-1.5deg);
+  }
+  24% {
+    transform: translate3d(5px, 2px, 0) rotate(1.6deg);
+  }
+  38% {
+    transform: translate3d(-4px, 3px, 0) rotate(-1.2deg);
+  }
+  54% {
+    transform: translate3d(3px, -2px, 0) rotate(1deg);
+  }
+  72% {
+    transform: translate3d(-2px, 1px, 0) rotate(-0.5deg);
+  }
+}
+
+@keyframes coffee-explosion-flash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.35);
+  }
+  35% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1.65);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.1);
+  }
+}
+
+@keyframes coffee-explosion-shockwave {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.25);
+    border-width: 4px;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.35);
+    border-width: 1px;
+  }
+}
+
+@keyframes coffee-explosion-shard {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--tx), var(--ty), 0) rotate(var(--rot)) scale(0.55);
+  }
+}
+
+@keyframes coffee-explosion-smoke {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45);
+  }
+  22% {
+    opacity: 0.72;
+    transform: translate(-50%, -62%) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -115%) scale(1.9);
+  }
+}
+
+@keyframes coffee-explosion-banner {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) rotate(-4deg);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.08) rotate(2deg);
+  }
+  30% {
+    transform: scale(0.98) rotate(-1deg);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92) translateY(-4px);
+  }
+}
+
+.coffee-explosion-shake {
+  animation: coffee-explosion-shake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.coffee-explosion-flash {
+  animation: coffee-explosion-flash 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.coffee-explosion-shockwave {
+  animation: coffee-explosion-shockwave 0.75s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.coffee-explosion-shard {
+  animation: coffee-explosion-shard 1.25s cubic-bezier(0.12, 0.8, 0.25, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.coffee-explosion-smoke {
+  animation: coffee-explosion-smoke 1.9s ease-out 0.12s forwards;
+  will-change: transform, opacity;
+}
+
+.coffee-explosion-banner {
+  animation: coffee-explosion-banner 4.2s ease-out forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .festive-marquee-track,
   .blaulicht-led-double,
@@ -326,7 +460,13 @@
   .coffee-blaulicht-right,
   .coffee-blaulicht-halo,
   .coffee-plus-one-pop,
-  .coffee-steam-puff {
+  .coffee-steam-puff,
+  .coffee-explosion-shake,
+  .coffee-explosion-flash,
+  .coffee-explosion-shockwave,
+  .coffee-explosion-shard,
+  .coffee-explosion-smoke,
+  .coffee-explosion-banner {
     animation: none;
   }
 }

@@ -33,6 +33,7 @@ interface MiniChatWidgetProps {
       | 'tactical_map:fw:updated'
       | 'tactical_map:rd:updated'
       | 'ukk_roster:updated'
+      | 'bf_rd_roster:updated'
       | 'ukk_documents:updated'
       | 'organigramm:updated'
       | 'asu_state:updated'
@@ -155,6 +156,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             payload.type === 'tactical_map:fw:updated' ||
             payload.type === 'tactical_map:rd:updated' ||
             payload.type === 'ukk_roster:updated' ||
+            payload.type === 'bf_rd_roster:updated' ||
             payload.type === 'ukk_documents:updated' ||
             payload.type === 'organigramm:updated' ||
             payload.type === 'asu_state:updated' ||
