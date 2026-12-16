@@ -17,6 +17,21 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
+    id: 'bf-ukk-verwaltung-organigramm-dienstplanung',
+    accent: 'rose',
+    title: 'UKK Organigramm, UKK Logo & getrennte Dienstplanung (BF vs. UKK):',
+    description:
+      'Eigenes UKK Organigramm (Klinikleitung bis Schulleitung), identische Startseiten („BF Verwaltung“ & „UKK Verwaltung“ mit offiziellem UKK-Logo) sowie strikt getrennte Dienstplanung & Dienstzeiten für BF und UKK',
+    wide: true,
+  },
+  {
+    id: 'benutzerhandbuch-und-ruhige-startseite',
+    accent: 'amber',
+    title: 'Neues Benutzerhandbuch (inkl. PDF) & aufgeräumte Oberfläche:',
+    description:
+      'Interaktives, durchsuchbares Benutzerhandbuch mit Rollen-Übersicht, Direktsprung & PDF-Download, 3-Schritte-Einstieg auf den Startseiten sowie Erklärleiste auf jeder Unterseite',
+  },
+  {
     id: 'sg1-update-ticker-live',
     accent: 'sky',
     title: 'SG 1 Update-Ticker (Inhaber, Superadmin, Admin & SG 1):',

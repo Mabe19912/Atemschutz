@@ -1,22 +1,38 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
+  CalendarDays,
   Clock,
   Flame,
   LogOut,
+  Plus,
+  Printer,
   RefreshCw,
+  RotateCcw,
   Search,
   Shield,
   StopCircle,
+  Trash2,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
+import {
+  createDefaultDutySchedule,
+  DUTY_WEEKDAYS,
+  getDutyShiftRows,
+  type DutyOrg,
+  type DutyScheduleAssignment,
+  type DutyScheduleState,
+  type DutyWeekdayKey,
+} from '../data/dutyScheduleData';
 import type { Squad } from '../types/asu';
-
 import {
   getUserRoleLabel,
   isAdminOrHigher,
   type UserRole,
 } from '../types/sg1AndExams';
+import type { DutyUser, RpUser } from './RpLoginModal';
 
 export interface WeeklyDutyEntry {
   id: string;
@@ -50,8 +66,12 @@ interface DutyTimesViewProps {
   squads: Squad[];
   nowMs: number;
   currentUserId?: string;
+  rpUser?: RpUser | null;
+  rpToken?: string | null;
+  registeredUsers?: Array<DutyUser & { clockedIn?: boolean; role?: string }>;
+  scheduleRefreshSignal?: number;
   isAdmin?: boolean;
-  orgFilter?: 'bf' | 'ukk';
+  orgFilter?: DutyOrg;
   onClockOutUser?: (userId: string) => Promise<{
     ok: boolean;
     error?: string;
@@ -99,19 +119,256 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   squads,
   nowMs,
   currentUserId,
+  rpUser = null,
+  rpToken = null,
+  registeredUsers = [],
+  scheduleRefreshSignal = 0,
   isAdmin = false,
-  orgFilter,
+  orgFilter = 'bf',
   onClockOutUser,
   onForceLogoutUser,
   onRefresh,
 }) => {
+  const isUkk = orgFilter === 'ukk';
+  const shiftRows = useMemo(() => getDutyShiftRows(orgFilter), [orgFilter]);
+
+  const [viewMode, setViewMode] = useState<'schedule' | 'times'>('schedule');
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'scba'>('all');
   const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // Getrennte Dienstplanung (BF vs. UKK)
+  const [schedule, setSchedule] = useState<DutyScheduleState>(() =>
+    createDefaultDutySchedule(orgFilter, data?.weekLabel)
+  );
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [assignModal, setAssignModal] = useState<{
+    shiftId: string;
+    shiftLabel: string;
+    dayKey: DutyWeekdayKey;
+    dayLabel: string;
+  } | null>(null);
+  const [assignSelectedUserId, setAssignSelectedUserId] = useState('');
+  const [assignCustomName, setAssignCustomName] = useState('');
+  const [assignRoleNote, setAssignRoleNote] = useState('');
+  const [confirmClearPlan, setConfirmClearPlan] = useState(false);
+
+  const loadSchedule = useCallback(
+    async (silent = false) => {
+      if (!rpToken) return;
+      if (!silent) setScheduleLoading(true);
+      try {
+        const res = await fetch(`/api/duty-schedule/${orgFilter}`, {
+          headers: { Authorization: `Bearer ${rpToken}` },
+        });
+        if (!res.ok) return;
+        const payload = (await res.json()) as { schedule?: DutyScheduleState };
+        if (payload.schedule) {
+          setSchedule(payload.schedule);
+        }
+      } catch {
+        // keep current state
+      } finally {
+        if (!silent) setScheduleLoading(false);
+      }
+    },
+    [orgFilter, rpToken]
+  );
+
+  useEffect(() => {
+    setSchedule(createDefaultDutySchedule(orgFilter, data?.weekLabel));
+    setFilterMode('all');
+    void loadSchedule(false);
+  }, [orgFilter, loadSchedule]);
+
+  useEffect(() => {
+    if (scheduleRefreshSignal > 0) {
+      void loadSchedule(true);
+    }
+  }, [scheduleRefreshSignal, loadSchedule]);
+
+  const orgUsers = useMemo(
+    () => registeredUsers.filter((u) => (u.org === 'ukk' ? 'ukk' : 'bf') === orgFilter),
+    [registeredUsers, orgFilter]
+  );
+
   const canForceLogout = Boolean(isAdmin && (onClockOutUser || onForceLogoutUser));
+
+  const openAssignModal = (
+    shiftId: string,
+    shiftLabel: string,
+    dayKey: DutyWeekdayKey,
+    dayLabel: string
+  ) => {
+    setActionError(null);
+    setActionNotice(null);
+    setAssignSelectedUserId(rpUser?.id || '');
+    setAssignCustomName('');
+    setAssignRoleNote('');
+    setAssignModal({ shiftId, shiftLabel, dayKey, dayLabel });
+  };
+
+  const handleAssignToCell = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rpToken || !assignModal) return;
+    setActionError(null);
+    setActionNotice(null);
+    setScheduleBusy(true);
+    try {
+      let targetName = rpUser?.rpName || '';
+      let targetRank = rpUser?.rank || '';
+      let targetUserId = rpUser?.id || '';
+
+      if (isAdmin) {
+        if (assignCustomName.trim().length >= 2) {
+          targetName = assignCustomName.trim();
+          targetRank = '';
+          targetUserId = '';
+        } else if (assignSelectedUserId) {
+          const picked =
+            orgUsers.find((u) => u.id === assignSelectedUserId) ||
+            registeredUsers.find((u) => u.id === assignSelectedUserId);
+          if (picked) {
+            targetName = picked.rpName;
+            targetRank = picked.rank || '';
+            targetUserId = picked.id;
+          }
+        }
+      }
+
+      const res = await fetch(`/api/duty-schedule/${orgFilter}/assign`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({
+          shiftId: assignModal.shiftId,
+          dayKey: assignModal.dayKey,
+          name: targetName,
+          rank: targetRank,
+          userId: targetUserId,
+          roleNote: assignRoleNote.trim(),
+        }),
+      });
+      const payload = (await res.json()) as { schedule?: DutyScheduleState; error?: string };
+      if (!res.ok) {
+        setActionError(payload.error || 'Eintrag konnte nicht gespeichert werden.');
+        return;
+      }
+      if (payload.schedule) setSchedule(payload.schedule);
+      setActionNotice(
+        `${targetName} wurde für ${assignModal.shiftLabel} (${assignModal.dayLabel}) im ${
+          isUkk ? 'UKK' : 'BF'
+        }-Dienstplan eingetragen.`
+      );
+      setAssignModal(null);
+    } catch {
+      setActionError('Netzwerkfehler beim Speichern der Dienstplanung.');
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
+  const handleQuickSelfAssign = async (
+    shiftId: string,
+    shiftLabel: string,
+    dayKey: DutyWeekdayKey,
+    dayLabel: string
+  ) => {
+    if (!rpToken || !rpUser) return;
+    setActionError(null);
+    setActionNotice(null);
+    setScheduleBusy(true);
+    try {
+      const res = await fetch(`/api/duty-schedule/${orgFilter}/assign`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({
+          shiftId,
+          dayKey,
+          name: rpUser.rpName,
+          rank: rpUser.rank || '',
+          userId: rpUser.id,
+        }),
+      });
+      const payload = (await res.json()) as { schedule?: DutyScheduleState; error?: string };
+      if (!res.ok) {
+        setActionError(payload.error || 'Eintrag fehlgeschlagen.');
+        return;
+      }
+      if (payload.schedule) setSchedule(payload.schedule);
+      setActionNotice(`Du wurdest am ${dayLabel} für „${shiftLabel}“ eingetragen.`);
+    } catch {
+      setActionError('Netzwerkfehler beim Eintragen.');
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
+  const handleRemoveFromCell = async (cellKey: string, entry: DutyScheduleAssignment) => {
+    if (!rpToken) return;
+    setActionError(null);
+    setActionNotice(null);
+    setScheduleBusy(true);
+    try {
+      const res = await fetch(`/api/duty-schedule/${orgFilter}/assign`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({ cellKey, entryId: entry.id }),
+      });
+      const payload = (await res.json()) as { schedule?: DutyScheduleState; error?: string };
+      if (!res.ok) {
+        setActionError(payload.error || 'Eintrag konnte nicht entfernt werden.');
+        return;
+      }
+      if (payload.schedule) setSchedule(payload.schedule);
+      setActionNotice(`Eintrag von „${entry.name}“ wurde entfernt.`);
+    } catch {
+      setActionError('Netzwerkfehler beim Entfernen.');
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
+  const handleClearSchedule = async () => {
+    if (!rpToken || !isAdmin) return;
+    setActionError(null);
+    setActionNotice(null);
+    setScheduleBusy(true);
+    try {
+      const res = await fetch(`/api/duty-schedule/${orgFilter}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const payload = (await res.json()) as { schedule?: DutyScheduleState; error?: string };
+      if (!res.ok) {
+        setActionError(payload.error || 'Dienstplan konnte nicht geleert werden.');
+        return;
+      }
+      if (payload.schedule) setSchedule(payload.schedule);
+      setConfirmClearPlan(false);
+      setActionNotice(`Der ${isUkk ? 'UKK' : 'BF'}-Dienstplan wurde für eine neue Woche geleert.`);
+    } catch {
+      setActionError('Netzwerkfehler beim Leeren.');
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
+  const totalScheduledSlots = useMemo(
+    () => Object.values(schedule.cells).reduce((acc, list) => acc + list.length, 0),
+    [schedule.cells]
+  );
 
   const handleClockOut = async (entry: WeeklyDutyEntry) => {
     if (!onClockOutUser) return;
@@ -156,6 +413,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   };
 
   const activeScbaByName = useMemo(() => {
+    if (isUkk) return new Map<string, { seconds: number; callsign: string }>();
     const map = new Map<string, { seconds: number; callsign: string }>();
     for (const sq of squads) {
       if (sq.status === 'ready' || sq.status === 'finished' || !sq.startTimeMs) continue;
@@ -167,13 +425,11 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
       }
     }
     return map;
-  }, [squads, nowMs]);
+  }, [squads, nowMs, isUkk]);
 
   const enrichedEntries = useMemo(() => {
     const rawList = data?.entries ?? [];
-    const list = orgFilter
-      ? rawList.filter((e) => (e.org === 'ukk' ? 'ukk' : 'bf') === orgFilter)
-      : rawList;
+    const list = rawList.filter((e) => (e.org === 'ukk' ? 'ukk' : 'bf') === orgFilter);
     return list.map((entry) => {
       let liveDutySec = 0;
       if (entry.clockedIn && entry.clockedInAt) {
@@ -185,7 +441,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
 
       const nameLower = entry.rpName.trim().toLowerCase();
       let activeScba = activeScbaByName.get(nameLower);
-      if (!activeScba) {
+      if (!activeScba && !isUkk) {
         for (const [memberKey, val] of activeScbaByName.entries()) {
           if (memberKey.includes(nameLower) || nameLower.includes(memberKey)) {
             activeScba = val;
@@ -193,11 +449,11 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
           }
         }
       }
-      const liveScbaSec = toSafeSeconds(activeScba?.seconds);
+      const liveScbaSec = isUkk ? 0 : toSafeSeconds(activeScba?.seconds);
       const baseDutySec = toSafeSeconds(entry.dutySeconds ?? entry.recordedDutySeconds);
-      const baseScbaSec = toSafeSeconds(entry.scbaSeconds);
+      const baseScbaSec = isUkk ? 0 : toSafeSeconds(entry.scbaSeconds);
       const safeDutySessions = toSafeSeconds(entry.dutySessions);
-      const safeScbaSessions = toSafeSeconds(entry.scbaSessions);
+      const safeScbaSessions = isUkk ? 0 : toSafeSeconds(entry.scbaSessions);
 
       return {
         ...entry,
@@ -212,14 +468,16 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         activeScbaCallsign: activeScba?.callsign || '',
       };
     });
-  }, [data, nowMs, activeScbaByName]);
+  }, [data, nowMs, activeScbaByName, orgFilter, isUkk]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return enrichedEntries
       .filter((e) => {
         if (filterMode === 'active' && !e.clockedIn) return false;
-        if (filterMode === 'scba' && e.totalScbaSec <= 0) return false;
+        if (filterMode === 'scba') {
+          if (isUkk ? e.totalDutySec <= 0 : e.totalScbaSec <= 0) return false;
+        }
         if (!q) return true;
         return (
           e.rpName.toLowerCase().includes(q) ||
@@ -233,16 +491,18 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         if (b.totalScbaSec !== a.totalScbaSec) return b.totalScbaSec - a.totalScbaSec;
         return a.rpName.localeCompare(b.rpName, 'de');
       });
-  }, [enrichedEntries, search, filterMode]);
+  }, [enrichedEntries, search, filterMode, isUkk]);
 
   const totals = useMemo(() => {
     let dutySec = 0;
     let scbaSec = 0;
     let clockedInCount = 0;
     let activeScbaCount = 0;
+    let totalSessions = 0;
     for (const e of enrichedEntries) {
       dutySec += e.totalDutySec;
       scbaSec += e.totalScbaSec;
+      totalSessions += e.dutySessions + (e.clockedIn ? 1 : 0);
       if (e.clockedIn) clockedInCount += 1;
       if (e.liveScbaSec > 0) activeScbaCount += 1;
     }
@@ -252,45 +512,113 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
       activeScbaCount,
       dutySec,
       scbaSec,
+      totalSessions,
     };
   }, [enrichedEntries]);
 
+  const accentText = isUkk
+    ? 'text-rose-600 dark:text-rose-400'
+    : 'text-amber-600 dark:text-amber-400';
+
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-            <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
-              {orgFilter === 'ukk'
-                ? 'Wöchentliche Dienstzeiten · Unfallklinikum Köln'
-                : 'Wöchentliche Dienst- & Atemschutzzeiten'}
-            </h2>
+      {/* Header mit klarer Trennung BF vs. UKK */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className={`text-xs font-mono uppercase tracking-wider font-semibold ${accentText}`}>
+              {isUkk
+                ? 'Unfallkliniken Köln (UKK) · Getrennter Klinik- & RD-Dienstbetrieb'
+                : 'Berufsfeuerwehr Köln · Getrennter Wach- & Einsatzdienstbetrieb'}
+            </div>
+            <div className="flex items-center gap-2">
+              <CalendarDays className={`w-5 h-5 ${accentText}`} />
+              <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+                {isUkk
+                  ? 'Dienstplanung & Dienstzeiten · UKK'
+                  : 'Dienstplanung & Dienstzeiten · BF Köln'}
+              </h2>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              {isUkk
+                ? 'Eigener Schicht- und Dienstplan für Früh-, Spät-, Nacht- und Notarztdienst am UKK sowie UKK-Wochendienstzeiten (strikt getrennt von der Berufsfeuerwehr).'
+                : 'Eigener Dienstplan für Wachabteilungen (24h) & Führungsdienst der Berufsfeuerwehr Köln sowie BF-Wochendienst- & Atemschutzzeiten (strikt getrennt vom UKK).'}
+            </p>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-            {orgFilter === 'ukk'
-              ? 'Alle registrierten Kollegen des Unfallklinikums Köln · Automatischer Reset jeden Sonntag um 23:59 Uhr (deutsche Zeit)'
-              : 'Alle registrierten Kollegen der Berufsfeuerwehr Köln · Automatischer Reset jeden Sonntag um 23:59 Uhr (deutsche Zeit)'}
-          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {data?.weekLabel && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-800 dark:text-slate-200">
+                <CalendarClock className={`w-3.5 h-3.5 ${accentText}`} />
+                <span>Woche: {data.weekLabel}</span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Drucken</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onRefresh();
+                void loadSchedule(false);
+              }}
+              disabled={loading || scheduleLoading}
+              className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loading || scheduleLoading ? 'animate-spin' : ''}`}
+              />
+              <span>Aktualisieren</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {data?.weekLabel && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200">
-              <CalendarClock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>Woche: {data.weekLabel}</span>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Aktualisieren</span>
-          </button>
+        {/* Sub-Navigation: Schicht-Dienstplanung vs. Wöchentliche Dienstzeiten */}
+        <div className="no-print pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setViewMode('schedule')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                viewMode === 'schedule'
+                  ? isUkk
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>
+                {isUkk ? 'UKK Dienstplanung (Mo–So)' : 'BF Dienstplanung (Mo–So)'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('times')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                viewMode === 'times'
+                  ? isUkk
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>
+                {isUkk ? 'UKK Dienstzeiten (Woche)' : 'BF Dienst- & Atemschutzzeiten'}
+              </span>
+            </button>
+          </div>
+
+          <div className="text-xs text-slate-500 font-mono tabular-nums">
+            {totalScheduledSlots} geplante Dienste · {totals.clockedInCount} aktuell eingestempelt (
+            {isUkk ? 'UKK' : 'BF'})
+          </div>
         </div>
       </div>
 
@@ -306,277 +634,598 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         </div>
       )}
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-            <span>Registrierte Kollegen</span>
-            <Users className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-              {totals.totalUsers}
-            </span>
-            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-              {totals.clockedInCount} im Dienst
-            </span>
-          </div>
-        </div>
+      {/* ANSICHT 1: GETRENNTE WOCHEN-DIENSTPLANUNG (BF vs. UKK) */}
+      {viewMode === 'schedule' && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                {isUkk
+                  ? 'Schicht- & Dienstplan · Unfallkliniken Köln (Früh / Spät / Nacht / Notarzt)'
+                  : 'Wachabteilungs- & Dienstplan · Berufsfeuerwehr Köln (WA 1–3 / Führung)'}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Klicke in einem Tag auf „+“, um dich direkt einzutragen
+                {isAdmin ? ' oder als Admin Kollegen einzuteilen.' : '.'}
+              </p>
+            </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-            <span>Gesamte Dienstzeit (Woche)</span>
-            <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
-            {formatHms(totals.dutySec)}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            Inkl. aktuell laufender Schichten
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-            <span>Atemschutzzeit (Woche)</span>
-            <Flame className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          </div>
-          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-800 dark:text-amber-300">
-            {formatHms(totals.scbaSec)}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            {totals.activeScbaCount > 0
-              ? `${totals.activeScbaCount} AGT aktuell unter PA`
-              : 'Automatisch aus der ASÜ-Tafel erfasst'}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 p-4">
-          <div className="flex items-center justify-between text-xs text-amber-800 dark:text-amber-300/90">
-            <span>Nächster Auto-Reset</span>
-            <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          </div>
-          <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">
-            {data?.nextResetLabel || 'Sonntag · 23:59 Uhr'}
-          </div>
-          {(() => {
-            const resolvedResetMs =
-              typeof data?.nextResetMs === 'number' && Number.isFinite(data.nextResetMs)
-                ? data.nextResetMs
-                : data?.nextResetIso
-                ? new Date(data.nextResetIso).getTime()
-                : NaN;
-            if (!Number.isFinite(resolvedResetMs)) return null;
-            return (
-              <div className="text-[11px] font-mono tabular-nums text-amber-800 dark:text-amber-300 mt-1">
-                Reset {formatResetCountdown(resolvedResetMs, nowMs)}
+            {isAdmin && (
+              <div className="no-print flex items-center gap-2 text-xs">
+                {confirmClearPlan ? (
+                  <div className="inline-flex items-center gap-2">
+                    <span className="text-amber-700 dark:text-amber-300">
+                      Gesamten {isUkk ? 'UKK' : 'BF'}-Plan leeren?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={scheduleBusy}
+                      onClick={() => void handleClearSchedule()}
+                      className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold"
+                    >
+                      Ja, leeren
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearPlan(false)}
+                      className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearPlan(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Neue Woche starten</span>
+                  </button>
+                )}
               </div>
-            );
-          })()}
-        </div>
-      </div>
-
-      {/* Filter & Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[240px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-600 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Kollege, Dienstgrad oder Wache suchen..."
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          {(
-            [
-              ['all', 'Alle Kollegen'],
-              ['active', 'Im Dienst'],
-              ['scba', 'Mit Atemschutz'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilterMode(key)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                filterMode === key
-                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Colleagues Weekly Duty & SCBA Table */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        {!data && loading ? (
-          <div className="p-10 text-center text-sm text-slate-600 dark:text-slate-400">
-            Lade wöchentliche Dienstzeiten...
+            )}
           </div>
-        ) : filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-600 dark:text-slate-400">
-            {enrichedEntries.length === 0
-              ? 'Noch keine registrierten Kollegen gefunden. Sobald sich Einsatzkräfte registrieren und anmelden, erscheinen sie automatisch hier.'
-              : 'Keine Kollegen passen zu deiner Suche oder Filterauswahl.'}
-          </div>
-        ) : (
+
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[920px] text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-50/60 dark:bg-slate-950/60">
-                  <th className="py-3 px-4">Kollege</th>
-                  <th className="py-3 px-4">Dienstgrad & Wache</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Dienstzeit (Woche)</th>
-                  <th className="py-3 px-4">Atemschutzzeit (Woche)</th>
-                  {canForceLogout && (
-                    <th className="py-3 px-4 text-right">Admin-Aktion</th>
-                  )}
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  <th className="py-3 px-4 w-56">
+                    {isUkk ? 'UKK Schicht / Dienst' : 'BF Wachabteilung / Dienst'}
+                  </th>
+                  {DUTY_WEEKDAYS.map((day) => (
+                    <th key={day.key} className="py-3 px-2.5 text-center">
+                      <span className="text-slate-900 dark:text-white">{day.shortLabel}</span>
+                      <span className="block text-[10px] font-normal text-slate-500">
+                        {day.label}
+                      </span>
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
-                {filtered.map((entry) => {
-                  const isMe = currentUserId && entry.id === currentUserId;
-                  return (
-                    <tr
-                      key={entry.id}
-                      className={`hover:bg-slate-200/40 dark:hover:bg-slate-800/40 transition-colors ${
-                        isMe ? 'bg-amber-500/5' : ''
-                      }`}
-                    >
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900 dark:text-white">{entry.rpName}</span>
-                          {isMe && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                              Du
-                            </span>
-                          )}
-                          {isAdminOrHigher(entry.role) && (
-                            <span
-                              className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border ${
-                                entry.role === 'owner'
-                                  ? 'bg-amber-400/20 text-amber-800 dark:text-amber-200 border-amber-400/50'
-                                  : entry.role === 'superadmin'
-                                  ? 'bg-violet-500/20 text-violet-800 dark:text-violet-200 border-violet-500/45'
-                                  : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30'
-                              }`}
-                            >
-                              <Shield className="w-2.5 h-2.5" />
-                              {getUserRoleLabel(entry.role)}
-                            </span>
-                          )}
-                        </div>
-                      </td>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                {shiftRows.map((row) => (
+                  <tr key={row.id} className="align-top">
+                    <td className="py-3.5 px-4 bg-slate-50/40 dark:bg-slate-950/30 border-r border-slate-200 dark:border-slate-800">
+                      <div className="font-semibold text-slate-900 dark:text-white">{row.label}</div>
+                      <div className={`font-mono text-[11px] mt-0.5 ${accentText}`}>
+                        {row.timeRange}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 leading-snug">
+                        {row.description}
+                      </div>
+                    </td>
 
-                      <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
-                        <div>{entry.rank || '—'}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {entry.station || 'Feuerwache 2'}
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-col gap-1 items-start">
-                          {entry.clockedIn ? (
-                            <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
-                              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                              <span>Im Dienst ({formatHms(entry.liveDutySec)})</span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-600 dark:text-slate-400">Außer Dienst</span>
-                          )}
-                          {entry.liveScbaSec > 0 && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                              <Flame className="w-3 h-3 text-amber-600 dark:text-amber-400 animate-pulse" />
-                              <span>
-                                AGT aktiv ({entry.activeScbaCallsign} · {formatHms(entry.liveScbaSec)})
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <div className="font-mono text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
-                          {formatHms(entry.totalDutySec)}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {entry.dutySessions + (entry.clockedIn ? 1 : 0)}{' '}
-                          {entry.dutySessions + (entry.clockedIn ? 1 : 0) === 1
-                            ? 'Schicht'
-                            : 'Schichten'}{' '}
-                          diese Woche
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <div
-                          className={`font-mono text-sm font-semibold tabular-nums ${
-                            entry.totalScbaSec > 0 ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500'
-                          }`}
+                    {DUTY_WEEKDAYS.map((day) => {
+                      const cellKey = `${row.id}:${day.key}`;
+                      const entries = schedule.cells[cellKey] || [];
+                      return (
+                        <td
+                          key={cellKey}
+                          className="p-2 border-r last:border-r-0 border-slate-200/70 dark:border-slate-800/70 min-w-[112px]"
                         >
-                          {formatHms(entry.totalScbaSec)}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {entry.scbaSessions + (entry.liveScbaSec > 0 ? 1 : 0)}{' '}
-                          {entry.scbaSessions + (entry.liveScbaSec > 0 ? 1 : 0) === 1
-                            ? 'AGT-Einsatz'
-                            : 'AGT-Einsätze'}
-                        </div>
-                      </td>
+                          <div className="space-y-1.5">
+                            {entries.map((item) => {
+                              const isOwn =
+                                Boolean(rpUser?.id && item.userId === rpUser.id) ||
+                                Boolean(
+                                  rpUser?.rpName &&
+                                    item.name.trim().toLowerCase() ===
+                                      rpUser.rpName.trim().toLowerCase()
+                                );
+                              const canRemove = isAdmin || isOwn;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`group rounded-md border px-2 py-1.5 text-[11px] leading-tight ${
+                                    isOwn
+                                      ? isUkk
+                                        ? 'border-rose-400/70 bg-rose-50 dark:bg-rose-950/45 text-rose-950 dark:text-rose-100'
+                                        : 'border-amber-400/70 bg-amber-50 dark:bg-amber-950/45 text-amber-950 dark:text-amber-100'
+                                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200'
+                                  }`}
+                                >
+                                  <div className="flex items-start justify-between gap-1">
+                                    <span className="font-semibold break-words">{item.name}</span>
+                                    {canRemove && (
+                                      <button
+                                        type="button"
+                                        disabled={scheduleBusy}
+                                        onClick={() => void handleRemoveFromCell(cellKey, item)}
+                                        title="Eintrag entfernen"
+                                        aria-label={`${item.name} entfernen`}
+                                        className="no-print p-0.5 rounded text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                  {item.roleNote && (
+                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                      {item.roleNote}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
 
-                      {canForceLogout && (
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {entry.clockedIn && onClockOutUser && (
+                            {rpToken && (
                               <button
                                 type="button"
-                                disabled={busyLogoutId === entry.id}
-                                onClick={() => void handleClockOut(entry)}
-                                title="Dienstzeit sofort beenden und verbuchen"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[11px] font-semibold text-slate-950 transition-colors disabled:opacity-50"
+                                disabled={scheduleBusy}
+                                onClick={() =>
+                                  isAdmin
+                                    ? openAssignModal(row.id, row.label, day.key, day.label)
+                                    : void handleQuickSelfAssign(
+                                        row.id,
+                                        row.label,
+                                        day.key,
+                                        day.label
+                                      )
+                                }
+                                title={
+                                  isAdmin
+                                    ? `Kollegen für ${row.label} (${day.label}) eintragen`
+                                    : `Selbst für ${row.label} (${day.label}) eintragen`
+                                }
+                                className="no-print w-full inline-flex items-center justify-center gap-1 py-1 rounded-md border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-500 text-[11px] text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50"
                               >
-                                <StopCircle className="w-3.5 h-3.5" />
-                                <span>
-                                  {busyLogoutId === entry.id
-                                    ? 'Beendet...'
-                                    : 'Dienstzeit beenden'}
-                                </span>
+                                <Plus className="w-3 h-3" />
+                                <span>{entries.length === 0 ? 'Eintragen' : ''}</span>
                               </button>
-                            )}
-                            {!isMe && onForceLogoutUser && (
-                              <button
-                                type="button"
-                                disabled={busyLogoutId === entry.id}
-                                onClick={() => void handleForceLogout(entry)}
-                                title="Spieler komplett abmelden (inkl. Sitzung beenden)"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-amber-600/50 hover:bg-amber-100 dark:hover:bg-amber-950/40 hover:text-amber-200 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition-colors disabled:opacity-50"
-                              >
-                                <LogOut className="w-3.5 h-3.5" />
-                                <span>Abmelden</span>
-                              </button>
-                            )}
-                            {isMe && !entry.clockedIn && (
-                              <span className="text-[11px] text-slate-600">—</span>
                             )}
                           </div>
                         </td>
-                      )}
-                    </tr>
-                  );
-                })}
+                      );
+                    })}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+
+          {schedule.updatedAt && (
+            <div className="px-5 py-2.5 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+              <span>{schedule.notice}</span>
+              <span>
+                Zuletzt aktualisiert: {new Date(schedule.updatedAt).toLocaleString('de-DE')}
+                {schedule.updatedBy ? ` · ${schedule.updatedBy}` : ''}
+              </span>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ANSICHT 2: WÖCHENTLICHE DIENSTZEITEN (GETRENNT BF vs. UKK) */}
+      {viewMode === 'times' && (
+        <>
+          {/* KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                <span>{isUkk ? 'Registrierte UKK-Kräfte' : 'Registrierte BF-Kräfte'}</span>
+                <Users className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+                  {totals.totalUsers}
+                </span>
+                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                  {totals.clockedInCount} im Dienst
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                <span>{isUkk ? 'UKK-Dienstzeit (Woche)' : 'BF-Dienstzeit (Woche)'}</span>
+                <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
+                {formatHms(totals.dutySec)}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Inkl. aktuell laufender Schichten
+              </div>
+            </div>
+
+            {isUkk ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                  <span>UKK-Schichten (Woche)</span>
+                  <CalendarDays className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                </div>
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-rose-700 dark:text-rose-300">
+                  {totals.totalSessions}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Abgeschlossene &amp; aktive UKK-Dienste
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                  <span>Atemschutzzeit (Woche)</span>
+                  <Flame className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-800 dark:text-amber-300">
+                  {formatHms(totals.scbaSec)}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {totals.activeScbaCount > 0
+                    ? `${totals.activeScbaCount} AGT aktuell unter PA`
+                    : 'Automatisch aus der ASÜ-Tafel erfasst'}
+                </div>
+              </div>
+            )}
+
+            <div
+              className={`rounded-xl border p-4 ${
+                isUkk
+                  ? 'border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/20'
+                  : 'border-amber-500/30 bg-amber-50 dark:bg-amber-950/20'
+              }`}
+            >
+              <div
+                className={`flex items-center justify-between text-xs ${
+                  isUkk
+                    ? 'text-rose-800 dark:text-rose-300'
+                    : 'text-amber-800 dark:text-amber-300/90'
+                }`}
+              >
+                <span>Nächster Auto-Reset</span>
+                <CalendarClock className={`w-4 h-4 ${accentText}`} />
+              </div>
+              <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">
+                {data?.nextResetLabel || 'Sonntag · 23:59 Uhr'}
+              </div>
+              {(() => {
+                const resolvedResetMs =
+                  typeof data?.nextResetMs === 'number' && Number.isFinite(data.nextResetMs)
+                    ? data.nextResetMs
+                    : data?.nextResetIso
+                    ? new Date(data.nextResetIso).getTime()
+                    : NaN;
+                if (!Number.isFinite(resolvedResetMs)) return null;
+                return (
+                  <div className={`text-[11px] font-mono tabular-nums mt-1 ${accentText}`}>
+                    Reset {formatResetCountdown(resolvedResetMs, nowMs)}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+
+          {/* Filter & Search Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[240px] max-w-sm">
+              <Search className="w-4 h-4 text-slate-600 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  isUkk
+                    ? 'UKK-Kollege, Funktion oder Bereich suchen...'
+                    : 'BF-Kollege, Dienstgrad oder Wache suchen...'
+                }
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              {(
+                [
+                  ['all', isUkk ? 'Alle UKK-Kollegen' : 'Alle BF-Kollegen'],
+                  ['active', 'Im Dienst'],
+                  ['scba', isUkk ? 'Mit Dienstzeit' : 'Mit Atemschutz'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilterMode(key)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    filterMode === key
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Colleagues Weekly Duty Table */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            {!data && loading ? (
+              <div className="p-10 text-center text-sm text-slate-600 dark:text-slate-400">
+                Lade wöchentliche Dienstzeiten...
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-600 dark:text-slate-400">
+                {enrichedEntries.length === 0
+                  ? isUkk
+                    ? 'Noch keine registrierten UKK-Kollegen gefunden. Sobald sich UKK-Kräfte registrieren und anmelden, erscheinen sie hier.'
+                    : 'Noch keine registrierten BF-Kollegen gefunden. Sobald sich BF-Kräfte registrieren und anmelden, erscheinen sie hier.'
+                  : 'Keine Kollegen passen zu deiner Suche oder Filterauswahl.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-50/60 dark:bg-slate-950/60">
+                      <th className="py-3 px-4">{isUkk ? 'UKK-Kollege' : 'BF-Kollege'}</th>
+                      <th className="py-3 px-4">
+                        {isUkk ? 'Funktion & Bereich' : 'Dienstgrad & Wache'}
+                      </th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Dienstzeit (Woche)</th>
+                      {!isUkk && <th className="py-3 px-4">Atemschutzzeit (Woche)</th>}
+                      {canForceLogout && (
+                        <th className="py-3 px-4 text-right">Admin-Aktion</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
+                    {filtered.map((entry) => {
+                      const isMe = currentUserId && entry.id === currentUserId;
+                      return (
+                        <tr
+                          key={entry.id}
+                          className={`hover:bg-slate-200/40 dark:hover:bg-slate-800/40 transition-colors ${
+                            isMe ? (isUkk ? 'bg-rose-500/5' : 'bg-amber-500/5') : ''
+                          }`}
+                        >
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-slate-900 dark:text-white">
+                                {entry.rpName}
+                              </span>
+                              {isMe && (
+                                <span className="text-[10px] font-mono text-amber-700 dark:text-amber-300">
+                                  · Du
+                                </span>
+                              )}
+                              {isAdminOrHigher(entry.role) && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                  <Shield className="w-2.5 h-2.5" />
+                                  {getUserRoleLabel(entry.role)}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
+                            <div>{entry.rank || '—'}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {entry.station || (isUkk ? 'Unfallkliniken Köln (UKK)' : 'Feuerwache 2')}
+                            </div>
+                          </td>
+
+                          <td className="py-3.5 px-4">
+                            <div className="flex flex-col gap-1 items-start">
+                              {entry.clockedIn ? (
+                                <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+                                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                                  <span>Im Dienst ({formatHms(entry.liveDutySec)})</span>
+                                </span>
+                              ) : (
+                                <span className="text-slate-600 dark:text-slate-400">
+                                  Außer Dienst
+                                </span>
+                              )}
+                              {!isUkk && entry.liveScbaSec > 0 && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                                  <Flame className="w-3 h-3 text-amber-600 dark:text-amber-400 animate-pulse" />
+                                  <span>
+                                    AGT aktiv ({entry.activeScbaCallsign} ·{' '}
+                                    {formatHms(entry.liveScbaSec)})
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3.5 px-4">
+                            <div className="font-mono text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
+                              {formatHms(entry.totalDutySec)}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {entry.dutySessions + (entry.clockedIn ? 1 : 0)}{' '}
+                              {entry.dutySessions + (entry.clockedIn ? 1 : 0) === 1
+                                ? 'Schicht'
+                                : 'Schichten'}{' '}
+                              diese Woche
+                            </div>
+                          </td>
+
+                          {!isUkk && (
+                            <td className="py-3.5 px-4">
+                              <div
+                                className={`font-mono text-sm font-semibold tabular-nums ${
+                                  entry.totalScbaSec > 0
+                                    ? 'text-amber-800 dark:text-amber-300'
+                                    : 'text-slate-500'
+                                }`}
+                              >
+                                {formatHms(entry.totalScbaSec)}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {entry.scbaSessions + (entry.liveScbaSec > 0 ? 1 : 0)}{' '}
+                                {entry.scbaSessions + (entry.liveScbaSec > 0 ? 1 : 0) === 1
+                                  ? 'AGT-Einsatz'
+                                  : 'AGT-Einsätze'}
+                              </div>
+                            </td>
+                          )}
+
+                          {canForceLogout && (
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {entry.clockedIn && onClockOutUser && (
+                                  <button
+                                    type="button"
+                                    disabled={busyLogoutId === entry.id}
+                                    onClick={() => void handleClockOut(entry)}
+                                    title="Dienstzeit sofort beenden und verbuchen"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[11px] font-semibold text-slate-950 transition-colors disabled:opacity-50"
+                                  >
+                                    <StopCircle className="w-3.5 h-3.5" />
+                                    <span>
+                                      {busyLogoutId === entry.id
+                                        ? 'Beendet...'
+                                        : 'Dienstzeit beenden'}
+                                    </span>
+                                  </button>
+                                )}
+                                {!isMe && onForceLogoutUser && (
+                                  <button
+                                    type="button"
+                                    disabled={busyLogoutId === entry.id}
+                                    onClick={() => void handleForceLogout(entry)}
+                                    title="Spieler komplett abmelden (inkl. Sitzung beenden)"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-amber-600/50 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition-colors disabled:opacity-50"
+                                  >
+                                    <LogOut className="w-3.5 h-3.5" />
+                                    <span>Abmelden</span>
+                                  </button>
+                                )}
+                                {isMe && !entry.clockedIn && (
+                                  <span className="text-[11px] text-slate-600">—</span>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Admin-Modal: Kollegen in BF- oder UKK-Dienstplan einteilen */}
+      {assignModal && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserPlus className={`w-4 h-4 ${accentText}`} />
+                <div>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                    {assignModal.shiftLabel}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {assignModal.dayLabel} · {isUkk ? 'UKK Dienstplan' : 'BF Dienstplan'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignModal(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleAssignToCell(e)} className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {isUkk ? 'UKK-Kollege auswählen' : 'BF-Kollege auswählen'}
+                </label>
+                <select
+                  value={assignSelectedUserId}
+                  onChange={(e) => setAssignSelectedUserId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                >
+                  {orgUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.rpName} {u.rank ? `(${u.rank})` : ''}
+                    </option>
+                  ))}
+                  {!orgUsers.some((u) => u.id === rpUser?.id) && rpUser && (
+                    <option value={rpUser.id}>{rpUser.rpName} (Du)</option>
+                  )}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Oder Namen manuell eingeben (optional)
+                </label>
+                <input
+                  type="text"
+                  value={assignCustomName}
+                  onChange={(e) => setAssignCustomName(e.target.value)}
+                  placeholder="z. B. Dr. med. Raiko Kiesel"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Funktion / Hinweis (optional)
+                </label>
+                <input
+                  type="text"
+                  value={assignRoleNote}
+                  onChange={(e) => setAssignRoleNote(e.target.value)}
+                  placeholder={isUkk ? 'z. B. NEF 1, Schockraum, LNA' : 'z. B. HLF 1, ELW, Wachleitung'}
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAssignModal(null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  disabled={scheduleBusy}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    isUkk
+                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                  }`}
+                >
+                  {scheduleBusy ? 'Speichert...' : 'In Dienstplan eintragen'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

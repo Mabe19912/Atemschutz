@@ -1,10 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
+  Ambulance,
   ArrowRight,
   Award,
+  BookOpen,
   Building2,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Cloud,
   Droplets,
@@ -12,6 +17,7 @@ import {
   FileCheck2,
   FolderOpen,
   Gauge,
+  GitFork,
   GraduationCap,
   HeartPulse,
   Lock,
@@ -22,9 +28,11 @@ import {
   Pencil,
   PhoneCall,
   RefreshCw,
+  Shield,
   Stethoscope,
   StopCircle,
   Thermometer,
+  Users,
   Wind,
 } from 'lucide-react';
 import {
@@ -35,6 +43,10 @@ import {
   type RdRosterState,
 } from '../data/rdRosterStructure';
 import {
+  createDefaultUkkOrganigrammState,
+  type UkkOrganigrammState,
+} from '../data/ukkOrganigrammData';
+import {
   getUserRoleLabel,
   hasExamArchiveAccess,
   hasSg1Access,
@@ -42,6 +54,7 @@ import {
 } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
+import { UkkLogo } from './UkkLogo';
 
 interface KoelnWeatherData {
   station: string;
@@ -60,6 +73,7 @@ interface KoelnWeatherData {
 
 export type UkkTab =
   | 'ukk_home'
+  | 'ukk_manual'
   | 'ukk_lagekarte_rd'
   | 'ukk_roster'
   | 'ukk_personnel'
@@ -92,6 +106,7 @@ interface UkkStartPageViewProps {
   allClockedInUsers?: DutyUser[];
   dutyLoading: boolean;
   rdRoster: RdRosterState;
+  ukkOrganigramm?: UkkOrganigrammState;
   documentsCount: number;
   onClockIn: (originEl?: HTMLElement | null) => void;
   onClockOut: () => void;
@@ -124,6 +139,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
   allClockedInUsers,
   dutyLoading,
   rdRoster,
+  ukkOrganigramm,
   documentsCount,
   onClockIn,
   onClockOut,
@@ -132,11 +148,41 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
   onNavigate,
   onSwitchToBf,
 }) => {
+  const effectiveOrg = ukkOrganigramm || createDefaultUkkOrganigrammState();
   const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
   const [logoutFeedback, setLogoutFeedback] = useState<string | null>(null);
+  const [showAllOrgsClockedIn, setShowAllOrgsClockedIn] = useState(false);
+  const [ukkTopicTab, setUkkTopicTab] = useState<'rettungsmittel' | 'organigramm' | 'klinik'>(
+    'rettungsmittel'
+  );
+  const [quickArea, setQuickArea] = useState<
+    'core' | 'klinik' | 'organisation' | 'fachbereiche' | 'verwaltung'
+  >('core');
+  const [showOnboardingGuide, setShowOnboardingGuide] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('bf_koeln_hide_start_guide_v1') !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleOnboardingGuide = () => {
+    setShowOnboardingGuide((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('bf_koeln_hide_start_guide_v1', next ? '0' : '1');
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  };
+
   const isAdmin = isAdminOrHigher(rpUser?.role) && Boolean(onClockOutUser || onForceLogoutUser);
   const visibleClockedInUsers =
-    isAdmin && Array.isArray(allClockedInUsers) ? allClockedInUsers : clockedInUsers;
+    isAdmin && showAllOrgsClockedIn && Array.isArray(allClockedInUsers)
+      ? allClockedInUsers
+      : clockedInUsers;
 
   const formatRunningShift = (clockedInAt?: string): string => {
     if (!clockedInAt) return '';
@@ -180,6 +226,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
       setBusyLogoutId(null);
     }
   };
+
   const [weather, setWeather] = useState<KoelnWeatherData | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
   const [weatherError, setWeatherError] = useState<string | null>(null);
@@ -240,22 +287,22 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
   const activeRtwUnits = RD_LEVEL_4_RTW_UNITS.filter((u) =>
     u.slots.some((s) => Boolean(rdRoster.assignments[s.slotId]?.name))
   ).length;
+  const allPreviewUnits = [...RD_LEVEL_3_NOTARZT_UNITS, ...RD_LEVEL_4_RTW_UNITS];
 
   return (
     <div className="space-y-6">
-      {/* UKK Header: Identität + Uhrzeit + Kölner Live-Wetter */}
-      <section className="rounded-xl border border-rose-300 dark:border-rose-900/50 bg-white dark:bg-slate-900 p-5 md:p-6 space-y-5">
+      {/* Top UKK-Kopf: Identisch zur BF Startseite — UKK Logo + Uhrzeit/Datum + Live-Wetter Köln */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          {/* Logo & UKK-Identität */}
           <div className="lg:col-span-5 flex items-center gap-4">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-rose-500/40 bg-rose-50 dark:bg-rose-950/50 flex items-center justify-center shrink-0 shadow-lg">
-              <HeartPulse className="w-9 h-9 text-rose-600 dark:text-rose-400" />
-            </div>
+            <UkkLogo variant="mark" className="w-16 h-16 sm:w-20 sm:h-20 shrink-0" />
             <div className="min-w-0 space-y-1">
-              <div className="text-xs font-mono text-rose-600 dark:text-rose-400 uppercase tracking-wider">
-                Unfallklinikum Köln · Rettungsdienst
+              <div className="text-xs font-mono text-[#C8102E] dark:text-rose-400 uppercase tracking-wider font-semibold">
+                UKK · Unfallkliniken Köln
               </div>
               <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-white tracking-tight leading-snug">
-                UKK Rettungsdienst & Disposition
+                UKK Verwaltung
               </h1>
               <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
                 {rpUser
@@ -272,8 +319,8 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
           {/* Aktuelle Uhrzeit & Datum */}
           <div className="lg:col-span-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 px-4 py-3.5 space-y-1">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-              <Clock className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-              <span>Aktuelle Uhrzeit & Datum</span>
+              <Clock className="w-3.5 h-3.5 text-[#C8102E] dark:text-rose-400" />
+              <span>Aktuelle Uhrzeit &amp; Datum</span>
             </div>
             <div className="font-mono tabular-nums text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
               {currentTimeStr}
@@ -288,7 +335,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
           <div className="lg:col-span-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 px-4 py-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                <Cloud className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                <Cloud className="w-3.5 h-3.5 text-[#C8102E] dark:text-rose-400" />
                 <span>Wetter Stadt Köln (koeln-wetter.app)</span>
               </div>
               <button
@@ -309,11 +356,13 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between gap-3">
                   <div className="flex items-baseline gap-2">
-                    <Thermometer className="w-4 h-4 text-rose-600 dark:text-rose-400 self-center shrink-0" />
+                    <Thermometer className="w-4 h-4 text-[#C8102E] dark:text-rose-400 self-center shrink-0" />
                     <span className="font-mono tabular-nums text-2xl font-bold text-slate-900 dark:text-white">
                       {weather.temperature}
                     </span>
-                    <span className="text-xs text-slate-700 dark:text-slate-300">{weather.condition}</span>
+                    <span className="text-xs text-slate-700 dark:text-slate-300">
+                      {weather.condition}
+                    </span>
                   </div>
                   <span className="text-[11px] text-slate-600 dark:text-slate-400 shrink-0">
                     Gefühlt {weather.feelsLike}
@@ -337,23 +386,23 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                     <Gauge className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     <span>Luftdruck {weather.pressure}</span>
                   </div>
-                  <div className="text-slate-500 truncate text-right">
-                    Böen {weather.windGust}
-                  </div>
+                  <div className="text-slate-500 truncate text-right">Böen {weather.windGust}</div>
                 </div>
               </div>
             ) : (
-              <div className="text-xs text-slate-600 dark:text-slate-400">Lade Wetterdaten aus Köln...</div>
+              <div className="text-xs text-slate-600 dark:text-slate-400">
+                Lade Wetterdaten aus Köln...
+              </div>
             )}
           </div>
         </div>
 
-        {/* Schnellaktionen */}
+        {/* Schnellaktionen (identische Button-Hierarchie zur BF Startseite) */}
         <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => onNavigate('ukk_notruf')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#C8102E] hover:bg-rose-600 text-sm font-semibold text-white transition-colors whitespace-nowrap"
           >
             <PhoneCall className="w-4 h-4" />
             <span>Notrufabfrage RD starten</span>
@@ -361,11 +410,11 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('ukk_roster')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap"
+            onClick={() => onNavigate('ukk_organigramm')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap"
           >
-            <Network className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-            <span>Fahrzeugeinteilung RD</span>
+            <GitFork className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+            <span>UKK Organigramm</span>
           </button>
 
           {(rpUser || isCloudMode) &&
@@ -384,12 +433,21 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                 type="button"
                 disabled={dutyLoading}
                 onClick={(e) => onClockIn(e.currentTarget)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-rose-600/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-60 text-sm font-medium text-rose-800 dark:text-rose-200 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#C8102E]/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-60 text-sm font-medium text-rose-800 dark:text-rose-200 transition-colors whitespace-nowrap"
               >
-                <LogIn className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                <LogIn className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
                 <span>Jetzt Einstempeln</span>
               </button>
             ))}
+
+          <button
+            type="button"
+            onClick={() => onNavigate('ukk_manual')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap"
+          >
+            <BookOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+            <span>Benutzerhandbuch</span>
+          </button>
 
           <button
             type="button"
@@ -397,49 +455,55 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-amber-600/50 bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-medium text-amber-800 dark:text-amber-300 transition-colors whitespace-nowrap"
           >
             <Building2 className="w-4 h-4" />
-            <span>Zur Berufsfeuerwehr Köln</span>
+            <span>Zur BF Verwaltung</span>
           </button>
 
           <DiscordButton label="Discord" />
         </div>
 
-        {/* Aktuell im Dienst – für Admins mit direktem „Dienstzeit beenden“-Button */}
+        {/* Aktuell im UKK-Dienst eingestempelt (getrennt von BF Köln!) */}
         {rpUser && (
           <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-200">
                 <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>
-                  Aktuell im Dienst eingestempelt:{' '}
+                  Aktuell im Dienst eingestempelt ({showAllOrgsClockedIn ? 'UKK & BF' : 'UKK'}):{' '}
                   <strong className="text-slate-900 dark:text-white font-mono tabular-nums">
                     {visibleClockedInUsers.length}
                   </strong>
                 </span>
               </div>
               {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('ukk_admin')}
-                  className="text-[11px] text-amber-800 dark:text-amber-300 hover:text-amber-200 underline underline-offset-2"
-                >
-                  Alle in Benutzerverwaltung verwalten →
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllOrgsClockedIn((v) => !v)}
+                    className="text-[11px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white underline underline-offset-2"
+                  >
+                    {showAllOrgsClockedIn ? 'Nur UKK anzeigen' : 'Auch BF anzeigen'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ukk_admin')}
+                    className="text-[11px] text-rose-700 dark:text-rose-300 hover:text-rose-500 underline underline-offset-2"
+                  >
+                    Benutzerverwaltung →
+                  </button>
+                </div>
               )}
             </div>
 
             {visibleClockedInUsers.length === 0 ? (
               <div className="text-xs text-slate-500">
-                Aktuell ist niemand im Dienst eingestempelt.
-                {isAdmin
-                  ? ' Sobald Spieler eingestempelt sind, kannst du hier oder unter Benutzerverwaltung ihre Dienstzeit beenden.'
-                  : ''}
+                Aktuell ist niemand im UKK-Dienst eingestempelt.
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 {visibleClockedInUsers.map((u) => {
                   const isSelf = u.id === rpUser.id;
                   const running = formatRunningShift(u.clockedInAt);
-                  const isUkk = u.org === 'ukk';
+                  const isUkkUser = u.org === 'ukk';
                   return (
                     <div
                       key={u.id}
@@ -447,15 +511,9 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                     >
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                       <span className="font-medium text-slate-900 dark:text-white">{u.rpName}</span>
-                      {isAdmin && (
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${
-                            isUkk
-                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
-                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
-                          }`}
-                        >
-                          {isUkk ? 'UKK' : 'BF'}
+                      {showAllOrgsClockedIn && (
+                        <span className="text-[10px] font-mono text-slate-500">
+                          {isUkkUser ? 'UKK' : 'BF'}
                         </span>
                       )}
                       {running && (
@@ -472,9 +530,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-[11px] font-semibold text-slate-950 transition-colors disabled:opacity-50"
                         >
                           <StopCircle className="w-3 h-3" />
-                          <span>
-                            {busyLogoutId === u.id ? '...' : 'Dienstzeit beenden'}
-                          </span>
+                          <span>{busyLogoutId === u.id ? '...' : 'Dienstzeit beenden'}</span>
                         </button>
                       )}
                       {isAdmin && !isSelf && onForceLogoutUser && (
@@ -483,7 +539,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                           disabled={busyLogoutId === u.id}
                           onClick={() => void handleForceLogout(u)}
                           title={`${u.rpName} komplett abmelden (inkl. Sitzung beenden)`}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-amber-500/60 hover:text-amber-200 text-[10px] text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
                         >
                           <LogOut className="w-2.5 h-2.5" />
                           <span>Abmelden</span>
@@ -504,7 +560,253 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
         )}
       </section>
 
-      {/* Live RD-Status-Überblick */}
+      {/* Ruhiger 3-Schritte-Einstieg (identisch zur BF Startseite) */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={toggleOnboardingGuide}
+            aria-expanded={showOnboardingGuide}
+            className="inline-flex items-center gap-2 text-left text-sm font-semibold text-slate-900 dark:text-white hover:text-[#C8102E] dark:hover:text-rose-400 transition-colors"
+          >
+            <BookOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400 shrink-0" />
+            <span>Neu im UKK-Portal? So findest du dich in 3 Schritten zurecht</span>
+            {showOnboardingGuide ? (
+              <ChevronUp className="w-4 h-4 text-slate-400" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-400" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('ukk_manual')}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C8102E] dark:text-rose-400 hover:underline whitespace-nowrap"
+          >
+            <span>Vollständiges Benutzerhandbuch öffnen</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        {showOnboardingGuide && (
+          <div className="px-5 pb-5 pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="space-y-1">
+              <div className="font-mono text-xs font-semibold text-[#C8102E] dark:text-rose-400">
+                01. UKK-Dienst starten
+              </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Einstempeln &amp; Dienstplan prüfen
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Klicke oben auf „Jetzt Einstempeln“ und trage deine Früh-, Spät- oder Nachtschicht
+                im eigenen UKK-Dienstplan ein.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <div className="font-mono text-xs font-semibold text-[#C8102E] dark:text-rose-400">
+                02. Rettungsmittel besetzen
+              </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                NEF, ITW, RTW &amp; Klinik-Dienst
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Prüfe hier drunter alle UKK-Rettungsmittel oder trage dich direkt in der
+                Fahrzeugeinteilung RD ein.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <div className="font-mono text-xs font-semibold text-[#C8102E] dark:text-rose-400">
+                03. Ansprechpartner &amp; Themen
+              </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                UKK Organigramm &amp; Fachbereiche
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Im UKK Organigramm findest du Klinikleitung, Ärztliche Direktion, Rettungsdienst,
+                Personalabteilung &amp; Schulleitung.
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* UKK Themen- & Live-Reiter (spiegelt den Fahrzeug-Reiter der BF Startseite mit UKK-Themen!) */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+              UKK Themen &amp; Live-Übersicht
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Rettungsmittel-Besetzung, UKK-Leitungsstruktur (Organigramm) und Klinik-Schwerpunkte auf einen Blick.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            {(
+              [
+                { id: 'rettungsmittel', label: 'Rettungsmittel RD' },
+                { id: 'organigramm', label: 'UKK Organigramm' },
+                { id: 'klinik', label: 'Klinik & Dienstplan' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setUkkTopicTab(t.id)}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  ukkTopicTab === t.id
+                    ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-5">
+          {ukkTopicTab === 'rettungsmittel' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {allPreviewUnits.slice(0, 8).map((unit) => {
+                  const crewNames = unit.slots
+                    .map((s) => rdRoster.assignments[s.slotId]?.name)
+                    .filter(Boolean) as string[];
+                  const isStaffed = crewNames.length > 0;
+                  return (
+                    <button
+                      key={unit.unitId}
+                      type="button"
+                      onClick={() => onNavigate('ukk_roster')}
+                      className="text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-[#C8102E]/60 p-3.5 transition-colors space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {unit.callsign}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono font-semibold ${
+                            isStaffed
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {crewNames.length}/{unit.slots.length}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">{unit.unitType}</div>
+                      <div className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
+                        {isStaffed ? crewNames.join(' · ') : 'Noch nicht besetzt'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('ukk_roster')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8102E] dark:text-rose-400 hover:underline"
+                >
+                  <span>Zur vollständigen UKK Fahrzeugeinteilung RD</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {ukkTopicTab === 'organigramm' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {[
+                  effectiveOrg.klinikleitung,
+                  effectiveOrg.verwaltung,
+                  ...effectiveOrg.fachbereiche,
+                  effectiveOrg.schulleitung,
+                ].map((block) => (
+                  <button
+                    key={block.id}
+                    type="button"
+                    onClick={() => onNavigate('ukk_organigramm')}
+                    className="text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-[#C8102E]/60 overflow-hidden transition-colors"
+                  >
+                    <div className="bg-gradient-to-r from-[#9E0B1D] to-[#5B0611] px-3.5 py-2 text-[11px] font-bold tracking-wider uppercase text-white">
+                      {block.title}
+                    </div>
+                    <div className="p-3 space-y-1">
+                      {block.slots.map((s) => (
+                        <div key={s.id} className="text-xs text-slate-800 dark:text-slate-200 truncate">
+                          <span className="font-mono font-bold text-[#C8102E] dark:text-rose-400">
+                            {s.code}
+                          </span>{' '}
+                          · {s.name}
+                        </div>
+                      ))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('ukk_organigramm')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8102E] dark:text-rose-400 hover:underline"
+                >
+                  <span>Vollständiges UKK Organigramm &amp; Kontakte öffnen</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {ukkTopicTab === 'klinik' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_duty_times')}
+                className="text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-[#C8102E]/60 p-4 space-y-1.5 transition-colors"
+              >
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+                  <CalendarDays className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                  <span>UKK Dienstplanung (Früh / Spät / Nacht)</span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Getrennter Schichtplan für Klinik, Notaufnahme, Notarzt &amp; Rettungsdienst sowie UKK-Wochenstunden.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_dokumente')}
+                className="text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-[#C8102E]/60 p-4 space-y-1.5 transition-colors"
+              >
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+                  <FolderOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                  <span>SOPs, Leitlinien &amp; Klinik-Dokumente ({documentsCount})</span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Medikamentenlisten, Schockraum-Abläufe, Übergabeschemata (ABCDE / SAMPLER) und Hygienepläne.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_todesfeststellung')}
+                className="text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-[#C8102E]/60 p-4 space-y-1.5 transition-colors"
+              >
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+                  <FileCheck2 className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                  <span>Regeln der Todesfeststellung</span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Sichere Todeszeichen, Arztvorbehalt, rechtlicher Rahmen für NotSan und Einsatz-Checkliste.
+                </p>
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Live UKK Status-Überblick (4-Spalten-KPI-Raster identisch zur BF Startseite) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <div className="text-xs text-slate-600 dark:text-slate-400">RD-Besetzung (UKK)</div>
@@ -518,11 +820,11 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
 
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <div className="text-xs text-slate-600 dark:text-slate-400">Einsatzleitung RD (LNA / OrgL)</div>
-          <div className="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-amber-600 dark:text-amber-400">
+          <div className="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-[#C8102E] dark:text-rose-400">
             {filledLeadership} / {RD_LEVEL_1_LEITUNG.length}
           </div>
           <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            MANV- & Großlagenführung
+            MANV- &amp; Großlagenführung
           </div>
         </div>
 
@@ -537,256 +839,485 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
         </div>
 
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="text-xs text-slate-600 dark:text-slate-400">Wichtige Dokumente</div>
-          <div className="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-sky-600 dark:text-sky-400">
+          <div className="text-xs text-slate-600 dark:text-slate-400">UKK Dokumente &amp; SOPs</div>
+          <div className="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-white">
             {documentsCount}
           </div>
           <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            SOPs, Checklisten & Ablage
+            Klinik-SOPs, Checklisten &amp; Ablage
           </div>
         </div>
       </section>
 
-      {/* Alle UKK Rettungsdienst-Module mit 1 Klick */}
-      <section className="space-y-3">
-        <h2 className="text-xs font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400">
-          Unfallklinikum Köln — Direktzugriff Rettungsdienst
-        </h2>
+      {/* Übersichtlicher Schnellzugriff nach Aufgabe (identisch zur BF Startseite!) */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              Was möchtest du gerade tun?
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Wähle einen Aufgabenbereich – alle weiteren Funktionen findest du in den Seitenleisten oder im Handbuch.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            {(
+              [
+                { id: 'core', label: 'Wichtigste' },
+                { id: 'klinik', label: 'Klinik & Einsatz' },
+                { id: 'organisation', label: 'Organisation & Dienst' },
+                { id: 'fachbereiche', label: 'Schule & SG 1' },
+                { id: 'verwaltung', label: 'Verwaltung & Hilfe' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setQuickArea(tab.id)}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  quickArea === tab.id
+                    ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_lagekarte_rd')}
-            className="text-left rounded-xl border border-rose-600/50 bg-white dark:bg-slate-900 hover:border-rose-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                <span>Lagekarte Rettungsdienst</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Taktische Lagekarte für LNA, OrgL RD & Rettungsdienst mit mSTaRT-Sichtung (SK I–IV), BHP, Patientenablage & Rettungsmitteln.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_roster')}
-            className="text-left rounded-xl border border-rose-600/40 bg-white dark:bg-slate-900 hover:border-rose-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <Network className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                <span>Fahrzeugeinteilung RD</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Rang- & Fahrzeugpyramide von oben nach unten: LNA, OrgL RD, NA, NEF 1–2, ITW 1, RTW 1–4 & KTW 1 in Echtzeit besetzen.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_notruf')}
-            className="text-left rounded-xl border border-amber-600/40 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <PhoneCall className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Notrufabfrage RD (Disponent)</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Strukturierte Notrufabfrage für UKK-Disponenten mit automatischen Alarmvorschlägen für Rettungsdienst & Feuerwehr (ohne Leitstellen-Anbindung).
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_todesfeststellung')}
-            className="text-left rounded-xl border border-sky-600/40 bg-white dark:bg-slate-900 hover:border-sky-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <FileCheck2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>Regeln der Todesfeststellung</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Sichere vs. unsichere Todeszeichen, Arztvorbehalt, NotSan-Handlungsrahmen, Todesart & Polizei-Meldepflicht inkl. Einsatz-Checkliste.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_dokumente')}
-            className="text-left rounded-xl border border-emerald-600/40 bg-white dark:bg-slate-900 hover:border-emerald-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <FolderOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Wichtige Dokumente ({documentsCount})</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Zentrale Ablage für SOPs, Medikamentenlisten, Übergabeschemata, Hygiene- & MANV-Dokumente mit Upload und Download.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_duty_times')}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <Activity className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                <span>Dienstzeiten & Wochenübersicht</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Gemeinsame Dienstzeiterfassung mit Wochenstunden-Übersicht für alle eingestempelten Kräfte.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_feedback_inbox')}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <Lock className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                <span>Feedback-Auswertung</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Geschützte Auswertung aller Kollegen-Rückmeldungen (nur mit Inhaber-Zugangsdaten lesbar).
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('ukk_pruefungen')}
-            className="text-left rounded-xl border border-sky-600/45 bg-white dark:bg-slate-900 hover:border-sky-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>Prüfungen</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Online-Prüfungen ablegen, Ergebnisse einsehen sowie Prüfungserstellung &amp; Auswertung (Admins &amp; Mitarbeiter SG 1).
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-1" />
-          </button>
-
-          {hasSg1Access(rpUser?.role) && (
+          {quickArea === 'core' && (
             <>
               <button
                 type="button"
-                onClick={() => onNavigate('ukk_sg1_ticker')}
-                className="text-left rounded-xl border border-sky-500/60 bg-white dark:bg-slate-900 hover:border-sky-400 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('ukk_notruf')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    <span>Update-Ticker SG 1</span>
+                    <PhoneCall className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Notrufabfrage RD</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Interne Live-Updates, Termine &amp; wichtige Hinweise für Sachgebiet 1 erstellen, anpinnen &amp; verwalten (Inhaber, Superadmin, Admin &amp; SG 1).
+                    Strukturierte Klick-Abfrage mit automatischem Alarmvorschlag für RD &amp; Feuerwehr.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
               <button
                 type="button"
-                onClick={() => onNavigate('ukk_pruefungen_bearbeiten')}
-                className="text-left rounded-xl border border-indigo-500/50 bg-white dark:bg-slate-900 hover:border-indigo-400 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('ukk_roster')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Pencil className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span>Prüfungen bearbeiten</span>
+                    <Ambulance className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Fahrzeugeinteilung RD</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Prüfungen, Antworten (Einzel-/Mehrfachauswahl), Punkteverteilung &amp; Google-Forms-Import direkt verwalten (Admins &amp; SG 1).
+                    LNA, OrgL RD, NEF 1–2, ITW 1, RTW 1–4 &amp; KTW 1 gemeinsam in Echtzeit besetzen.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
               <button
                 type="button"
-                onClick={() => onNavigate('ukk_sg1_ablage')}
-                className="text-left rounded-xl border border-emerald-600/50 bg-white dark:bg-slate-900 hover:border-emerald-500 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('ukk_organigramm')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <FolderOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>Dateiablage SG 1</span>
+                    <GitFork className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>UKK Organigramm</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Geschützte Ordnerstruktur für PDFs und Google-Links der Feuerwehrschule (nur Admins &amp; Mitarbeiter SG 1).
+                    Klinikleitung, Verwaltungsdirektor, Ärztliche Direktion, RD, Personal &amp; Schulleitung.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
               <button
                 type="button"
-                onClick={() => onNavigate('ukk_urkundengenerator')}
-                className="text-left rounded-xl border border-amber-500/50 bg-white dark:bg-slate-900 hover:border-amber-400 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('ukk_duty_times')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span>Urkundengenerator</span>
+                    <CalendarDays className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Dienstplanung &amp; Dienstzeiten UKK</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Lehrgangsurkunden der Feuerwehrschule direkt auf der Blanko-Vorlage ausfüllen &amp; exportieren (Admins &amp; Mitarbeiter SG 1).
+                    Eigener UKK-Schichtplan (Früh/Spät/Nacht/Notarzt) und wöchentliche UKK-Dienststunden.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_pruefungen')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <GraduationCap className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Prüfungen ablegen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Online-Prüfungen schreiben (mit Ausbilder-Angabe) und eigene Ergebnisse ansehen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_manual')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <BookOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Benutzerhandbuch &amp; Rollen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Alle Funktionen Schritt für Schritt erklärt – mit Suche, Direktsprung und PDF-Download.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
             </>
           )}
 
-          {hasExamArchiveAccess(rpUser?.role) && (
-            <button
-              type="button"
-              onClick={() => onNavigate('ukk_pruefungsablage')}
-              className="text-left rounded-xl border border-violet-500/45 bg-white dark:bg-slate-900 hover:border-violet-400 p-5 transition-colors flex items-start justify-between gap-4"
-            >
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                  <FileArchive className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                  <span>Prüfungsablage</span>
+          {quickArea === 'klinik' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_lagekarte_rd')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <HeartPulse className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Lagekarte Rettungsdienst</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    mSTaRT-Sichtung (SK I–IV), BHP, Patientenablage &amp; Rettungsmittel für MANV-Lagen.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Exklusiv für Inhaber &amp; Superadmins: Alle abgelegten Prüfungen mit Namen und Ergebnis verwalten.
-                </p>
-              </div>
-              <ArrowRight className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-1" />
-            </button>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_todesfeststellung')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <FileCheck2 className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Regeln der Todesfeststellung</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Sichere Todeszeichen, Arztvorbehalt, NotSan-Rahmen und Einsatz-Checkliste.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_dokumente')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <FolderOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Wichtige Dokumente ({documentsCount})</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    SOPs, Medikamentenlisten, Übergabeschemata &amp; MANV-Unterlagen der Klinik.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_gefahrgut')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <AlertTriangle className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Gefahrgutdatenbank (UN / ADR)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Gefahrstoffe nach UN-Nummer oder Stoffnamen für Dekon &amp; Vergiftungen prüfen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+            </>
+          )}
+
+          {quickArea === 'organisation' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_organigramm')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <GitFork className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>UKK Organigramm &amp; Ansprechpartner</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Alle Leitungspositionen (01–31) mit Kontaktdaten und Admin-Pflege.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_duty_times')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Activity className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>UKK Dienstplanung &amp; Dienstzeiten</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Wochen-Dienstplan (Früh/Spät/Nacht/Notarzt) &amp; wöchentliche UKK-Dienststunden.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_personnel')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Users className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Personal UKK &amp; Qualifikationen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    UKK-Personalstamm, medizinische Qualifikationen und Rollen verwalten.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_roster')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Network className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Fahrzeugeinteilung RD</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Aktuelle Fahrzeugbesatzung aller UKK-Rettungsmittel live einteilen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+            </>
+          )}
+
+          {quickArea === 'fachbereiche' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_pruefungen')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <GraduationCap className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Prüfungen (Alle)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Online-Prüfungen ablegen und eigene Ergebnisse einsehen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              {hasSg1Access(rpUser?.role) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ukk_sg1_ticker')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Update-Ticker SG 1</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Interne SG-1-Updates posten, anpinnen &amp; verwalten.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ukk_pruefungen_bearbeiten')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Pencil className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                        <span>Prüfungen bearbeiten (SG 1)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Fragen, Mehrfachauswahl, Punkteverteilung &amp; Auswertung verwalten.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ukk_sg1_ablage')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <FolderOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                        <span>Dateiablage SG 1</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Geschützte Ordnerstruktur für PDFs und Ausbildungsunterlagen.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ukk_urkundengenerator')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Award className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                        <span>Urkundengenerator (SG 1)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Lehrgangsurkunden ausfüllen und als PDF oder PNG exportieren.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+                </>
+              )}
+
+              {hasExamArchiveAccess(rpUser?.role) && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('ukk_pruefungsablage')}
+                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <FileArchive className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                      <span>Prüfungsablage &amp; PDF</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      Exklusiv Inhaber &amp; Superadmin: Korrektur bearbeiten &amp; PDF laden.
+                    </p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                </button>
+              )}
+            </>
+          )}
+
+          {quickArea === 'verwaltung' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_manual')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <BookOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Benutzerhandbuch (inkl. PDF)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Alle Funktionen, Rollen-Übersicht und Schritt-für-Schritt-Anleitungen zum Herunterladen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              {isAdminOrHigher(rpUser?.role) && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('ukk_admin')}
+                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <Shield className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                      <span>Benutzerverwaltung</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      UKK- und BF-Konten, Rollen, Passwörter und Dienstzeiten zentral verwalten.
+                    </p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_feedback_inbox')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Lock className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+                    <span>Feedback-Auswertung</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Geschützte Auswertung aller Kollegen-Rückmeldungen (Inhaber-Zugang).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+            </>
           )}
         </div>
       </section>
 
-      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/60 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
-        <div className="inline-flex items-center gap-2">
-          <Stethoscope className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-          <span>Berufsfeuerwehr Köln und Unfallklinikum Köln — WIR. GEMEINSAM. FÜR KÖLN.</span>
+      {/* Offizielle UKK Fußleiste mit Logo & Leitspruch */}
+      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+        <div className="inline-flex items-center gap-2.5">
+          <Stethoscope className="w-4 h-4 text-[#C8102E] dark:text-rose-400 shrink-0" />
+          <span>
+            <strong className="text-slate-900 dark:text-white">Gemeinsam für Köln.</strong> | Für die
+            Stadt, die uns verbindet.
+          </span>
         </div>
-        <span className="font-mono text-[11px] text-slate-500">UKK Portal · Rettungsdienst</span>
+        <span className="font-mono text-[11px] text-slate-500">UKK Verwaltung · Unfallkliniken Köln</span>
       </div>
     </div>
   );

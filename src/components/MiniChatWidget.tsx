@@ -36,6 +36,8 @@ interface MiniChatWidgetProps {
       | 'bf_rd_roster:updated'
       | 'ukk_documents:updated'
       | 'organigramm:updated'
+      | 'ukk_organigramm:updated'
+      | 'duty_schedule:updated'
       | 'asu_state:updated'
       | 'sg1_files:updated'
       | 'sg1_ticker:updated'
@@ -160,6 +162,8 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             payload.type === 'bf_rd_roster:updated' ||
             payload.type === 'ukk_documents:updated' ||
             payload.type === 'organigramm:updated' ||
+            payload.type === 'ukk_organigramm:updated' ||
+            payload.type === 'duty_schedule:updated' ||
             payload.type === 'asu_state:updated' ||
             payload.type === 'sg1_files:updated' ||
             payload.type === 'sg1_ticker:updated' ||

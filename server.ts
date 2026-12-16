@@ -23,6 +23,19 @@ import {
   type OrganigrammState,
   type OrgContactInfo,
 } from './src/data/organigrammData.ts';
+import {
+  createDefaultUkkOrganigrammState,
+  type UkkOrganigrammState,
+  type UkkOrgBlock,
+} from './src/data/ukkOrganigrammData.ts';
+import {
+  createDefaultDutySchedule,
+  DUTY_WEEKDAYS,
+  getDutyShiftRows,
+  type DutyOrg,
+  type DutyScheduleAssignment,
+  type DutyScheduleState,
+} from './src/data/dutyScheduleData.ts';
 import type {
   ArchivedIncidentRecord,
   Incident,
@@ -411,6 +424,91 @@ async function loadOrganigramm(): Promise<OrganigrammState> {
   }
   const defaults = createDefaultOrganigrammState();
   await store.setMeta('bf_organigramm', JSON.stringify(defaults));
+  return defaults;
+}
+
+async function loadUkkOrganigramm(): Promise<UkkOrganigrammState> {
+  const store = await ensureStore();
+  const raw = await store.getMeta('ukk_organigramm');
+  if (raw === null) {
+    const defaults = createDefaultUkkOrganigrammState();
+    await store.setMeta('ukk_organigramm', JSON.stringify(defaults));
+    return defaults;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<UkkOrganigrammState>;
+    if (
+      parsed &&
+      parsed.klinikleitung &&
+      parsed.verwaltung &&
+      Array.isArray(parsed.fachbereiche) &&
+      parsed.schulleitung
+    ) {
+      return {
+        organizationTitle:
+          typeof parsed.organizationTitle === 'string' && parsed.organizationTitle.trim()
+            ? parsed.organizationTitle
+            : 'Unfallkliniken Köln (UKK)',
+        tagline:
+          typeof parsed.tagline === 'string' && parsed.tagline.trim()
+            ? parsed.tagline
+            : 'Gemeinsam für Köln. | Für die Stadt, die uns verbindet.',
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+        updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : '',
+        klinikleitung: parsed.klinikleitung,
+        verwaltung: parsed.verwaltung,
+        fachbereiche: parsed.fachbereiche,
+        schulleitung: parsed.schulleitung,
+      };
+    }
+  } catch {
+    // fall back to default state
+  }
+  const defaults = createDefaultUkkOrganigrammState();
+  await store.setMeta('ukk_organigramm', JSON.stringify(defaults));
+  return defaults;
+}
+
+async function loadDutySchedule(org: DutyOrg, defaultWeekLabel = ''): Promise<DutyScheduleState> {
+  const store = await ensureStore();
+  const metaKey = org === 'ukk' ? 'ukk_duty_schedule' : 'bf_duty_schedule';
+  const raw = await store.getMeta(metaKey);
+  if (raw === null) {
+    const defaults = createDefaultDutySchedule(org, defaultWeekLabel);
+    await store.setMeta(metaKey, JSON.stringify(defaults));
+    return defaults;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<DutyScheduleState>;
+    if (parsed && typeof parsed === 'object') {
+      const defaults = createDefaultDutySchedule(org, defaultWeekLabel);
+      const safeCells: Record<string, DutyScheduleAssignment[]> = {};
+      if (parsed.cells && typeof parsed.cells === 'object') {
+        for (const [k, list] of Object.entries(parsed.cells)) {
+          if (!Array.isArray(list)) continue;
+          safeCells[k] = list
+            .filter((item): item is DutyScheduleAssignment => Boolean(item && typeof item.name === 'string' && item.name.trim()))
+            .slice(0, 18);
+        }
+      }
+      return {
+        org,
+        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title : defaults.title,
+        weekLabel:
+          typeof parsed.weekLabel === 'string' && parsed.weekLabel.trim()
+            ? parsed.weekLabel
+            : defaults.weekLabel,
+        notice: typeof parsed.notice === 'string' ? parsed.notice : defaults.notice,
+        cells: safeCells,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+        updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : '',
+      };
+    }
+  } catch {
+    // fall back to default
+  }
+  const defaults = createDefaultDutySchedule(org, defaultWeekLabel);
+  await store.setMeta(metaKey, JSON.stringify(defaults));
   return defaults;
 }
 
@@ -5018,6 +5116,333 @@ async function startServer() {
       } catch (error) {
         console.error('Organigramm reset error:', error);
         res.status(500).json({ error: 'Organigramm konnte nicht zurückgesetzt werden.' });
+      }
+    }
+  );
+
+  // --- UKK ORGANIGRAMM (UNFALLKLINIKEN KÖLN) ---
+
+  app.get('/api/ukk-organigramm', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const organigramm = await loadUkkOrganigramm();
+      res.json({ organigramm });
+    } catch (error) {
+      console.error('UKK Organigramm load error:', error);
+      res.status(500).json({ error: 'UKK Organigramm konnte nicht geladen werden.' });
+    }
+  });
+
+  app.put(
+    '/api/ukk-organigramm/slot/:id',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const slotId = String(req.params.id || '').trim();
+        if (!slotId || slotId.length > 64) {
+          res.status(400).json({ error: 'Ungültige Positions-ID.' });
+          return;
+        }
+
+        const body = (req.body || {}) as Record<string, unknown>;
+        const rawContact =
+          body.contact && typeof body.contact === 'object'
+            ? (body.contact as Record<string, unknown>)
+            : {};
+
+        const vacant = Boolean(body.vacant);
+        const nextCode = sanitizeOrgText(body.code, 12);
+        const nextName = vacant ? 'Aktuell Unbesetzt' : sanitizeOrgText(body.name, 96);
+        const nextRoleTitle = sanitizeOrgText(body.roleTitle, 96);
+
+        if (!vacant && nextName.length < 2) {
+          res.status(400).json({
+            error: 'Bitte einen Namen (mind. 2 Zeichen) angeben oder Position als unbesetzt markieren.',
+          });
+          return;
+        }
+
+        const nextContact: OrgContactInfo = vacant
+          ? { ...EMPTY_ORG_CONTACT }
+          : {
+              phone: sanitizeOrgText(rawContact.phone, 48),
+              radioCallsign: sanitizeOrgText(rawContact.radioCallsign, 64),
+              discord: sanitizeOrgText(rawContact.discord, 64),
+              email: sanitizeOrgText(rawContact.email, 96),
+              office: sanitizeOrgText(rawContact.office, 96),
+              note: sanitizeOrgText(rawContact.note, 240),
+            };
+
+        const current = await loadUkkOrganigramm();
+        let found = false;
+
+        const updateBlock = (block: UkkOrgBlock): UkkOrgBlock => ({
+          ...block,
+          slots: block.slots.map((s) => {
+            if (s.id !== slotId) return s;
+            found = true;
+            return {
+              ...s,
+              code: nextCode || s.code,
+              roleTitle: nextRoleTitle || s.roleTitle,
+              name: nextName,
+              vacant,
+              contact: nextContact,
+            };
+          }),
+        });
+
+        const updated: UkkOrganigrammState = {
+          ...current,
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+          klinikleitung: updateBlock(current.klinikleitung),
+          verwaltung: updateBlock(current.verwaltung),
+          fachbereiche: current.fachbereiche.map(updateBlock),
+          schulleitung: updateBlock(current.schulleitung),
+        };
+
+        if (!found) {
+          res.status(404).json({ error: 'Position im UKK Organigramm nicht gefunden.' });
+          return;
+        }
+
+        const store = await ensureStore();
+        await store.setMeta('ukk_organigramm', JSON.stringify(updated));
+        broadcastEvent({ type: 'ukk_organigramm:updated' });
+        res.json({ organigramm: updated });
+      } catch (error) {
+        console.error('UKK Organigramm update error:', error);
+        res.status(500).json({ error: 'UKK Organigramm konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/ukk-organigramm/reset',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const defaults: UkkOrganigrammState = {
+          ...createDefaultUkkOrganigrammState(),
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+        };
+        const store = await ensureStore();
+        await store.setMeta('ukk_organigramm', JSON.stringify(defaults));
+        broadcastEvent({ type: 'ukk_organigramm:updated' });
+        res.json({ organigramm: defaults });
+      } catch (error) {
+        console.error('UKK Organigramm reset error:', error);
+        res.status(500).json({ error: 'UKK Organigramm konnte nicht zurückgesetzt werden.' });
+      }
+    }
+  );
+
+  // --- GETRENNTE DIENSTPLANUNGEN (BF KÖLN vs. UKK UNFALLKLINIKEN KÖLN) ---
+
+  const parseDutyOrgParam = (raw: unknown): DutyOrg | null => {
+    const val = String(raw || '').trim().toLowerCase();
+    if (val === 'bf' || val === 'ukk') return val;
+    return null;
+  };
+
+  app.get('/api/duty-schedule/:org', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const org = parseDutyOrgParam(req.params.org);
+      if (!org) {
+        res.status(400).json({ error: 'Ungültige Organisation (erwartet bf oder ukk).' });
+        return;
+      }
+      const weekInfo = await ensureWeeklyRollover();
+      const schedule = await loadDutySchedule(org, weekInfo.weekLabel);
+      res.json({ schedule });
+    } catch (error) {
+      console.error('Duty schedule load error:', error);
+      res.status(500).json({ error: 'Dienstplanung konnte nicht geladen werden.' });
+    }
+  });
+
+  app.post('/api/duty-schedule/:org/assign', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const org = parseDutyOrgParam(req.params.org);
+      if (!org) {
+        res.status(400).json({ error: 'Ungültige Organisation.' });
+        return;
+      }
+      const body = (req.body || {}) as Record<string, unknown>;
+      const shiftId = sanitizeOrgText(body.shiftId, 40);
+      const dayKey = sanitizeOrgText(body.dayKey, 10).toLowerCase();
+      const validShifts = new Set(getDutyShiftRows(org).map((r) => r.id));
+      const validDays = new Set(DUTY_WEEKDAYS.map((d) => d.key));
+      if (!validShifts.has(shiftId) || !validDays.has(dayKey as (typeof DUTY_WEEKDAYS)[number]['key'])) {
+        res.status(400).json({ error: 'Ungültige Schicht oder Wochentag.' });
+        return;
+      }
+
+      const isAdmin = isAdminOrHigher(req.rpUser?.role);
+      const rawName = sanitizeOrgText(body.name, 80);
+      const name = isAdmin && rawName.length >= 2 ? rawName : req.rpUser!.rpName;
+      const rank = isAdmin && typeof body.rank === 'string' ? sanitizeOrgText(body.rank, 60) : req.rpUser!.rank || '';
+      const userId = isAdmin && typeof body.userId === 'string' ? sanitizeOrgText(body.userId, 80) : req.rpUser!.id;
+      const roleNote = sanitizeOrgText(body.roleNote, 80);
+
+      const weekInfo = await ensureWeeklyRollover();
+      const current = await loadDutySchedule(org, weekInfo.weekLabel);
+      const cellKey = `${shiftId}:${dayKey}`;
+      const existingList = Array.isArray(current.cells[cellKey]) ? current.cells[cellKey] : [];
+
+      if (existingList.some((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase())) {
+        res.status(409).json({ error: `${name} ist für diese Schicht bereits eingetragen.` });
+        return;
+      }
+
+      const nextEntry: DutyScheduleAssignment = {
+        id: `ds_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+        userId: userId || undefined,
+        name,
+        rank: rank || undefined,
+        roleNote: roleNote || undefined,
+        addedAt: new Date().toISOString(),
+        addedBy: req.rpUser!.rpName,
+      };
+
+      const updated: DutyScheduleState = {
+        ...current,
+        cells: {
+          ...current.cells,
+          [cellKey]: [...existingList, nextEntry].slice(0, 18),
+        },
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.rpUser!.rpName,
+      };
+
+      const store = await ensureStore();
+      await store.setMeta(org === 'ukk' ? 'ukk_duty_schedule' : 'bf_duty_schedule', JSON.stringify(updated));
+      broadcastEvent({ type: 'duty_schedule:updated' });
+      res.json({ schedule: updated });
+    } catch (error) {
+      console.error('Duty schedule assign error:', error);
+      res.status(500).json({ error: 'Eintrag in der Dienstplanung fehlgeschlagen.' });
+    }
+  });
+
+  app.delete('/api/duty-schedule/:org/assign', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const org = parseDutyOrgParam(req.params.org);
+      if (!org) {
+        res.status(400).json({ error: 'Ungültige Organisation.' });
+        return;
+      }
+      const body = (req.body || {}) as Record<string, unknown>;
+      const cellKey = sanitizeOrgText(body.cellKey, 64);
+      const entryId = sanitizeOrgText(body.entryId, 64);
+      if (!cellKey || !entryId) {
+        res.status(400).json({ error: 'Zelle oder Eintrags-ID fehlt.' });
+        return;
+      }
+
+      const weekInfo = await ensureWeeklyRollover();
+      const current = await loadDutySchedule(org, weekInfo.weekLabel);
+      const existingList = Array.isArray(current.cells[cellKey]) ? current.cells[cellKey] : [];
+      const target = existingList.find((e) => e.id === entryId);
+      if (!target) {
+        res.json({ schedule: current });
+        return;
+      }
+
+      const isAdmin = isAdminOrHigher(req.rpUser?.role);
+      const isSelf =
+        (target.userId && target.userId === req.rpUser!.id) ||
+        target.name.trim().toLowerCase() === req.rpUser!.rpName.trim().toLowerCase();
+
+      if (!isAdmin && !isSelf) {
+        res.status(403).json({ error: 'Du kannst nur deinen eigenen Dienstplaneintrag entfernen.' });
+        return;
+      }
+
+      const filtered = existingList.filter((e) => e.id !== entryId);
+      const nextCells = { ...current.cells };
+      if (filtered.length > 0) {
+        nextCells[cellKey] = filtered;
+      } else {
+        delete nextCells[cellKey];
+      }
+
+      const updated: DutyScheduleState = {
+        ...current,
+        cells: nextCells,
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.rpUser!.rpName,
+      };
+
+      const store = await ensureStore();
+      await store.setMeta(org === 'ukk' ? 'ukk_duty_schedule' : 'bf_duty_schedule', JSON.stringify(updated));
+      broadcastEvent({ type: 'duty_schedule:updated' });
+      res.json({ schedule: updated });
+    } catch (error) {
+      console.error('Duty schedule remove error:', error);
+      res.status(500).json({ error: 'Eintrag konnte nicht entfernt werden.' });
+    }
+  });
+
+  app.put(
+    '/api/duty-schedule/:org/meta',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const org = parseDutyOrgParam(req.params.org);
+        if (!org) {
+          res.status(400).json({ error: 'Ungültige Organisation.' });
+          return;
+        }
+        const body = (req.body || {}) as Record<string, unknown>;
+        const weekInfo = await ensureWeeklyRollover();
+        const current = await loadDutySchedule(org, weekInfo.weekLabel);
+        const updated: DutyScheduleState = {
+          ...current,
+          weekLabel: sanitizeOrgText(body.weekLabel, 64) || current.weekLabel,
+          notice: typeof body.notice === 'string' ? sanitizeOrgText(body.notice, 240) : current.notice,
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+        };
+        const store = await ensureStore();
+        await store.setMeta(org === 'ukk' ? 'ukk_duty_schedule' : 'bf_duty_schedule', JSON.stringify(updated));
+        broadcastEvent({ type: 'duty_schedule:updated' });
+        res.json({ schedule: updated });
+      } catch (error) {
+        console.error('Duty schedule meta error:', error);
+        res.status(500).json({ error: 'Dienstplan-Kopfdaten konnten nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/duty-schedule/:org',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const org = parseDutyOrgParam(req.params.org);
+        if (!org) {
+          res.status(400).json({ error: 'Ungültige Organisation.' });
+          return;
+        }
+        const weekInfo = await ensureWeeklyRollover();
+        const cleared: DutyScheduleState = {
+          ...createDefaultDutySchedule(org, weekInfo.weekLabel),
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+        };
+        const store = await ensureStore();
+        await store.setMeta(org === 'ukk' ? 'ukk_duty_schedule' : 'bf_duty_schedule', JSON.stringify(cleared));
+        broadcastEvent({ type: 'duty_schedule:updated' });
+        res.json({ schedule: cleared });
+      } catch (error) {
+        console.error('Duty schedule clear error:', error);
+        res.status(500).json({ error: 'Dienstplan konnte nicht geleert werden.' });
       }
     }
   );

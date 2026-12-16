@@ -7,6 +7,7 @@ import {
   Award,
   BadgeCheck,
   BellRing,
+  BookOpen,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -95,11 +96,14 @@ import {
 import { WacheinteilungView } from './components/WacheinteilungView';
 import { WeltNewsBox } from './components/WeltNewsBox';
 import { UkkDocumentsView, type UkkDocumentRecord } from './components/UkkDocumentsView';
+import { UkkLogo } from './components/UkkLogo';
 import { UkkNotrufabfrageView } from './components/UkkNotrufabfrageView';
+import { UkkOrganigrammView } from './components/UkkOrganigrammView';
 import { UkkPersonnelView } from './components/UkkPersonnelView';
 import { UkkRosterView } from './components/UkkRosterView';
 import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
 import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
+import { UserManualView } from './components/UserManualView';
 import { APP_UPDATES_META, APP_UPDATE_ITEMS, type AppUpdateEntry } from './data/appUpdates';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
 import {
@@ -107,6 +111,11 @@ import {
   type OrganigrammState,
   type OrgContactInfo,
 } from './data/organigrammData';
+import {
+  createDefaultUkkOrganigrammState,
+  type UkkOrganigrammState,
+} from './data/ukkOrganigrammData';
+import { TAB_CONTEXT_HELP, type ManualJumpTarget } from './data/userManualContent';
 import {
   DEFAULT_BF_RD_ROSTER_STATE,
   DEFAULT_RD_ROSTER_STATE,
@@ -173,6 +182,7 @@ import type { DispatchAlarm, DispatchPriority } from './types/dispatch';
 
 type ActiveTab =
   | 'home'
+  | 'manual'
   | 'dispatch'
   | 'notrufabfrage'
   | 'lagekarte_fw'
@@ -260,6 +270,7 @@ type NavItemDef<K extends string> = {
 const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   // Linke Taskleiste: Einsatzdienst
   { key: 'home', label: 'Startseite', icon: Home, section: 'einsatz' },
+  { key: 'manual', label: 'Benutzerhandbuch', icon: BookOpen, section: 'einsatz' },
   { key: 'dispatch', label: 'Leitstelle', icon: BellRing, section: 'einsatz', group: 'bf_leitstelle' },
   { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall, section: 'einsatz', group: 'bf_leitstelle' },
   { key: 'monitor', label: 'Überwachung', icon: Activity, section: 'einsatz', group: 'bf_leitstelle' },
@@ -267,7 +278,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'lagekarte_fw', label: 'Lagekarte FW', icon: MapIcon, section: 'einsatz', group: 'bf_lage' },
   { key: 'lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'bf_lage' },
   { key: 'gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz', group: 'bf_lage' },
-  { key: 'watch_roster', label: 'Wacheinteilung', icon: Network, section: 'einsatz', group: 'bf_wache' },
+  { key: 'watch_roster', label: 'Wacheinteilung BF', icon: Network, section: 'einsatz', group: 'bf_wache' },
   { key: 'watch_roster_rd', label: 'Wacheinteilung RD', icon: HeartPulse, section: 'einsatz', group: 'bf_wache' },
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz', group: 'bf_wache' },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz', group: 'bf_wache' },
@@ -286,8 +297,8 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'verwaltung', group: 'sg3' },
   { key: 'rd_dokumente', label: 'RD-Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'sg3' },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
-  { key: 'organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
-  { key: 'duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'organigramm', label: 'Organigramm BF', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'duty_times', label: 'Dienstplanung BF', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'create_personnel', label: 'Personal anlegen', icon: UserPlus, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, section: 'verwaltung', group: 'administration', adminOnly: true },
@@ -298,6 +309,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
 const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   // Linke Taskleiste: Einsatzdienst (UKK)
   { key: 'ukk_home', label: 'Startseite UKK', icon: Home, section: 'einsatz' },
+  { key: 'ukk_manual', label: 'Benutzerhandbuch', icon: BookOpen, section: 'einsatz' },
   { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz', group: 'ukk_rd' },
@@ -316,8 +328,8 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'ukk_docs' },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
-  { key: 'ukk_organigramm', label: 'Organigramm', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
-  { key: 'ukk_duty_times', label: 'Dienstzeiten', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'ukk_organigramm', label: 'Organigramm UKK', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'ukk_duty_times', label: 'Dienstplanung UKK', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung', group: 'administration' },
 ];
@@ -438,6 +450,11 @@ export default function App() {
     createDefaultOrganigrammState()
   );
   const [organigrammLoading, setOrganigrammLoading] = useState(false);
+  const [ukkOrganigramm, setUkkOrganigramm] = useState<UkkOrganigrammState>(() =>
+    createDefaultUkkOrganigrammState()
+  );
+  const [ukkOrganigrammLoading, setUkkOrganigrammLoading] = useState(false);
+  const [manualChapterId, setManualChapterId] = useState<string | null>(null);
   const [tacticalMapFw, setTacticalMapFw] = useState<TacticalMapState>(() =>
     createEmptyTacticalMap('fw')
   );
@@ -450,6 +467,7 @@ export default function App() {
   });
   const [weeklyDutyData, setWeeklyDutyData] = useState<WeeklyDutySummary | null>(null);
   const [weeklyDutyLoading, setWeeklyDutyLoading] = useState(false);
+  const [dutyScheduleRefreshSignal, setDutyScheduleRefreshSignal] = useState(0);
   const [dispatchAlarms, setDispatchAlarms] = useState<DispatchAlarm[]>([]);
   const [dispatchLoading, setDispatchLoading] = useState(false);
   const [activeFmeAlert, setActiveFmeAlert] = useState<{
@@ -1361,6 +1379,71 @@ export default function App() {
     }
   };
 
+  const refreshUkkOrganigramm = async (token: string, silent = false) => {
+    if (!silent) setUkkOrganigrammLoading(true);
+    try {
+      const res = await fetch('/api/ukk-organigramm', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { organigramm?: UkkOrganigrammState };
+      if (data.organigramm) setUkkOrganigramm(data.organigramm);
+    } catch {
+      // keep current state
+    } finally {
+      if (!silent) setUkkOrganigrammLoading(false);
+    }
+  };
+
+  const handleUpdateUkkOrganigrammSlot = async (
+    slotId: string,
+    payload: {
+      code: string;
+      roleTitle: string;
+      name: string;
+      vacant: boolean;
+      contact: OrgContactInfo;
+    }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!rpToken) return { ok: false, error: 'Nicht angemeldet.' };
+    try {
+      const res = await fetch(`/api/ukk-organigramm/slot/${encodeURIComponent(slotId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { organigramm?: UkkOrganigrammState; error?: string };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Änderungen konnten nicht gespeichert werden.' };
+      }
+      if (data.organigramm) setUkkOrganigramm(data.organigramm);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Netzwerkfehler beim Speichern.' };
+    }
+  };
+
+  const handleResetUkkOrganigramm = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!rpToken) return { ok: false, error: 'Nicht angemeldet.' };
+    try {
+      const res = await fetch('/api/ukk-organigramm/reset', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as { organigramm?: UkkOrganigrammState; error?: string };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Zurücksetzen fehlgeschlagen.' };
+      }
+      if (data.organigramm) setUkkOrganigramm(data.organigramm);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Netzwerkfehler beim Zurücksetzen.' };
+    }
+  };
+
   const buildIncidentSig = (inc: Incident, sqs: Squad[], lgs: IncidentLog[]) =>
     `${inc.id}::${JSON.stringify({ incident: inc, squads: sqs, logs: lgs })}`;
 
@@ -1549,6 +1632,8 @@ export default function App() {
       | 'bf_rd_roster:updated'
       | 'ukk_documents:updated'
       | 'organigramm:updated'
+      | 'ukk_organigramm:updated'
+      | 'duty_schedule:updated'
       | 'asu_state:updated'
       | 'sg1_files:updated'
       | 'sg1_ticker:updated'
@@ -1583,6 +1668,10 @@ export default function App() {
     } else if (eventType === 'organigramm:updated') {
       void refreshOrganigramm(rpToken, true);
       void refreshCurrentRpUser(rpToken);
+    } else if (eventType === 'ukk_organigramm:updated') {
+      void refreshUkkOrganigramm(rpToken, true);
+    } else if (eventType === 'duty_schedule:updated') {
+      setDutyScheduleRefreshSignal((n) => n + 1);
     } else if (eventType === 'asu_state:updated') {
       void refreshSharedAsuState(rpToken, true);
     } else if (eventType === 'sg1_files:updated') {
@@ -1627,6 +1716,7 @@ export default function App() {
     void refreshBfRdRoster(rpToken, false);
     void refreshUkkDocuments(rpToken, false);
     void refreshOrganigramm(rpToken, false);
+    void refreshUkkOrganigramm(rpToken, false);
     void refreshSharedAsuState(rpToken, false);
     const id = window.setInterval(() => {
       void refreshCurrentRpUser(rpToken);
@@ -3453,6 +3543,23 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
+  const openManualAtChapter = (chapterId?: string | null) => {
+    setManualChapterId(chapterId || null);
+    if (activePortal === 'ukk') {
+      selectUkkTab('ukk_manual');
+    } else {
+      selectTab('manual');
+    }
+  };
+
+  const handleJumpFromManual = (target: ManualJumpTarget) => {
+    if (target.portal === 'ukk') {
+      selectUkkTab(target.tab as UkkTab);
+    } else {
+      selectTab(target.tab as ActiveTab);
+    }
+  };
+
   useEffect(() => {
     const role = rpUser?.role;
     if (!role) return;
@@ -3812,23 +3919,26 @@ export default function App() {
               className="text-left group"
             >
               <div className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-amber-500 dark:group-hover:text-amber-400 transition-colors whitespace-nowrap leading-tight">
-                BF Köln · ASÜ
+                BF Verwaltung
               </div>
               <div className="text-[11px] font-medium text-amber-600 dark:text-amber-400/90 leading-tight mt-0.5">
-                Einsatzdienst
+                Berufsfeuerwehr Köln
               </div>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => selectUkkTab('ukk_home')}
-              className="text-left group"
+              className="flex items-center gap-2.5 text-left group min-w-0"
             >
-              <div className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-rose-500 dark:group-hover:text-rose-400 transition-colors leading-tight">
-                Unfallklinikum Köln
-              </div>
-              <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400 leading-tight mt-0.5">
-                Einsatzdienst · RD
+              <UkkLogo variant="mark" className="w-8 h-8 shrink-0" />
+              <div className="min-w-0">
+                <div className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-[#C8102E] dark:group-hover:text-rose-400 transition-colors leading-tight truncate">
+                  UKK Verwaltung
+                </div>
+                <div className="text-[11px] font-medium text-[#C8102E] dark:text-rose-400 leading-tight mt-0.5 truncate">
+                  Unfallkliniken Köln
+                </div>
               </div>
             </button>
           )}
@@ -3892,7 +4002,7 @@ export default function App() {
                 onClick={() => (activePortal === 'bf' ? selectTab('home') : selectUkkTab('ukk_home'))}
                 className="font-display text-base font-bold text-slate-900 dark:text-white"
               >
-                {activePortal === 'bf' ? 'BF Köln · ASÜ' : 'Unfallklinikum Köln'}
+                {activePortal === 'bf' ? 'BF Verwaltung' : 'UKK Verwaltung'}
               </button>
               <button
                 type="button"
@@ -3987,7 +4097,7 @@ export default function App() {
                   onClick={() => (activePortal === 'bf' ? selectTab('home') : selectUkkTab('ukk_home'))}
                   className="hover:text-slate-950 dark:hover:text-white transition-colors"
                 >
-                  {activePortal === 'bf' ? 'Startseite' : 'Unfallklinikum Köln'}
+                  {activePortal === 'bf' ? 'BF Verwaltung' : 'UKK Verwaltung'}
                 </button>
                 {((activePortal === 'bf' && activeTab !== 'home') ||
                   (activePortal === 'ukk' && ukkTab !== 'ukk_home')) && (
@@ -4073,6 +4183,20 @@ export default function App() {
               <span>{new Date(nowMs).toLocaleTimeString('de-DE')}</span>
               <button
                 type="button"
+                onClick={() => openManualAtChapter(null)}
+                title="Benutzerhandbuch & Schritt-für-Schritt-Anleitungen öffnen"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-sans font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  (activePortal === 'bf' && activeTab === 'manual') ||
+                  (activePortal === 'ukk' && ukkTab === 'ukk_manual')
+                    ? 'border-amber-500/70 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="hidden sm:inline">Handbuch</span>
+              </button>
+              <button
+                type="button"
                 onClick={toggleTheme}
                 title={theme === 'dark' ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'}
                 aria-label={theme === 'dark' ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'}
@@ -4108,13 +4232,13 @@ export default function App() {
             >
               {activePortal === 'bf' ? (
                 <>
-                  <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                  <span>Unfallklinikum Köln</span>
+                  <UkkLogo variant="mark" className="w-5 h-5 shrink-0" />
+                  <span>UKK Verwaltung</span>
                 </>
               ) : (
                 <>
                   <Building2 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>Berufsfeuerwehr Köln</span>
+                  <span>BF Verwaltung</span>
                 </>
               )}
             </button>
@@ -4166,7 +4290,8 @@ export default function App() {
             </div>
           )}
 
-          {activePortal === 'bf' ? (
+          {/* Live-Ticker & Nachrichten bewusst nur auf den Startseiten, damit Arbeitsansichten ruhig bleiben */}
+          {activePortal === 'bf' && activeTab === 'home' && (
             <div className="max-w-[1200px] w-full mx-auto px-6 grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
               <LiveEinsatzTickerBox
                 dispatchAlarms={dispatchAlarms}
@@ -4179,7 +4304,8 @@ export default function App() {
               />
               <WeltNewsBox />
             </div>
-          ) : (
+          )}
+          {activePortal === 'ukk' && ukkTab === 'ukk_home' && (
             <div className="max-w-[1200px] w-full mx-auto px-6">
               <WeltNewsBox />
             </div>
@@ -4243,6 +4369,38 @@ export default function App() {
             </div>
           )}
 
+          {/* Ruhige 1-Zeilen-Orientierungshilfe auf Unterseiten mit Direktsprung ins Benutzerhandbuch */}
+          {(() => {
+            const currentTabKey = activePortal === 'ukk' ? ukkTab : activeTab;
+            if (
+              currentTabKey === 'home' ||
+              currentTabKey === 'ukk_home' ||
+              currentTabKey === 'manual' ||
+              currentTabKey === 'ukk_manual'
+            ) {
+              return null;
+            }
+            const contextHelp = TAB_CONTEXT_HELP[currentTabKey];
+            if (!contextHelp) return null;
+            return (
+              <div className="no-print rounded-lg border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-600 dark:text-slate-300">{contextHelp.summary}</span>
+                <button
+                  type="button"
+                  onClick={() => openManualAtChapter(contextHelp.manualChapterId)}
+                  className={`inline-flex items-center gap-1.5 font-medium hover:underline whitespace-nowrap shrink-0 ${
+                    activePortal === 'ukk'
+                      ? 'text-[#C8102E] dark:text-rose-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Anleitung im Handbuch →</span>
+                </button>
+              </div>
+            );
+          })()}
+
           {activePortal === 'ukk' ? (
             <>
               {ukkTab === 'ukk_home' && (
@@ -4257,6 +4415,7 @@ export default function App() {
                   allClockedInUsers={clockedInUsers}
                   dutyLoading={dutyLoading}
                   rdRoster={rdRoster}
+                  ukkOrganigramm={ukkOrganigramm}
                   documentsCount={ukkDocuments.length}
                   onClockIn={(el) => void handleClockIn(el)}
                   onClockOut={() => void handleClockOut()}
@@ -4271,6 +4430,14 @@ export default function App() {
                     setActivePortal('bf');
                     setActiveTab('home');
                   }}
+                />
+              )}
+
+              {ukkTab === 'ukk_manual' && (
+                <UserManualView
+                  rpUser={rpUser}
+                  initialChapterId={manualChapterId}
+                  onJumpToFeature={handleJumpFromManual}
                 />
               )}
 
@@ -4330,13 +4497,13 @@ export default function App() {
               )}
 
               {ukkTab === 'ukk_organigramm' && (
-                <OrganigrammView
-                  organigramm={organigramm}
-                  loading={organigrammLoading}
+                <UkkOrganigrammView
+                  organigramm={ukkOrganigramm}
+                  loading={ukkOrganigrammLoading}
                   rpUser={rpUser}
-                  onUpdateSlot={handleUpdateOrganigrammSlot}
+                  onUpdateSlot={handleUpdateUkkOrganigrammSlot}
                   onResetOrganigramm={
-                    isAdminOrHigher(rpUser?.role) ? handleResetOrganigramm : undefined
+                    isAdminOrHigher(rpUser?.role) ? handleResetUkkOrganigramm : undefined
                   }
                 />
               )}
@@ -4470,6 +4637,10 @@ export default function App() {
                   squads={squads}
                   nowMs={nowMs}
                   currentUserId={rpUser?.id}
+                  rpUser={rpUser}
+                  rpToken={rpToken}
+                  registeredUsers={registeredUsers}
+                  scheduleRefreshSignal={dutyScheduleRefreshSignal}
                   isAdmin={isAdminOrHigher(rpUser?.role) && Boolean(rpToken)}
                   orgFilter="ukk"
                   onClockOutUser={
@@ -4539,6 +4710,14 @@ export default function App() {
               onOpenNewIncident={() => setShowNewIncidentModal(true)}
               onLoadDemoIncident={() => void handleLoadDemoIncident()}
               onOpenLogin={() => setShowLoginModal(true)}
+            />
+          )}
+
+          {activeTab === 'manual' && (
+            <UserManualView
+              rpUser={rpUser}
+              initialChapterId={manualChapterId}
+              onJumpToFeature={handleJumpFromManual}
             />
           )}
 
@@ -5076,6 +5255,10 @@ export default function App() {
               squads={squads}
               nowMs={nowMs}
               currentUserId={rpUser?.id}
+              rpUser={rpUser}
+              rpToken={rpToken}
+              registeredUsers={registeredUsers}
+              scheduleRefreshSignal={dutyScheduleRefreshSignal}
               isAdmin={isAdminOrHigher(rpUser?.role) && Boolean(rpToken)}
               orgFilter="bf"
               onClockOutUser={

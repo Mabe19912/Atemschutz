@@ -1,25 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Archive,
   ArrowRight,
   Award,
+  BadgeCheck,
   BellRing,
+  BookOpen,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Clock,
   Cloud,
   Droplets,
   FileArchive,
+  FileCheck2,
   FolderOpen,
   FolderPlus,
   Gauge,
+  GitFork,
   GraduationCap,
   HeartPulse,
   LogIn,
   LogOut,
   Map as MapIcon,
   Megaphone,
+  Network,
   Pencil,
   PhoneCall,
   Plus,
@@ -45,6 +53,7 @@ import {
   getUserRoleLabel,
   hasExamArchiveAccess,
   hasSg1Access,
+  hasSg2Access,
   isAdminOrHigher,
 } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
@@ -111,14 +120,20 @@ interface StartPageViewProps {
   onNavigate: (
     tab:
       | 'home'
+      | 'manual'
       | 'dispatch'
       | 'notrufabfrage'
       | 'lagekarte_fw'
       | 'lagekarte_rd'
+      | 'gefahrgut'
       | 'monitor'
       | 'logs'
       | 'personnel'
+      | 'organigramm'
       | 'vehicles'
+      | 'watch_roster'
+      | 'watch_roster_rd'
+      | 'todesfeststellung'
       | 'duty_times'
       | 'create_personnel'
       | 'create_vehicle'
@@ -129,6 +144,7 @@ interface StartPageViewProps {
       | 'sg1_ablage'
       | 'sg1_ticker'
       | 'urkundengenerator'
+      | 'befoerderungsurkunden'
       | 'archive'
       | 'admin'
   ) => void;
@@ -172,9 +188,33 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 }) => {
   const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
   const [logoutFeedback, setLogoutFeedback] = useState<string | null>(null);
+  const [quickArea, setQuickArea] = useState<
+    'core' | 'einsatz' | 'wache' | 'fachbereiche' | 'verwaltung'
+  >('core');
+  const [showOnboardingGuide, setShowOnboardingGuide] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('bf_koeln_hide_start_guide_v1') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const toggleOnboardingGuide = () => {
+    setShowOnboardingGuide((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('bf_koeln_hide_start_guide_v1', next ? '0' : '1');
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  };
+  const [showAllOrgsClockedIn, setShowAllOrgsClockedIn] = useState(false);
   const isAdmin = isAdminOrHigher(rpUser?.role) && Boolean(onClockOutUser || onForceLogoutUser);
   const visibleClockedInUsers =
-    isAdmin && Array.isArray(allClockedInUsers) ? allClockedInUsers : clockedInUsers;
+    isAdmin && showAllOrgsClockedIn && Array.isArray(allClockedInUsers)
+      ? allClockedInUsers
+      : clockedInUsers;
 
   const formatRunningShift = (clockedInAt?: string): string => {
     if (!clockedInAt) return '';
@@ -291,7 +331,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 Berufsfeuerwehr Domstadt Köln
               </div>
               <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-white tracking-tight leading-snug">
-                Leitstelle & ASÜ-Zentrale
+                BF Verwaltung
               </h1>
               <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
                 {rpUser
@@ -451,11 +491,11 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('pruefungen')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-sky-600/70 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sm font-semibold text-sky-800 dark:text-sky-100 transition-colors"
+            onClick={() => onNavigate('manual')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap"
           >
-            <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <span>Prüfungen</span>
+            <BookOpen className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>Benutzerhandbuch</span>
           </button>
 
           <DiscordButton label="Discord" />
@@ -536,20 +576,29 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               <div className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-200">
                 <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>
-                  Aktuell im Dienst eingestempelt:{' '}
+                  Aktuell im Dienst eingestempelt ({showAllOrgsClockedIn ? 'BF & UKK' : 'BF Köln'}):{' '}
                   <strong className="text-slate-900 dark:text-white font-mono tabular-nums">
                     {visibleClockedInUsers.length}
                   </strong>
                 </span>
               </div>
               {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('admin')}
-                  className="text-[11px] text-amber-800 dark:text-amber-300 hover:text-amber-200 underline underline-offset-2"
-                >
-                  Alle in Benutzerverwaltung verwalten →
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllOrgsClockedIn((v) => !v)}
+                    className="text-[11px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white underline underline-offset-2"
+                  >
+                    {showAllOrgsClockedIn ? 'Nur BF anzeigen' : 'Auch UKK anzeigen'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('admin')}
+                    className="text-[11px] text-amber-800 dark:text-amber-300 hover:text-amber-500 underline underline-offset-2"
+                  >
+                    Benutzerverwaltung →
+                  </button>
+                </div>
               )}
             </div>
 
@@ -630,6 +679,73 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
         )}
       </section>
 
+      {/* Ruhiger Einstiegs-Leitfaden für Neueinsteiger (ein- und ausblendbar) */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={toggleOnboardingGuide}
+            aria-expanded={showOnboardingGuide}
+            className="inline-flex items-center gap-2 text-left text-sm font-semibold text-slate-900 dark:text-white hover:text-amber-700 dark:hover:text-amber-400 transition-colors"
+          >
+            <BookOpen className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>Neu hier? So findest du dich in 3 Schritten zurecht</span>
+            {showOnboardingGuide ? (
+              <ChevronUp className="w-4 h-4 text-slate-400" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-400" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('manual')}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:underline whitespace-nowrap"
+          >
+            <span>Vollständiges Benutzerhandbuch öffnen</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {showOnboardingGuide && (
+          <div className="px-5 pb-5 pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="space-y-1">
+              <div className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
+                01. Dienst starten
+              </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Einstempeln nicht vergessen
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Klicke oben auf „Jetzt Einstempeln“. So läuft deine Dienstzeit mit und alle sehen, wer im Dienst ist.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <div className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
+                02. Fahrzeug besetzen
+              </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Aufsitzen für FME-Alarme
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Wähle direkt hier drunter dein Fahrzeug und klicke auf „Aufsitzen“ – oder trage dich in der Wacheinteilung ein.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <div className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
+                03. Klarer Aufbau
+              </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Links Einsatz · Rechts Verwaltung
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Links findest du Leitstelle, ASÜ &amp; Lagekarten. Rechts liegen Prüfungen, Sachgebiete (SG 1–3) &amp; Personal.
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Fahrzeug-Reiter (1-Klick Einsatzbereit & Besatzung) */}
       <StartPageVehicleTabs
         vehicles={vehicles}
@@ -689,360 +805,602 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
         </div>
       </section>
 
-      {/* Alle Funktionen mit einem Klick */}
-      <section className="space-y-3">
-        <h2 className="text-xs font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400">
-          Alle Funktionen — Direktzugriff mit einem Klick
-        </h2>
+      {/* Übersichtlicher Schnellzugriff nach Aufgabe (statt überladener 20-Karten-Wand) */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              Was möchtest du gerade tun?
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Wähle einen Aufgabenbereich – alle weiteren Funktionen findest du jederzeit in den Seitenleisten oder im Handbuch.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            {(
+              [
+                { id: 'core', label: 'Wichtigste' },
+                { id: 'einsatz', label: 'Einsatz & Lage' },
+                { id: 'wache', label: 'Wache & Personal' },
+                { id: 'fachbereiche', label: 'Schule & SG 1–3' },
+                { id: 'verwaltung', label: 'Verwaltung & Hilfe' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setQuickArea(tab.id)}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  quickArea === tab.id
+                    ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <button
-            type="button"
-            onClick={() => onNavigate('dispatch')}
-            className="text-left rounded-xl border border-red-600/50 bg-white dark:bg-slate-900 hover:border-red-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <BellRing className="w-4 h-4 text-red-600 dark:text-red-400" />
-                <span>Leitstelle & FME-Alarmierung</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Einsätze anlegen, Fahrzeuge disponieren und alle aufgesessenen Kräfte live per Funkmeldeempfänger alarmieren.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('notrufabfrage')}
-            className="text-left rounded-xl border border-red-600/40 bg-white dark:bg-slate-900 hover:border-red-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <PhoneCall className="w-4 h-4 text-red-600 dark:text-red-400" />
-                <span>Notrufabfrage (112)</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Standardisierte Notrufabfrage mit Klick-Fragen für alle Notfallbilder samt automatischem Alarm- und Fahrzeugvorschlag.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('pruefungen')}
-            className="text-left rounded-xl border border-sky-600/50 bg-white dark:bg-slate-900 hover:border-sky-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>Prüfungen & Theorie-Abnahme</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Theorieprüfungen wie BF-B4 Zugführer direkt online ablegen. Auswertung durch Admins und Sachgebiet 1.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-1" />
-          </button>
-
-          {hasSg1Access(rpUser?.role) && (
+          {quickArea === 'core' && (
             <>
               <button
                 type="button"
-                onClick={() => onNavigate('sg1_ticker')}
-                className="text-left rounded-xl border border-sky-500/60 bg-white dark:bg-slate-900 hover:border-sky-400 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('dispatch')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    <span>Update-Ticker SG 1</span>
+                    <BellRing className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Leitstelle &amp; FME-Alarmierung</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Interne Live-Updates, Termine &amp; wichtige Hinweise für Sachgebiet 1 erstellen, anpinnen &amp; verwalten (Inhaber, Superadmin, Admin &amp; SG 1).
+                    Einsätze anlegen, Fahrzeuge disponieren und alle aufgesessenen Kräfte live alarmieren.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
               <button
                 type="button"
-                onClick={() => onNavigate('pruefungen_bearbeiten')}
-                className="text-left rounded-xl border border-indigo-500/50 bg-white dark:bg-slate-900 hover:border-indigo-400 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('monitor')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Pencil className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span>Prüfungen bearbeiten</span>
+                    <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Atemschutztafel (ASÜ)</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Prüfungen, Antworten (Einzel-/Mehrfachauswahl), Punkteverteilung &amp; Google-Forms-Import direkt verwalten (Admins &amp; SG 1).
+                    Trupps im Innenangriff mit Zeit, Druckabfragen und Mayday live für alle Kollegen überwachen.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
               <button
                 type="button"
-                onClick={() => onNavigate('sg1_ablage')}
-                className="text-left rounded-xl border border-emerald-600/50 bg-white dark:bg-slate-900 hover:border-emerald-500 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('notrufabfrage')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <FolderOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>Dateiablage SG 1</span>
+                    <PhoneCall className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Notrufabfrage (112)</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Geschützte Ordnerstruktur für PDFs und Google-Links der Feuerwehrschule (nur Admins &amp; Mitarbeiter SG 1).
+                    Strukturierte Klick-Abfrage mit automatischem Stichwort- und Fahrzeugvorschlag.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
               <button
                 type="button"
-                onClick={() => onNavigate('urkundengenerator')}
-                className="text-left rounded-xl border border-amber-500/50 bg-white dark:bg-slate-900 hover:border-amber-400 p-5 transition-colors flex items-start justify-between gap-4"
+                onClick={() => onNavigate('watch_roster')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span>Urkundengenerator</span>
+                    <Network className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Wacheinteilung BF</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Lehrgangsurkunden der Feuerwehrschule direkt auf der Blanko-Vorlage ausfüllen &amp; exportieren (Admins &amp; Mitarbeiter SG 1).
+                    Funktionen und Einsatzfahrzeuge der Wachabteilung gemeinsam in Echtzeit besetzen.
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('pruefungen')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Prüfungen ablegen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Theorieprüfungen online schreiben (mit Ausbilder-Angabe) und eigene Ergebnisse ansehen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('manual')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <BookOpen className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Benutzerhandbuch &amp; Rollen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Alle Funktionen Schritt für Schritt erklärt – mit Suche, Direktsprung und PDF-Download.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
             </>
           )}
 
-          <button
-            type="button"
-            onClick={onOpenNewIncident}
-            className="text-left rounded-xl border border-amber-600/40 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <Plus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Neuen Einsatz eröffnen</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Einsatznummer, Stichwort (Feuer 1–5), Einsatzort und Funkkanal erfassen und DRAGER REGIS 300 Tafel starten.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('lagekarte_fw')}
-            className="text-left rounded-xl border border-amber-600/40 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <MapIcon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Lagekarte FW</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Weiße taktische Lagekarte für Führungsdienst & Feuerwehr mit DV-102-Zeichen, Fahrzeugen und Zeichenwerkzeugen.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('lagekarte_rd')}
-            className="text-left rounded-xl border border-red-600/40 bg-white dark:bg-slate-900 hover:border-red-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <HeartPulse className="w-4 h-4 text-red-600 dark:text-red-400" />
-                <span>Lagekarte RD</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Weiße Lagekarte für Rettungsdienst, LNA & OrgL mit mSTaRT-Triage (SK I–IV), BHP, Patientenablage und Rettungsmitteln.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('monitor')}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>DRAGER REGIS 300 Tafel</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Echtzeit-Überwachungstafel für bis zu 3 Trupps mit START-Timer, Trupp-Wechsel, Druckabfragen und Mayday-Alarm.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('logs')}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <ClipboardList className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Einsatz-Logbuch & Funk</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Zeitleiste aller Druckmeldungen, Statuswechsel und Funksprüche inklusive Protokoll-Export.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('personnel')}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <Users className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Personal & Geräte (G26.3)</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Eigenes Personal anlegen, G26.3-Tauglichkeit pflegen und registrierte RP-Einsatzkräfte einsehen.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('create_personnel')}
-            className="text-left rounded-xl border border-amber-600/40 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <UserPlus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Personal anlegen</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Neue Einsatzkräfte (AGT) mit Dienstgrad, Wache und G26.3 direkt anlegen.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('create_vehicle')}
-            className="text-left rounded-xl border border-amber-600/40 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <FolderPlus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Kfz anlegen</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Neue Einsatzfahrzeuge anlegen — erscheinen direkt als Reiter auf der Startseite und in der ASÜ-Tafel.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
-          </button>
-
-          {hasExamArchiveAccess(rpUser?.role) && (
-            <button
-              type="button"
-              onClick={() => onNavigate('pruefungsablage')}
-              className="text-left rounded-xl border border-violet-500/45 bg-white dark:bg-slate-900 hover:border-violet-400 p-5 transition-colors flex items-start justify-between gap-4"
-            >
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                  <FileArchive className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                  <span>Prüfungsablage</span>
+          {quickArea === 'einsatz' && (
+            <>
+              <button
+                type="button"
+                onClick={onOpenNewIncident}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Plus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Neuen ASÜ-Einsatz eröffnen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Einsatznummer, Stichwort und Funkkanal erfassen und die Überwachungstafel starten.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Exklusiv für Inhaber &amp; Superadmins: Alle abgelegten Prüfungen mit Namen und Ergebnis verwalten.
-                </p>
-              </div>
-              <ArrowRight className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-1" />
-            </button>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('lagekarte_fw')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <MapIcon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Lagekarte Feuerwehr</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Taktische Zeichen nach DV 102, Fahrzeuge und Einsatzabschnitte gemeinsam skizzieren.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('lagekarte_rd')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <HeartPulse className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Lagekarte Rettungsdienst</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    mSTaRT-Sichtung (SK I–IV), BHP, Patientenablage und Rettungsmittel für LNA/OrgL.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('gefahrgut')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Gefahrgutdatenbank (UN / ADR)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    2.350 BAM UN-Stoffe nachschlagen inkl. Gefahrzetteln, Tunnelcodes und GAMS-Regel.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('logs')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <ClipboardList className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Einsatz-Logbuch &amp; Funk</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Alle Druckmeldungen, Statuswechsel und Funksprüche chronologisch dokumentieren.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('archive')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Archiv &amp; FwDV-7-Rechner</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Abgeschlossene Einsatzprotokolle ansehen/drucken und Atemluft-Umkehrdruck berechnen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+            </>
           )}
 
-          {isAdminOrHigher(rpUser?.role) && (
-            <button
-              type="button"
-              onClick={() => onNavigate('create_user')}
-              className="text-left rounded-xl border border-amber-600/40 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
-            >
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                  <UserPlus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>Benutzer anlegen (Admin)</span>
+          {quickArea === 'wache' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('watch_roster')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Network className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Wacheinteilung BF</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Löschzug und Sonderfahrzeuge der Wachabteilung strukturiert besetzen.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Nur für Administratoren: Neue RP-Benutzerkonten direkt anlegen und Rollen zuweisen.
-                </p>
-              </div>
-              <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-1" />
-            </button>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('watch_roster_rd')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <HeartPulse className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Wacheinteilung RD (FW 2)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Florian Köln 2 RTW 1–4, 2 NEF 1–2, 2 ITW 1 und 2 KTW 1 direkt besetzen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('vehicles')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Truck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Fahrzeuge ({vehicles.length})</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Alle Einsatzfahrzeuge der Wache verwalten, bearbeiten und Status pflegen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('personnel')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Users className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Personal &amp; Geräte (G26.3)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Personalstamm, Atemschutztauglichkeit (G26.3) und Einsatzkräfte verwalten.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('organigramm')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <GitFork className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Organigramm &amp; Kontakte</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Ansprechpartner in Amtsleitung, Höherem Dienst und Sachgebieten SG 1–3 finden.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('duty_times')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Dienstplanung &amp; Dienstzeiten BF</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    BF-Wachabteilungen (Mo–So), eingestempelte BF-Kräfte und Wochen- &amp; Atemschutzzeiten.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+            </>
           )}
 
-          <button
-            type="button"
-            onClick={() => onNavigate('vehicles')}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <Truck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Fahrzeuge ({vehicles.length})</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Eigene Fahrzeuge der Feuerwache anlegen, bearbeiten und direkt im Dropdown der ASÜ-Tafel nutzen.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('archive')}
-            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-          >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Archiv & FwDV-7-Rechner</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Abgeschlossene Einsätze prüfen und Luftvorrat sowie Umkehrdruck nach Atemminutenvolumen berechnen.
-              </p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-          </button>
-
-          {isAdminOrHigher(rpUser?.role) && (
-            <button
-              type="button"
-              onClick={() => onNavigate('admin')}
-              className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-700 p-5 transition-colors flex items-start justify-between gap-4"
-            >
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                  <Shield className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>Benutzerverwaltung</span>
+          {quickArea === 'fachbereiche' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('pruefungen')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Prüfungen (Alle)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Online-Prüfungen ablegen (Ausbilder-Pflichtfeld) und eigene Ergebnisse einsehen.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  RP-Benutzerkonten anlegen, Berechtigungen prüfen oder Zugänge verwalten.
-                </p>
-              </div>
-              <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-            </button>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              {hasSg1Access(rpUser?.role) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('sg1_ticker')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Update-Ticker SG 1</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Interne SG-1-Updates posten, anpinnen und verwalten (Inhaber, Superadmin, Admin, SG 1).
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('pruefungen_bearbeiten')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Pencil className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span>Prüfungen bearbeiten (SG 1)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Fragen, Mehrfachauswahl, Punkteverteilung, Google-Forms-Import und Auswertung.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('sg1_ablage')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <FolderOpen className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span>Dateiablage SG 1</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Geschützte Ordner für Lehrgangs-PDFs und Google-Links der Feuerwehrschule.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('urkundengenerator')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span>Urkundengenerator (SG 1)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Lehrgangsurkunden ausfüllen und als PDF oder PNG exportieren.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+                </>
+              )}
+
+              {hasExamArchiveAccess(rpUser?.role) && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('pruefungsablage')}
+                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <FileArchive className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                      <span>Prüfungsablage &amp; PDF</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      Exklusiv Inhaber &amp; Superadmin: Ergebnisse prüfen, Korrektur bearbeiten &amp; PDF laden.
+                    </p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                </button>
+              )}
+
+              {hasSg2Access(rpUser?.role) && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('befoerderungsurkunden')}
+                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <BadgeCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <span>Urkunden &amp; Zulassungen (SG 2)</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      Beförderungsurkunden, Verdienstabzeichen &amp; Zulassungsbescheinigungen erstellen.
+                    </p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('todesfeststellung')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <FileCheck2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                    <span>SG 3 · Todesfeststellung &amp; RD</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Rettungsdienst-Checkliste, Todeszeichen-Regeln und SG-3-Dokumente auf der BF-Seite.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+            </>
+          )}
+
+          {quickArea === 'verwaltung' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('manual')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <BookOpen className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Benutzerhandbuch (inkl. PDF)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Komplette Erklärung aller Funktionen, Rollen-Übersicht und DIN-A4-PDF-Export.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('create_personnel')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <UserPlus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Personal anlegen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Neue Einsatzkräfte (AGT) mit Dienstgrad, Wache und G26.3-Datum anlegen.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('create_vehicle')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <FolderPlus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>Kfz anlegen</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Neue Einsatzfahrzeuge erstellen – erscheinen sofort auf der Startseite &amp; ASÜ-Tafel.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              {isAdminOrHigher(rpUser?.role) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('create_user')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <UserPlus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span>Benutzer anlegen (Admin)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Neue RP-Benutzerkonten anlegen und direkt Rollen (SG 1–3, Admin) zuweisen.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('admin')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Shield className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span>Benutzerverwaltung</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Konten, Rollen, Passwörter und vergessene Dienstzeiten zentral verwalten.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+                </>
+              )}
+            </>
           )}
         </div>
       </section>
