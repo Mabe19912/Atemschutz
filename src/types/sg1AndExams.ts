@@ -244,6 +244,31 @@ export function createDefaultSg1Repository(): Sg1RepositoryState {
 }
 
 // ============================================================
+// SG 1 Update-Ticker (nur Inhaber, Superadmin, Admin & Mitarbeiter SG 1)
+// ============================================================
+
+export type Sg1TickerCategory = 'info' | 'wichtig' | 'pruefung' | 'ausbildung';
+
+export interface Sg1TickerEntry {
+  id: string;
+  title: string;
+  message: string;
+  category: Sg1TickerCategory;
+  pinned: boolean;
+  isActive: boolean;
+  authorId: string;
+  authorName: string;
+  authorRank: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Sg1TickerState {
+  items: Sg1TickerEntry[];
+  updatedAt: string;
+}
+
+// ============================================================
 // Prüfungen & Auswertung (orientiert an BF-B4 Prüfung Zugführer)
 // ============================================================
 

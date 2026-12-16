@@ -7,7 +7,7 @@ export interface AppUpdateEntry {
 }
 
 export const APP_UPDATES_META = {
-  version: 'Update 15.12.2026',
+  version: 'Update 16.12.2026',
   label: 'BF Köln & Unfallklinikum Köln',
 };
 
@@ -17,18 +17,32 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
-    id: 'pruefungen-upgrade-ausbilder-mehrfachauswahl',
+    id: 'sg1-update-ticker-live',
     accent: 'sky',
-    title: 'Prüfungen & Auswertung (alle Kollegen):',
+    title: 'SG 1 Update-Ticker (Inhaber, Superadmin, Admin & SG 1):',
     description:
-      'Prüfungen für alle sichtbar mit Ausbilder-Pflichtfeld, Mehrfachauswahl (mehrere richtige Antworten), frei definierbaren Punkten pro Frage, Pflicht-Prüferkontrolle bei Freitexten, 50 %-Bestehensgrenze sowie komplettem Einzel-Ergebnis in der geschützten Prüfungsablage',
+      'Neuer geschützter Live-Ticker ganz oben im Kopfbereich, in der SG-1-Taskleiste sowie auf den Startseiten – Updates posten, anpinnen & verwalten exklusiv für berechtigte Rollen',
+  },
+  {
+    id: 'pruefungsablage-korrektur-pdf',
+    accent: 'emerald',
+    title: 'Prüfungsablage · Korrektur & PDF-Download (Inhaber & Superadmin):',
+    description:
+      'Abgeschlossene Korrekturen können ausschließlich von Inhaber & Superadmin in der Prüfungsablage bearbeitet werden; vollständiger DIN-A4-PDF-Export mit allen Daten nach Korrektur',
+  },
+  {
+    id: 'pruefungen-upgrade-ausbilder-mehrfachauswahl',
+    accent: 'amber',
+    title: 'Prüfungen für alle & „Prüfungen bearbeiten“ (SG 1):',
+    description:
+      'Ausbilder-Pflichtfeld, Mehrfachauswahl, frei definierbare Punkte pro Frage, Prüfer-Kontrolle bei Freitexten, 50 %-Grenze & eigener Taskleisten-Punkt „Prüfungen bearbeiten“ für SG 1',
   },
   {
     id: 'bf-sg3-und-wacheinteilung-rd',
     accent: 'rose',
-    title: 'SG 3 zurück bei BF Köln & Wacheinteilung RD:',
+    title: 'SG 3 bei BF Köln, Wacheinteilung RD & Kaffeezähler-Explosion:',
     description:
-      'Sachgebiet 3 (Rettungsdienst) wieder auf der Feuerwehrseite inkl. neuer Wacheinteilung RD auf der BF-Taskleiste (Florian Köln 2 RTW 1–4, 2 NEF 1–2, 2 ITW 1 & 2 KTW 1)',
+      'SG 3 & Wacheinteilung RD (Florian Köln 2 RTW 1–4, 2 NEF 1–2, 2 ITW 1) auf der BF-Seite sowie Kaffeetassen-Explosion inkl. Audio bei 50 & 100 Tassen',
   },
   {
     id: 'live-asu-und-neue-fahrzeuge',

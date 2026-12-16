@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   FileArchive,
+  FileDown,
   Pencil,
   Plus,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   type ExamArchiveEntry,
   type ExamArchiveResult,
 } from '../types/sg1AndExams';
+import { downloadExamProtocolPdf } from '../utils/examPdfExport';
 import type { DutyUser, RpUser } from './RpLoginModal';
 
 interface ExamArchiveViewProps {
@@ -100,6 +102,16 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [selectedDetailEntry, setSelectedDetailEntry] = useState<ExamArchiveEntry | null>(null);
+
+  // In-modal correction editing (STRICTLY Inhaber & Superadmin)
+  const [isEditingCorrection, setIsEditingCorrection] = useState(false);
+  const [corrPointsMap, setCorrPointsMap] = useState<Record<string, string>>({});
+  const [corrNotesMap, setCorrNotesMap] = useState<Record<string, string>>({});
+  const [corrOverallNote, setCorrOverallNote] = useState('');
+  const [corrInstructorName, setCorrInstructorName] = useState('');
+  const [corrExaminerName, setCorrExaminerName] = useState('');
+  const [savingCorrection, setSavingCorrection] = useState(false);
+  const [corrError, setCorrError] = useState<string | null>(null);
 
   const loadArchive = useCallback(
     async (silent = false) => {
@@ -215,6 +227,126 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
     setNotes(entry.notes || '');
     setError(null);
     setShowModal(true);
+  };
+
+  const openDetailModal = (entry: ExamArchiveEntry, startEdit = false) => {
+    setSelectedDetailEntry(entry);
+    const ptsMap: Record<string, string> = {};
+    const notesMap: Record<string, string> = {};
+    for (const qr of entry.questionResults || []) {
+      ptsMap[qr.questionId] =
+        qr.awardedPoints !== null && qr.awardedPoints !== undefined
+          ? String(qr.awardedPoints)
+          : '';
+      notesMap[qr.questionId] = qr.graderNote || '';
+    }
+    setCorrPointsMap(ptsMap);
+    setCorrNotesMap(notesMap);
+    setCorrOverallNote(entry.notes || '');
+    setCorrInstructorName(entry.instructorName || '');
+    setCorrExaminerName(entry.examinerName || rpUser.rpName);
+    setCorrError(null);
+    setIsEditingCorrection(startEdit && canAccess);
+  };
+
+  const liveCorrTotals = useMemo(() => {
+    if (!selectedDetailEntry || !selectedDetailEntry.questionResults?.length) {
+      return {
+        total: selectedDetailEntry?.totalPoints ?? 0,
+        max: selectedDetailEntry?.maxPoints ?? 0,
+        pct: selectedDetailEntry?.percentage ?? 0,
+        writtenUngradedCount: 0,
+      };
+    }
+    let total = 0;
+    let max = 0;
+    let writtenUngradedCount = 0;
+    for (const qr of selectedDetailEntry.questionResults) {
+      const qMax = Math.max(0, Number(qr.maxPoints) || 0);
+      max += qMax;
+      const raw = (corrPointsMap[qr.questionId] || '').trim();
+      const parsed = raw === '' ? null : Number(raw);
+      const isWritten = qr.type === 'short_text' || qr.type === 'long_text';
+      if (isWritten && qMax > 0 && (parsed === null || !Number.isFinite(parsed))) {
+        writtenUngradedCount += 1;
+      }
+      if (parsed !== null && Number.isFinite(parsed)) {
+        total += Math.max(0, Math.min(qMax, Math.round(parsed * 2) / 2));
+      }
+    }
+    const roundedTotal = Math.round(total * 2) / 2;
+    const pct = max > 0 ? Math.round((roundedTotal / max) * 1000) / 10 : 0;
+    return { total: roundedTotal, max, pct, writtenUngradedCount };
+  }, [selectedDetailEntry, corrPointsMap]);
+
+  const handleSaveCorrection = async (targetResult: ExamArchiveResult) => {
+    if (!selectedDetailEntry || !canAccess) return;
+    if (
+      (targetResult === 'passed' || targetResult === 'failed') &&
+      liveCorrTotals.writtenUngradedCount > 0
+    ) {
+      setCorrError(
+        `Bitte vergib für alle ${liveCorrTotals.writtenUngradedCount} schriftlichen Fragen Punkte, bevor du Bestanden oder Nicht bestanden speicherst.`
+      );
+      return;
+    }
+
+    setSavingCorrection(true);
+    setCorrError(null);
+    try {
+      const questionResultsPayload = (selectedDetailEntry.questionResults || []).map((qr) => {
+        const raw = (corrPointsMap[qr.questionId] || '').trim();
+        const parsed = raw === '' ? null : Number(raw);
+        return {
+          questionId: qr.questionId,
+          awardedPoints: parsed !== null && Number.isFinite(parsed) ? parsed : null,
+          graderNote: (corrNotesMap[qr.questionId] || '').trim(),
+        };
+      });
+
+      const res = await fetch(
+        `/api/exam-archive/${encodeURIComponent(selectedDetailEntry.id)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${rpToken}`,
+          },
+          body: JSON.stringify({
+            result: targetResult,
+            notes: corrOverallNote.trim(),
+            instructorName: corrInstructorName.trim(),
+            examinerName: corrExaminerName.trim() || rpUser.rpName,
+            questionResults: questionResultsPayload,
+          }),
+        }
+      );
+      const data = (await res.json()) as {
+        entry?: ExamArchiveEntry;
+        entries?: ExamArchiveEntry[];
+        error?: string;
+      };
+      if (!res.ok || !data.entry) {
+        setCorrError(data.error || 'Korrektur konnte nicht gespeichert werden.');
+        return;
+      }
+      if (Array.isArray(data.entries)) {
+        setEntries(data.entries);
+      } else {
+        setEntries((prev) =>
+          prev.map((item) => (item.id === data.entry!.id ? data.entry! : item))
+        );
+      }
+      openDetailModal(data.entry, false);
+      setNotice(
+        `Korrektur für „${data.entry.candidateName}“ aktualisiert (${getResultLabel(data.entry.result)}). PDF steht zum Download bereit.`
+      );
+      window.setTimeout(() => setNotice(null), 4000);
+    } catch {
+      setCorrError('Netzwerkfehler beim Speichern der Korrektur.');
+    } finally {
+      setSavingCorrection(false);
+    }
   };
 
   const handleCandidateSelect = (val: string) => {
@@ -638,13 +770,26 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setSelectedDetailEntry(entry)}
+                            onClick={() => openDetailModal(entry, false)}
                             aria-label={`Alle Ergebnisse von ${entry.candidateName} anzeigen`}
                             className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
                           >
                             <Eye className="h-3 w-3" />
                             Ergebnisse{entry.questionResults?.length ? ` (${entry.questionResults.length})` : ''}
                           </button>
+
+                          {(entry.result === 'passed' || entry.result === 'failed') && (
+                            <button
+                              type="button"
+                              onClick={() => downloadExamProtocolPdf(entry)}
+                              aria-label={`Prüfung von ${entry.candidateName} als PDF herunterladen`}
+                              title="Vollständiges Prüfungsprotokoll als PDF herunterladen"
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/60 whitespace-nowrap shrink-0"
+                            >
+                              <FileDown className="h-3 w-3" />
+                              PDF
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -944,14 +1089,16 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
         </div>
       )}
 
-      {/* Modal: Vollständige Prüfungsergebnisse ansehen */}
+      {/* Modal: Vollständige Prüfungsergebnisse ansehen & Korrektur bearbeiten (nur Inhaber & Superadmin) */}
       {selectedDetailEntry && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
           <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden my-auto">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-6 py-4">
               <div className="min-w-0">
                 <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                  Prüfungsablage · Vollständige Ergebnisse · {selectedDetailEntry.examTitle}
+                  Prüfungsablage ·{' '}
+                  {isEditingCorrection ? 'Korrektur bearbeiten (Inhaber / Superadmin)' : 'Vollständige Ergebnisse'}{' '}
+                  · {selectedDetailEntry.examTitle}
                 </div>
                 <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white mt-0.5">
                   {selectedDetailEntry.candidateName}
@@ -988,34 +1135,56 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
 
               <div className="flex items-center gap-3 shrink-0">
                 <div className="text-right font-mono tabular-nums">
-                  {selectedDetailEntry.totalPoints !== null &&
-                  selectedDetailEntry.totalPoints !== undefined &&
-                  selectedDetailEntry.maxPoints !== null &&
-                  selectedDetailEntry.maxPoints !== undefined ? (
-                    <div className="text-base font-bold text-slate-900 dark:text-white">
-                      {selectedDetailEntry.totalPoints} / {selectedDetailEntry.maxPoints} Pkt.
-                    </div>
-                  ) : null}
-                  <div
-                    className={`text-xs font-semibold ${
-                      selectedDetailEntry.result === 'passed'
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : selectedDetailEntry.result === 'failed'
-                        ? 'text-red-600 dark:text-red-400'
-                        : 'text-amber-700 dark:text-amber-300'
-                    }`}
-                  >
-                    {getResultLabel(selectedDetailEntry.result)}
-                    {selectedDetailEntry.percentage !== null &&
-                    selectedDetailEntry.percentage !== undefined
-                      ? ` · ${selectedDetailEntry.percentage} % (Grenze: ${selectedDetailEntry.passPercentage ?? 50} %)`
-                      : ''}
-                  </div>
+                  {isEditingCorrection && selectedDetailEntry.questionResults?.length ? (
+                    <>
+                      <div className="text-base font-bold text-slate-900 dark:text-white">
+                        {liveCorrTotals.total} / {liveCorrTotals.max} Pkt.
+                      </div>
+                      <div
+                        className={`text-xs font-semibold ${
+                          liveCorrTotals.pct >= (selectedDetailEntry.passPercentage ?? 50)
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-red-600 dark:text-red-400'
+                        }`}
+                      >
+                        {liveCorrTotals.pct} % (Grenze: {selectedDetailEntry.passPercentage ?? 50} %)
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {selectedDetailEntry.totalPoints !== null &&
+                      selectedDetailEntry.totalPoints !== undefined &&
+                      selectedDetailEntry.maxPoints !== null &&
+                      selectedDetailEntry.maxPoints !== undefined ? (
+                        <div className="text-base font-bold text-slate-900 dark:text-white">
+                          {selectedDetailEntry.totalPoints} / {selectedDetailEntry.maxPoints} Pkt.
+                        </div>
+                      ) : null}
+                      <div
+                        className={`text-xs font-semibold ${
+                          selectedDetailEntry.result === 'passed'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : selectedDetailEntry.result === 'failed'
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-amber-700 dark:text-amber-300'
+                        }`}
+                      >
+                        {getResultLabel(selectedDetailEntry.result)}
+                        {selectedDetailEntry.percentage !== null &&
+                        selectedDetailEntry.percentage !== undefined
+                          ? ` · ${selectedDetailEntry.percentage} % (Grenze: ${selectedDetailEntry.passPercentage ?? 50} %)`
+                          : ''}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setSelectedDetailEntry(null)}
+                  onClick={() => {
+                    setIsEditingCorrection(false);
+                    setSelectedDetailEntry(null);
+                  }}
                   className="rounded-lg p-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white"
                 >
                   <X className="h-4 w-4" />
@@ -1024,19 +1193,45 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-              {/* Metadaten-Leiste: Ausbilder, Prüfer & Vermerk */}
+              {corrError && (
+                <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-200">
+                  {corrError}
+                </div>
+              )}
+
+              {/* Metadaten-Leiste: Ausbilder, Prüfer & Quelle */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 text-xs">
                 <div>
                   <div className="text-slate-500 dark:text-slate-400">Ausbilder</div>
-                  <div className="mt-0.5 font-semibold text-slate-900 dark:text-white">
-                    {selectedDetailEntry.instructorName || '—'}
-                  </div>
+                  {isEditingCorrection && canAccess ? (
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={corrInstructorName}
+                      onChange={(e) => setCorrInstructorName(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
+                    />
+                  ) : (
+                    <div className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                      {selectedDetailEntry.instructorName || '—'}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div className="text-slate-500 dark:text-slate-400">Prüfer</div>
-                  <div className="mt-0.5 font-semibold text-slate-900 dark:text-white">
-                    {selectedDetailEntry.examinerName || 'Noch nicht ausgewertet'}
-                  </div>
+                  {isEditingCorrection && canAccess ? (
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={corrExaminerName}
+                      onChange={(e) => setCorrExaminerName(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
+                    />
+                  ) : (
+                    <div className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                      {selectedDetailEntry.examinerName || 'Noch nicht ausgewertet'}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div className="text-slate-500 dark:text-slate-400">Quelle</div>
@@ -1048,11 +1243,27 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                 </div>
               </div>
 
-              {selectedDetailEntry.notes && (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-4 py-3 text-xs text-slate-800 dark:text-slate-200">
-                  <span className="font-semibold">Gesamtkommentar / Vermerk: </span>
-                  {selectedDetailEntry.notes}
+              {isEditingCorrection && canAccess ? (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    Gesamtkommentar / Vermerk
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={1000}
+                    value={corrOverallNote}
+                    onChange={(e) => setCorrOverallNote(e.target.value)}
+                    placeholder="Optionaler Vermerk zur Korrektur…"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
+                  />
                 </div>
+              ) : (
+                selectedDetailEntry.notes && (
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-4 py-3 text-xs text-slate-800 dark:text-slate-200">
+                    <span className="font-semibold">Gesamtkommentar / Vermerk: </span>
+                    {selectedDetailEntry.notes}
+                  </div>
+                )
               )}
 
               {/* Alle Einzelfragen & Antworten */}
@@ -1080,7 +1291,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                           </h4>
                         </div>
 
-                        {qr.maxPoints > 0 && (
+                        {qr.maxPoints > 0 && !isEditingCorrection && (
                           <span
                             className={`font-mono text-xs font-bold tabular-nums ${
                               qr.awardedPoints === null
@@ -1093,6 +1304,11 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                             }`}
                           >
                             {qr.awardedPoints === null ? 'Offen' : `${qr.awardedPoints} / ${qr.maxPoints} Pkt.`}
+                          </span>
+                        )}
+                        {qr.maxPoints > 0 && isEditingCorrection && (
+                          <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                            max. {qr.maxPoints} Pkt.
                           </span>
                         )}
                       </div>
@@ -1111,11 +1327,73 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                         </div>
                       )}
 
-                      {qr.graderNote && (
-                        <div className="rounded-lg border border-amber-300 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/25 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200">
-                          <span className="font-semibold">Prüfer-Hinweis: </span>
-                          {qr.graderNote}
+                      {isEditingCorrection && canAccess && qr.maxPoints > 0 ? (
+                        <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                              Punkte:
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={qr.maxPoints}
+                              step={0.5}
+                              value={corrPointsMap[qr.questionId] ?? ''}
+                              onChange={(e) =>
+                                setCorrPointsMap((prev) => ({
+                                  ...prev,
+                                  [qr.questionId]: e.target.value,
+                                }))
+                              }
+                              className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCorrPointsMap((prev) => ({
+                                  ...prev,
+                                  [qr.questionId]: String(qr.maxPoints),
+                                }))
+                              }
+                              className="rounded border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
+                            >
+                              Voll ({qr.maxPoints})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCorrPointsMap((prev) => ({
+                                  ...prev,
+                                  [qr.questionId]: '0',
+                                }))
+                              }
+                              className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
+                            >
+                              0
+                            </button>
+                          </div>
+
+                          <input
+                            type="text"
+                            maxLength={400}
+                            value={corrNotesMap[qr.questionId] || ''}
+                            onChange={(e) =>
+                              setCorrNotesMap((prev) => ({
+                                ...prev,
+                                [qr.questionId]: e.target.value,
+                              }))
+                            }
+                            placeholder="Optionaler Prüfer-Hinweis zu dieser Frage…"
+                            className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                          />
                         </div>
+                      ) : (
+                        qr.graderNote && (
+                          <div className="rounded-lg border border-amber-300 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/25 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200">
+                            <span className="font-semibold">Prüfer-Hinweis: </span>
+                            {qr.graderNote}
+                          </div>
+                        )
                       )}
                     </div>
                   ))}
@@ -1127,14 +1405,78 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-6 py-3.5">
-              <button
-                type="button"
-                onClick={() => setSelectedDetailEntry(null)}
-                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
-              >
-                Schließen
-              </button>
+            <div className="flex flex-col gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-6 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isEditingCorrection
+                  ? 'Korrektur-Bearbeitung exklusiv für Inhaber & Superadmin · Änderungen werden direkt synchronisiert.'
+                  : 'Nur Inhaber & Superadmin können abgeschlossene Korrekturen in der Prüfungsablage bearbeiten.'}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                {isEditingCorrection && canAccess ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={savingCorrection}
+                      onClick={() => openDetailModal(selectedDetailEntry, false)}
+                      className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      Abbrechen
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingCorrection || liveCorrTotals.writtenUngradedCount > 0}
+                      onClick={() => void handleSaveCorrection('failed')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-45"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Nicht bestanden speichern
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingCorrection || liveCorrTotals.writtenUngradedCount > 0}
+                      onClick={() => void handleSaveCorrection('passed')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-45"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Bestanden speichern
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {canAccess && (selectedDetailEntry.questionResults?.length ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openDetailModal(selectedDetailEntry, true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 dark:border-amber-600/70 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Korrektur bearbeiten
+                      </button>
+                    )}
+
+                    {(selectedDetailEntry.result === 'passed' ||
+                      selectedDetailEntry.result === 'failed') && (
+                      <button
+                        type="button"
+                        onClick={() => downloadExamProtocolPdf(selectedDetailEntry)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-500"
+                      >
+                        <FileDown className="h-3.5 w-3.5" />
+                        Als PDF herunterladen
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDetailEntry(null)}
+                      className="rounded-lg bg-slate-200 dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-900 dark:text-white hover:bg-slate-300 dark:hover:bg-slate-700"
+                    >
+                      Schließen
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>

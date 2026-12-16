@@ -53,6 +53,9 @@ import {
   type Sg1FileItem,
   type Sg1Folder,
   type Sg1RepositoryState,
+  type Sg1TickerCategory,
+  type Sg1TickerEntry,
+  type Sg1TickerState,
   type UserRole,
 } from './src/types/sg1AndExams.ts';
 
@@ -61,6 +64,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const ROOT_DIR = import.meta.dirname;
 const SG1_FILES_DIR = path.resolve(ROOT_DIR, 'server-assets', 'sg1-files');
 const SG1_REPO_META_KEY = 'sg1_file_repository';
+const SG1_TICKER_META_KEY = 'sg1_ticker_state';
 const EXAMS_DEF_META_KEY = 'bf_exams_definitions';
 const EXAMS_SUBMISSIONS_META_KEY = 'bf_exams_submissions';
 const EXAM_ARCHIVE_META_KEY = 'bf_exam_archive_entries';
@@ -5439,6 +5443,228 @@ async function startServer() {
   );
 
   // ============================================================
+  // SG 1 Update-Ticker (streng nur Inhaber, Superadmin, Admin & Mitarbeiter SG 1)
+  // ============================================================
+
+  const normalizeSg1TickerCategory = (raw: unknown): Sg1TickerCategory => {
+    if (raw === 'wichtig' || raw === 'pruefung' || raw === 'ausbildung' || raw === 'info') {
+      return raw;
+    }
+    return 'info';
+  };
+
+  const sortSg1TickerItems = (items: Sg1TickerEntry[]): Sg1TickerEntry[] =>
+    [...items].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+  const loadSg1TickerState = async (): Promise<Sg1TickerState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(SG1_TICKER_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<Sg1TickerState>;
+        if (Array.isArray(parsed.items)) {
+          const validItems: Sg1TickerEntry[] = parsed.items
+            .filter(
+              (item): item is Sg1TickerEntry =>
+                Boolean(item) &&
+                typeof item.id === 'string' &&
+                typeof item.message === 'string' &&
+                item.message.trim().length > 0
+            )
+            .map((item) => ({
+              id: item.id,
+              title: typeof item.title === 'string' ? item.title.trim().slice(0, 100) : '',
+              message: item.message.trim().slice(0, 400),
+              category: normalizeSg1TickerCategory(item.category),
+              pinned: Boolean(item.pinned),
+              isActive: item.isActive !== false,
+              authorId: typeof item.authorId === 'string' ? item.authorId : '',
+              authorName: typeof item.authorName === 'string' ? item.authorName : 'SG 1',
+              authorRank: typeof item.authorRank === 'string' ? item.authorRank : '',
+              createdAt:
+                typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+              updatedAt:
+                typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
+            }));
+          return {
+            items: sortSg1TickerItems(validItems),
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+          };
+        }
+      } catch {
+        // fall through to empty state
+      }
+    }
+    if (raw === null || raw === undefined) {
+      const nowIso = new Date().toISOString();
+      const initialState: Sg1TickerState = {
+        items: [
+          {
+            id: 'sg1_t_welcome_initial',
+            title: 'SG 1 Update-Ticker aktiv',
+            message:
+              'Interne Meldungen für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 erscheinen hier live. Neue Updates direkt über „+ Update“ oder unter Verwaltung → SG 1 posten.',
+            category: 'info',
+            pinned: true,
+            isActive: true,
+            authorId: 'system',
+            authorName: 'Sachgebiet 1 · Feuerwehrschule',
+            authorRank: '',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+        ],
+        updatedAt: nowIso,
+      };
+      await store.setMeta(SG1_TICKER_META_KEY, JSON.stringify(initialState));
+      return initialState;
+    }
+    return { items: [], updatedAt: '' };
+  };
+
+  const saveSg1TickerState = async (state: Sg1TickerState) => {
+    const store = await ensureStore();
+    state.items = sortSg1TickerItems(state.items).slice(0, 80);
+    state.updatedAt = new Date().toISOString();
+    await store.setMeta(SG1_TICKER_META_KEY, JSON.stringify(state));
+    // Signal-only broadcast (no message payload over WS so unauthorized clients never receive SG 1 content)
+    broadcastEvent({ type: 'sg1_ticker:updated' });
+  };
+
+  app.get(
+    '/api/sg1-ticker',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        res.setHeader('Cache-Control', 'no-store');
+        const ticker = await loadSg1TickerState();
+        res.json({ ticker });
+      } catch (error) {
+        console.error('SG1 ticker load error:', error);
+        res.status(500).json({ error: 'SG 1 Update-Ticker konnte nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/sg1-ticker',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const title =
+          typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+        const message =
+          typeof body.message === 'string'
+            ? body.message.replace(/\s+/g, ' ').trim().slice(0, 400)
+            : '';
+        if (message.length < 2) {
+          res.status(400).json({ error: 'Bitte gib eine Update-Meldung mit mindestens 2 Zeichen ein.' });
+          return;
+        }
+        const category = normalizeSg1TickerCategory(body.category);
+        const pinned = Boolean(body.pinned);
+        const isActive = body.isActive !== false;
+        const nowIso = new Date().toISOString();
+
+        const entry: Sg1TickerEntry = {
+          id: `sg1_t_${crypto.randomBytes(6).toString('hex')}`,
+          title,
+          message,
+          category,
+          pinned,
+          isActive,
+          authorId: req.rpUser!.id,
+          authorName: req.rpUser!.rpName,
+          authorRank: req.rpUser!.rank || '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        const ticker = await loadSg1TickerState();
+        ticker.items.unshift(entry);
+        await saveSg1TickerState(ticker);
+        res.status(201).json({ entry, ticker });
+      } catch (error) {
+        console.error('SG1 ticker create error:', error);
+        res.status(500).json({ error: 'SG 1 Update konnte nicht erstellt werden.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/sg1-ticker/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const entryId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const ticker = await loadSg1TickerState();
+        const entry = ticker.items.find((it) => it.id === entryId);
+        if (!entry) {
+          res.status(404).json({ error: 'Update-Eintrag nicht gefunden.' });
+          return;
+        }
+        if (typeof body.title === 'string') {
+          entry.title = body.title.replace(/\s+/g, ' ').trim().slice(0, 100);
+        }
+        if (typeof body.message === 'string') {
+          const nextMsg = body.message.replace(/\s+/g, ' ').trim().slice(0, 400);
+          if (nextMsg.length < 2) {
+            res.status(400).json({ error: 'Update-Meldung muss mindestens 2 Zeichen lang sein.' });
+            return;
+          }
+          entry.message = nextMsg;
+        }
+        if (body.category !== undefined) {
+          entry.category = normalizeSg1TickerCategory(body.category);
+        }
+        if (typeof body.pinned === 'boolean') {
+          entry.pinned = body.pinned;
+        }
+        if (typeof body.isActive === 'boolean') {
+          entry.isActive = body.isActive;
+        }
+        entry.updatedAt = new Date().toISOString();
+        await saveSg1TickerState(ticker);
+        res.json({ entry, ticker });
+      } catch (error) {
+        console.error('SG1 ticker update error:', error);
+        res.status(500).json({ error: 'SG 1 Update konnte nicht aktualisiert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/sg1-ticker/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const entryId = String(req.params.id || '').trim();
+        const ticker = await loadSg1TickerState();
+        const idx = ticker.items.findIndex((it) => it.id === entryId);
+        if (idx === -1) {
+          res.status(404).json({ error: 'Update-Eintrag nicht gefunden.' });
+          return;
+        }
+        ticker.items.splice(idx, 1);
+        await saveSg1TickerState(ticker);
+        res.json({ ok: true, ticker });
+      } catch (error) {
+        console.error('SG1 ticker delete error:', error);
+        res.status(500).json({ error: 'SG 1 Update konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
+  // ============================================================
   // Prüfungen & Auswertung (Abnahme für alle, Auswertung nur Admin & SG 1)
   // ============================================================
 
@@ -6249,6 +6475,15 @@ async function startServer() {
           res.status(404).json({ error: 'Prüfungsabgabe nicht gefunden.' });
           return;
         }
+        const alreadyFinalized =
+          submission.status === 'passed' || submission.status === 'failed';
+        if (alreadyFinalized && !hasExamArchiveAccess(req.rpUser!.role)) {
+          res.status(403).json({
+            error:
+              'Abgeschlossene Korrekturen dürfen ausschließlich vom Inhaber oder Superadmin in der Prüfungsablage bearbeitet werden.',
+          });
+          return;
+        }
         const exams = await loadExams();
         const exam = exams.find((e) => e.id === submission.examId);
         const questionMap = new Map<string, ExamQuestion>(
@@ -6367,6 +6602,17 @@ async function startServer() {
         const idx = submissions.findIndex((s) => s.id === subId);
         if (idx === -1) {
           res.status(404).json({ error: 'Prüfungsabgabe nicht gefunden.' });
+          return;
+        }
+        const targetSub = submissions[idx];
+        if (
+          (targetSub.status === 'passed' || targetSub.status === 'failed') &&
+          !hasExamArchiveAccess(req.rpUser!.role)
+        ) {
+          res.status(403).json({
+            error:
+              'Abgeschlossene Prüfungen dürfen ausschließlich vom Inhaber oder Superadmin gelöscht werden.',
+          });
           return;
         }
         submissions.splice(idx, 1);
@@ -6739,12 +6985,137 @@ async function startServer() {
             entry.examDate = parsedDate.toISOString();
           }
         }
+
+        // Allow Inhaber & Superadmin to edit per-question correction scores & grader notes
+        let updatedQuestions = false;
+        if (Array.isArray(body.questionResults) && Array.isArray(entry.questionResults)) {
+          const patchMap = new Map<
+            string,
+            { awardedPoints?: number | null; graderNote?: string }
+          >();
+          for (const rawItem of body.questionResults) {
+            if (!rawItem || typeof rawItem !== 'object') continue;
+            const item = rawItem as Record<string, unknown>;
+            if (typeof item.questionId !== 'string' || !item.questionId.trim()) continue;
+            const rawPts =
+              item.awardedPoints === null ||
+              item.awardedPoints === '' ||
+              item.awardedPoints === undefined
+                ? null
+                : Number(item.awardedPoints);
+            patchMap.set(item.questionId.trim(), {
+              awardedPoints: rawPts !== null && Number.isFinite(rawPts) ? rawPts : null,
+              graderNote:
+                typeof item.graderNote === 'string'
+                  ? item.graderNote.trim().slice(0, 400)
+                  : undefined,
+            });
+          }
+
+          let calcTotal = 0;
+          let calcMax = 0;
+          let ungradedWrittenCount = 0;
+
+          entry.questionResults = entry.questionResults.map((qr) => {
+            const patch = patchMap.get(qr.questionId);
+            const qMax = Math.max(0, Number(qr.maxPoints) || 0);
+            calcMax += qMax;
+            let awarded = qr.awardedPoints;
+            let graderNote = qr.graderNote;
+
+            if (patch) {
+              updatedQuestions = true;
+              if (patch.awardedPoints !== undefined) {
+                awarded =
+                  patch.awardedPoints === null
+                    ? null
+                    : Math.max(0, Math.min(qMax, Math.round(patch.awardedPoints * 2) / 2));
+              }
+              if (patch.graderNote !== undefined) {
+                graderNote = patch.graderNote || undefined;
+              }
+            }
+
+            const isWritten = qr.type === 'short_text' || qr.type === 'long_text';
+            if (isWritten && qMax > 0 && (awarded === null || awarded === undefined)) {
+              ungradedWrittenCount += 1;
+            }
+            if (typeof awarded === 'number' && Number.isFinite(awarded)) {
+              calcTotal += awarded;
+            }
+
+            return {
+              ...qr,
+              awardedPoints: awarded,
+              graderNote,
+            };
+          });
+
+          if (
+            updatedQuestions &&
+            (entry.result === 'passed' || entry.result === 'failed') &&
+            ungradedWrittenCount > 0
+          ) {
+            res.status(400).json({
+              error: `Bitte vergib für alle ${ungradedWrittenCount} schriftlichen Fragen Punkte, bevor du das Ergebnis als Bestanden oder Nicht bestanden speicherst.`,
+            });
+            return;
+          }
+
+          if (updatedQuestions) {
+            entry.totalPoints = Math.round(calcTotal * 2) / 2;
+            entry.maxPoints = calcMax;
+            entry.percentage =
+              calcMax > 0 ? Math.round((entry.totalPoints / calcMax) * 1000) / 10 : 0;
+            if (!entry.examinerName) {
+              entry.examinerName = req.rpUser!.rpName;
+            }
+          }
+        }
+
         entry.updatedAt = new Date().toISOString();
 
         entries.sort(
           (a, b) => new Date(b.examDate || b.createdAt).getTime() - new Date(a.examDate || a.createdAt).getTime()
         );
         await saveExamArchiveEntries(entries);
+
+        // Keep linked online exam submission synchronized with archive correction edits
+        if (entry.submissionId) {
+          const submissions = await loadExamSubmissions();
+          const linkedSub = submissions.find((s) => s.id === entry.submissionId);
+          if (linkedSub) {
+            linkedSub.status = entry.result;
+            linkedSub.graderComment = entry.notes || '';
+            linkedSub.instructorName = entry.instructorName || linkedSub.instructorName;
+            linkedSub.gradedByName = entry.examinerName || req.rpUser!.rpName;
+            linkedSub.gradedById = req.rpUser!.id;
+            linkedSub.gradedAt = entry.updatedAt;
+            if (typeof entry.totalPoints === 'number' && Number.isFinite(entry.totalPoints)) {
+              linkedSub.totalPoints = entry.totalPoints;
+            }
+            if (typeof entry.maxPoints === 'number' && Number.isFinite(entry.maxPoints) && entry.maxPoints > 0) {
+              linkedSub.maxPoints = entry.maxPoints;
+            }
+            if (typeof entry.percentage === 'number' && Number.isFinite(entry.percentage)) {
+              linkedSub.percentage = entry.percentage;
+            }
+            if (Array.isArray(entry.questionResults) && entry.questionResults.length > 0) {
+              const qrMap = new Map(entry.questionResults.map((qr) => [qr.questionId, qr]));
+              linkedSub.answers = linkedSub.answers.map((ans) => {
+                const qr = qrMap.get(ans.questionId);
+                if (!qr) return ans;
+                return {
+                  ...ans,
+                  awardedPoints: qr.awardedPoints,
+                  graderNote: qr.graderNote || '',
+                };
+              });
+            }
+            await saveExamSubmissions(submissions);
+          }
+        }
+
         res.json({ entry, entries });
       } catch (error) {
         console.error('Update exam archive entry error:', error);

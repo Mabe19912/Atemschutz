@@ -19,6 +19,8 @@ import {
   LogIn,
   LogOut,
   Map as MapIcon,
+  Megaphone,
+  Pencil,
   PhoneCall,
   Plus,
   Radio,
@@ -122,8 +124,10 @@ interface StartPageViewProps {
       | 'create_vehicle'
       | 'create_user'
       | 'pruefungen'
+      | 'pruefungen_bearbeiten'
       | 'pruefungsablage'
       | 'sg1_ablage'
+      | 'sg1_ticker'
       | 'urkundengenerator'
       | 'archive'
       | 'admin'
@@ -744,6 +748,40 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
           {hasSg1Access(rpUser?.role) && (
             <>
+              <button
+                type="button"
+                onClick={() => onNavigate('sg1_ticker')}
+                className="text-left rounded-xl border border-sky-500/60 bg-white dark:bg-slate-900 hover:border-sky-400 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    <span>Update-Ticker SG 1</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Interne Live-Updates, Termine &amp; wichtige Hinweise für Sachgebiet 1 erstellen, anpinnen &amp; verwalten (Inhaber, Superadmin, Admin &amp; SG 1).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('pruefungen_bearbeiten')}
+                className="text-left rounded-xl border border-indigo-500/50 bg-white dark:bg-slate-900 hover:border-indigo-400 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Pencil className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <span>Prüfungen bearbeiten</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Prüfungen, Antworten (Einzel-/Mehrfachauswahl), Punkteverteilung &amp; Google-Forms-Import direkt verwalten (Admins &amp; SG 1).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-1" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => onNavigate('sg1_ablage')}

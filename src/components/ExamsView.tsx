@@ -5,10 +5,13 @@ import {
   ClipboardCheck,
   Clock,
   ExternalLink,
+  Eye,
   FileCheck2,
+  FileDown,
   Globe,
   GraduationCap,
   Link2,
+  Lock,
   Pencil,
   Play,
   Plus,
@@ -22,6 +25,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  hasExamArchiveAccess,
   hasSg1Access,
   type ExamDefinition,
   type ExamDeliveryMode,
@@ -30,6 +34,7 @@ import {
   type ExamSubmission,
   type ExamSubmissionStatus,
 } from '../types/sg1AndExams';
+import { buildArchiveEntryForPdf, downloadExamProtocolPdf } from '../utils/examPdfExport';
 import type { DutyUser, RpUser } from './RpLoginModal';
 
 interface ExamsViewProps {
@@ -115,6 +120,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   initialSubTab = 'take',
 }) => {
   const canEvaluate = hasSg1Access(rpUser.role);
+  const canEditArchiveCorrection = hasExamArchiveAccess(rpUser.role);
 
   const [subTab, setSubTab] = useState<ExamSubTab>(() =>
     !canEvaluate && (initialSubTab === 'evaluate' || initialSubTab === 'manage')
@@ -127,6 +133,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       setSubTab('take');
     } else {
       setSubTab(initialSubTab);
+      if (initialSubTab === 'manage' || initialSubTab === 'evaluate') {
+        setActiveExam(null);
+      }
     }
   }, [initialSubTab, canEvaluate]);
   const [exams, setExams] = useState<ExamDefinition[]>([]);
@@ -1705,42 +1714,80 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         </td>
                         <td className="py-3 text-right">
                           <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openGradingDrawer(sub)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
-                            >
-                              <ClipboardCheck className="h-3.5 w-3.5" />
-                              Auswerten
-                            </button>
+                            {(() => {
+                              const isFinalized = sub.status === 'passed' || sub.status === 'failed';
+                              const matchedExam = exams.find((e) => e.id === sub.examId);
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openGradingDrawer(sub)}
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                                      isFinalized
+                                        ? 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                        : 'border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                                    }`}
+                                  >
+                                    {isFinalized ? (
+                                      <>
+                                        <Eye className="h-3.5 w-3.5" />
+                                        Ansehen
+                                      </>
+                                    ) : (
+                                      <>
+                                        <ClipboardCheck className="h-3.5 w-3.5" />
+                                        Auswerten
+                                      </>
+                                    )}
+                                  </button>
 
-                            {isConfirmDel ? (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteSubmission(sub.id)}
-                                  className="rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
-                                >
-                                  Löschen
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteSubId(null)}
-                                  className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300"
-                                >
-                                  Nein
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteSubId(sub.id)}
-                                aria-label="Prüfungsabgabe löschen"
-                                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-300"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
+                                  {isFinalized && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        downloadExamProtocolPdf(
+                                          buildArchiveEntryForPdf(sub, matchedExam)
+                                        )
+                                      }
+                                      title="Vollständiges Prüfungsprotokoll als PDF herunterladen"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/40 px-2.5 py-1.5 text-xs font-semibold text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/60 whitespace-nowrap shrink-0"
+                                    >
+                                      <FileDown className="h-3.5 w-3.5" />
+                                      PDF
+                                    </button>
+                                  )}
+
+                                  {(!isFinalized || canEditArchiveCorrection) &&
+                                    (isConfirmDel ? (
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleDeleteSubmission(sub.id)}
+                                          className="rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                                        >
+                                          Löschen
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteSubId(null)}
+                                          className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300"
+                                        >
+                                          Nein
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteSubId(sub.id)}
+                                        aria-label="Prüfungsabgabe löschen"
+                                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-300"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    ))}
+                                </>
+                              );
+                            })()}
                           </div>
                         </td>
                       </tr>
@@ -1945,6 +1992,32 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {(gradingSubmission.status === 'passed' || gradingSubmission.status === 'failed') && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+                  <div className="flex items-start gap-2">
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      <strong>Korrektur abgeschlossen ({getStatusLabel(gradingSubmission.status)}).</strong>{' '}
+                      {canEditArchiveCorrection
+                        ? 'Nachträgliche Änderungen an der Korrektur können ausschließlich in der Prüfungsablage bearbeitet werden.'
+                        : 'Änderungen an abgeschlossenen Korrekturen sind ausschließlich für Inhaber & Superadmin in der Prüfungsablage möglich.'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadExamProtocolPdf(
+                        buildArchiveEntryForPdf(gradingSubmission, gradingExamDef)
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 whitespace-nowrap shrink-0"
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    Als PDF herunterladen
+                  </button>
+                </div>
+              )}
+
               {error && (
                 <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-200">
                   {error}
@@ -2093,68 +2166,79 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     )}
 
                     {/* Punktevergabe & Notiz */}
-                    {maxPts > 0 && (
-                      <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
-                        <div className="flex items-center gap-2 shrink-0">
-                          <label className="text-xs font-medium text-slate-700 dark:text-slate-300">Punkte:</label>
+                    {maxPts > 0 && (() => {
+                      const isLocked =
+                        gradingSubmission.status === 'passed' ||
+                        gradingSubmission.status === 'failed';
+                      return (
+                        <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">Punkte:</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={maxPts}
+                              step={0.5}
+                              disabled={isLocked}
+                              value={gradePointsMap[ans.questionId] ?? ''}
+                              onChange={(e) =>
+                                setGradePointsMap((prev) => ({
+                                  ...prev,
+                                  [ans.questionId]: e.target.value,
+                                }))
+                              }
+                              className={`w-20 rounded-lg border px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed ${
+                                needsWrittenReview && !isLocked
+                                  ? 'border-amber-400 dark:border-amber-600 bg-white dark:bg-slate-900'
+                                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                              }`}
+                            />
+                            {!isLocked && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setGradePointsMap((prev) => ({
+                                      ...prev,
+                                      [ans.questionId]: String(maxPts),
+                                    }))
+                                  }
+                                  className="rounded border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
+                                >
+                                  Voll ({maxPts})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setGradePointsMap((prev) => ({
+                                      ...prev,
+                                      [ans.questionId]: '0',
+                                    }))
+                                  }
+                                  className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
+                                >
+                                  0
+                                </button>
+                              </>
+                            )}
+                          </div>
+
                           <input
-                            type="number"
-                            min={0}
-                            max={maxPts}
-                            step={0.5}
-                            value={gradePointsMap[ans.questionId] ?? ''}
+                            type="text"
+                            disabled={isLocked}
+                            value={gradeNotesMap[ans.questionId] || ''}
                             onChange={(e) =>
-                              setGradePointsMap((prev) => ({
+                              setGradeNotesMap((prev) => ({
                                 ...prev,
                                 [ans.questionId]: e.target.value,
                               }))
                             }
-                            className={`w-20 rounded-lg border px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none ${
-                              needsWrittenReview
-                                ? 'border-amber-400 dark:border-amber-600 bg-white dark:bg-slate-900'
-                                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
-                            }`}
+                            placeholder={isLocked ? 'Kein Prüfer-Hinweis' : 'Optionaler Prüfer-Hinweis zu dieser Frage…'}
+                            className="flex-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
                           />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setGradePointsMap((prev) => ({
-                                ...prev,
-                                [ans.questionId]: String(maxPts),
-                              }))
-                            }
-                            className="rounded border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
-                          >
-                            Voll ({maxPts})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setGradePointsMap((prev) => ({
-                                ...prev,
-                                [ans.questionId]: '0',
-                              }))
-                            }
-                            className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
-                          >
-                            0
-                          </button>
                         </div>
-
-                        <input
-                          type="text"
-                          value={gradeNotesMap[ans.questionId] || ''}
-                          onChange={(e) =>
-                            setGradeNotesMap((prev) => ({
-                              ...prev,
-                              [ans.questionId]: e.target.value,
-                            }))
-                          }
-                          placeholder="Optionaler Prüfer-Hinweis zu dieser Frage…"
-                          className="flex-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-                        />
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 );
               })}
@@ -2166,85 +2250,132 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 </label>
                 <textarea
                   rows={3}
+                  disabled={
+                    gradingSubmission.status === 'passed' ||
+                    gradingSubmission.status === 'failed'
+                  }
                   value={gradeOverallComment}
                   onChange={(e) => setGradeOverallComment(e.target.value)}
                   placeholder="z. B. Sehr gute taktische Begründung beim MELDEN-Schema. Herzlichen Glückwunsch!"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
 
             <div className="flex flex-col gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-0.5 text-xs">
-                {liveGradingTotals.writtenUngradedCount > 0 ? (
-                  <div className="font-semibold text-amber-700 dark:text-amber-400">
-                    Bitte zuerst alle {liveGradingTotals.writtenUngradedCount} schriftliche(n) Frage(n) kontrollieren & Punkte vergeben
+              {gradingSubmission.status === 'passed' || gradingSubmission.status === 'failed' ? (
+                <>
+                  <div className="space-y-0.5 text-xs">
+                    <div
+                      className={`font-semibold ${
+                        gradingSubmission.status === 'passed'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-red-700 dark:text-red-400'
+                      }`}
+                    >
+                      Korrektur abgeschlossen: {getStatusLabel(gradingSubmission.status)} ({gradingSubmission.percentage} %)
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Bearbeitung der Korrektur nur für Inhaber & Superadmin in der Prüfungsablage.
+                    </div>
                   </div>
-                ) : (
-                  <div
-                    className={`font-semibold ${
-                      liveGradingTotals.pct >= gradingSubmission.passPercentage
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-red-700 dark:text-red-400'
-                    }`}
-                  >
-                    {liveGradingTotals.pct >= gradingSubmission.passPercentage
-                      ? `Ab ${gradingSubmission.passPercentage} % bestanden (${liveGradingTotals.pct} % erreicht)`
-                      : `Unter ${gradingSubmission.passPercentage} % – nicht bestanden (${liveGradingTotals.pct} % erreicht)`}
-                  </div>
-                )}
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Nach Abschluss wandert die Prüfung mit allen Ergebnissen in die geschützte Prüfungsablage.
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={savingGrade}
-                  onClick={() => void handleSaveGrade('draft')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:opacity-50"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  Zwischenspeichern
-                </button>
-                <button
-                  type="button"
-                  disabled={savingGrade || liveGradingTotals.writtenUngradedCount > 0}
-                  title={
-                    liveGradingTotals.writtenUngradedCount > 0
-                      ? 'Bitte zuerst alle schriftlichen Fragen kontrollieren'
-                      : 'Prüfung als Nicht bestanden abschließen'
-                  }
-                  onClick={() => void handleSaveGrade('failed')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                    liveGradingTotals.pct < gradingSubmission.passPercentage
-                      ? 'bg-red-600 text-white hover:bg-red-500'
-                      : 'border border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/70'
-                  }`}
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  Nicht bestanden
-                </button>
-                <button
-                  type="button"
-                  disabled={savingGrade || liveGradingTotals.writtenUngradedCount > 0}
-                  title={
-                    liveGradingTotals.writtenUngradedCount > 0
-                      ? 'Bitte zuerst alle schriftlichen Fragen kontrollieren'
-                      : 'Prüfung als Bestanden abschließen'
-                  }
-                  onClick={() => void handleSaveGrade('passed')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                    liveGradingTotals.pct >= gradingSubmission.passPercentage
-                      ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                      : 'border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/70'
-                  }`}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Bestanden
-                </button>
-              </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadExamProtocolPdf(
+                          buildArchiveEntryForPdf(gradingSubmission, gradingExamDef)
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-500"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      Prüfung als PDF herunterladen
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGradingSubmission(null)}
+                      className="rounded-lg bg-slate-200 dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-900 dark:text-white hover:bg-slate-300 dark:hover:bg-slate-700"
+                    >
+                      Schließen
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-0.5 text-xs">
+                    {liveGradingTotals.writtenUngradedCount > 0 ? (
+                      <div className="font-semibold text-amber-700 dark:text-amber-400">
+                        Bitte zuerst alle {liveGradingTotals.writtenUngradedCount} schriftliche(n) Frage(n) kontrollieren & Punkte vergeben
+                      </div>
+                    ) : (
+                      <div
+                        className={`font-semibold ${
+                          liveGradingTotals.pct >= gradingSubmission.passPercentage
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-red-700 dark:text-red-400'
+                        }`}
+                      >
+                        {liveGradingTotals.pct >= gradingSubmission.passPercentage
+                          ? `Ab ${gradingSubmission.passPercentage} % bestanden (${liveGradingTotals.pct} % erreicht)`
+                          : `Unter ${gradingSubmission.passPercentage} % – nicht bestanden (${liveGradingTotals.pct} % erreicht)`}
+                      </div>
+                    )}
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Nach Abschluss wandert die Prüfung mit allen Ergebnissen in die geschützte Prüfungsablage und kann als PDF geladen werden.
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={savingGrade}
+                      onClick={() => void handleSaveGrade('draft')}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      Zwischenspeichern
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingGrade || liveGradingTotals.writtenUngradedCount > 0}
+                      title={
+                        liveGradingTotals.writtenUngradedCount > 0
+                          ? 'Bitte zuerst alle schriftlichen Fragen kontrollieren'
+                          : 'Prüfung als Nicht bestanden abschließen'
+                      }
+                      onClick={() => void handleSaveGrade('failed')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                        liveGradingTotals.pct < gradingSubmission.passPercentage
+                          ? 'bg-red-600 text-white hover:bg-red-500'
+                          : 'border border-red-300 dark:border-red-700/60 bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/70'
+                      }`}
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Nicht bestanden
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingGrade || liveGradingTotals.writtenUngradedCount > 0}
+                      title={
+                        liveGradingTotals.writtenUngradedCount > 0
+                          ? 'Bitte zuerst alle schriftlichen Fragen kontrollieren'
+                          : 'Prüfung als Bestanden abschließen'
+                      }
+                      onClick={() => void handleSaveGrade('passed')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                        liveGradingTotals.pct >= gradingSubmission.passPercentage
+                          ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                          : 'border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/70'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Bestanden
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

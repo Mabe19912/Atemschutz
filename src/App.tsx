@@ -27,6 +27,7 @@ import {
   LogOut,
   Map as MapIcon,
   Medal,
+  Megaphone,
   Menu,
   Moon,
   Network,
@@ -78,6 +79,7 @@ import { OrganigrammView } from './components/OrganigrammView';
 import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
 import { Sg1FilesView } from './components/Sg1FilesView';
+import { Sg1UpdateTickerBar, Sg1UpdateTickerView } from './components/Sg1UpdateTicker';
 import { SquadCard } from './components/SquadCard';
 import { StartPageView } from './components/StartPageView';
 import { TacticalMapView, createEmptyTacticalMap } from './components/TacticalMapView';
@@ -120,6 +122,7 @@ import {
   hasSg1Access,
   hasSg2Access,
   isAdminOrHigher,
+  type Sg1TickerState,
 } from './types/sg1AndExams';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
 import {
@@ -180,6 +183,7 @@ type ActiveTab =
   | 'personnel'
   | 'organigramm'
   | 'sg1_ablage'
+  | 'sg1_ticker'
   | 'pruefungen'
   | 'pruefungen_bearbeiten'
   | 'pruefungsablage'
@@ -273,6 +277,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'sg1_ticker', label: 'Update-Ticker SG 1', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -304,6 +309,7 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'ukk_sg1_ticker', label: 'Update-Ticker SG 1', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -353,7 +359,9 @@ export default function App() {
       return 'dark';
     }
   });
-  const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({});
+  const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({
+    sg1: true,
+  });
   const [activePortal, setActivePortal] = useState<'bf' | 'ukk'>('bf');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [ukkTab, setUkkTab] = useState<UkkTab>('ukk_home');
@@ -452,6 +460,7 @@ export default function App() {
     useState<TriageTransferPayload | null>(null);
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [sg1FilesRefreshSignal, setSg1FilesRefreshSignal] = useState(0);
+  const [sg1Ticker, setSg1Ticker] = useState<Sg1TickerState>({ items: [], updatedAt: '' });
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
@@ -1506,6 +1515,27 @@ export default function App() {
     selectTab('monitor');
   };
 
+  const refreshSg1Ticker = async (token: string) => {
+    try {
+      const res = await fetch('/api/sg1-ticker', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        if (res.status === 403 || res.status === 401) {
+          setSg1Ticker({ items: [], updatedAt: '' });
+        }
+        return;
+      }
+      const data = (await res.json()) as { ticker?: Sg1TickerState };
+      if (data.ticker && Array.isArray(data.ticker.items)) {
+        setSg1Ticker(data.ticker);
+      }
+    } catch {
+      // keep existing ticker on transient network error
+    }
+  };
+
   const handleRealtimeEvent = (
     eventType:
       | 'users:updated'
@@ -1521,6 +1551,7 @@ export default function App() {
       | 'organigramm:updated'
       | 'asu_state:updated'
       | 'sg1_files:updated'
+      | 'sg1_ticker:updated'
       | 'exams:updated'
       | 'exam_archive:updated'
   ) => {
@@ -1556,6 +1587,10 @@ export default function App() {
       void refreshSharedAsuState(rpToken, true);
     } else if (eventType === 'sg1_files:updated') {
       setSg1FilesRefreshSignal((n) => n + 1);
+    } else if (eventType === 'sg1_ticker:updated') {
+      if (hasSg1Access(rpUserRef.current?.role)) {
+        void refreshSg1Ticker(rpToken);
+      }
     } else if (eventType === 'exams:updated') {
       setExamsRefreshSignal((n) => n + 1);
       setExamArchiveRefreshSignal((n) => n + 1);
@@ -1563,6 +1598,18 @@ export default function App() {
       setExamArchiveRefreshSignal((n) => n + 1);
     }
   };
+
+  useEffect(() => {
+    if (!rpToken || !hasSg1Access(rpUser?.role)) {
+      setSg1Ticker({ items: [], updatedAt: '' });
+      return;
+    }
+    void refreshSg1Ticker(rpToken);
+    const id = window.setInterval(() => {
+      void refreshSg1Ticker(rpToken);
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [rpToken, rpUser?.role]);
 
   useEffect(() => {
     if (!rpToken) return;
@@ -1945,6 +1992,9 @@ export default function App() {
     void refreshVehicles(token, false);
     void refreshFirefighters(token);
     void refreshWeeklyDuty(token, false);
+    if (hasSg1Access(nextRpUser.role)) {
+      void refreshSg1Ticker(token);
+    }
   };
 
   const triggerClockInEasterEgg = (originEl?: HTMLElement | null) => {
@@ -2094,6 +2144,7 @@ export default function App() {
     setWeeklyDutyData(null);
     setVehicles(DEFAULT_FALLBACK_VEHICLES);
     setWatchRoster(DEFAULT_WATCH_ROSTER_STATE);
+    setSg1Ticker({ items: [], updatedAt: '' });
     setLastDutyDurationMs(null);
     setCloudClockedInAt('');
     setFirefighters([]);
@@ -3346,6 +3397,7 @@ export default function App() {
     }
     if (
       (tab === 'sg1_ablage' ||
+        tab === 'sg1_ticker' ||
         tab === 'urkundengenerator' ||
         tab === 'pruefungen_bearbeiten') &&
       !hasSg1Access(rpUser?.role)
@@ -3379,6 +3431,7 @@ export default function App() {
     }
     if (
       (tab === 'ukk_sg1_ablage' ||
+        tab === 'ukk_sg1_ticker' ||
         tab === 'ukk_urkundengenerator' ||
         tab === 'ukk_pruefungen_bearbeiten') &&
       !hasSg1Access(rpUser?.role)
@@ -3407,6 +3460,7 @@ export default function App() {
       ((activeTab === 'admin' || activeTab === 'create_user') && !isAdminOrHigher(role)) ||
       (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role)) ||
       ((activeTab === 'sg1_ablage' ||
+        activeTab === 'sg1_ticker' ||
         activeTab === 'urkundengenerator' ||
         activeTab === 'pruefungen_bearbeiten') &&
         !hasSg1Access(role)) ||
@@ -3421,6 +3475,7 @@ export default function App() {
       (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) ||
       (ukkTab === 'ukk_pruefungsablage' && !hasExamArchiveAccess(role)) ||
       ((ukkTab === 'ukk_sg1_ablage' ||
+        ukkTab === 'ukk_sg1_ticker' ||
         ukkTab === 'ukk_urkundengenerator' ||
         ukkTab === 'ukk_pruefungen_bearbeiten') &&
         !hasSg1Access(role)) ||
@@ -3642,6 +3697,12 @@ export default function App() {
               {activeSquads.length > 0 ? activeSquads.length : openIncidents.length}
             </span>
           )}
+          {(item.key === 'sg1_ticker' || item.key === 'ukk_sg1_ticker') &&
+            sg1Ticker.items.filter((t) => t.isActive).length > 0 && (
+              <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 tabular-nums shrink-0">
+                {sg1Ticker.items.filter((t) => t.isActive).length}
+              </span>
+            )}
         </button>
       );
     };
@@ -4089,6 +4150,22 @@ export default function App() {
             </button>
           </div>
 
+          {/* Interner SG 1 Update-Ticker: ganz oben & streng sichtbar nur für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 */}
+          {userHasSg1 && rpToken && rpUser && (
+            <div className="max-w-[1200px] w-full mx-auto px-6 pb-2.5">
+              <Sg1UpdateTickerBar
+                ticker={sg1Ticker}
+                rpToken={rpToken}
+                onTickerUpdated={setSg1Ticker}
+                onOpenManager={() =>
+                  activePortal === 'ukk'
+                    ? selectUkkTab('ukk_sg1_ticker')
+                    : selectTab('sg1_ticker')
+                }
+              />
+            </div>
+          )}
+
           {activePortal === 'bf' ? (
             <div className="max-w-[1200px] w-full mx-auto px-6 grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
               <LiveEinsatzTickerBox
@@ -4270,6 +4347,17 @@ export default function App() {
                   <Sg1FilesView
                     rpToken={rpToken}
                     refreshSignal={sg1FilesRefreshSignal}
+                  />
+                )}
+
+              {ukkTab === 'ukk_sg1_ticker' &&
+                hasSg1Access(rpUser?.role) &&
+                rpToken && (
+                  <Sg1UpdateTickerView
+                    ticker={sg1Ticker}
+                    rpToken={rpToken}
+                    onTickerUpdated={setSg1Ticker}
+                    onRefresh={() => void refreshSg1Ticker(rpToken)}
                   />
                 )}
 
@@ -5070,6 +5158,17 @@ export default function App() {
               <Sg1FilesView
                 rpToken={rpToken}
                 refreshSignal={sg1FilesRefreshSignal}
+              />
+            )}
+
+          {activeTab === 'sg1_ticker' &&
+            hasSg1Access(rpUser?.role) &&
+            rpToken && (
+              <Sg1UpdateTickerView
+                ticker={sg1Ticker}
+                rpToken={rpToken}
+                onTickerUpdated={setSg1Ticker}
+                onRefresh={() => void refreshSg1Ticker(rpToken)}
               />
             )}
 
