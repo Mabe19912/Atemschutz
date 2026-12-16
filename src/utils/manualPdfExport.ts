@@ -88,7 +88,7 @@ export function downloadUserManualPdf(): void {
     y + 17
   );
   doc.text(
-    cleanPdfText('3. Bereich waehlen: Links = Einsatzdienst, Rechts = Verwaltung & Sachgebiete (SG 1-3).'),
+    cleanPdfText('3. Bereich waehlen: Links = Einsatzdienst, Rechts = Verwaltung (SG 1-3 BF bzw. UKK Bereiche).'),
     marginX + 4,
     y + 22
   );

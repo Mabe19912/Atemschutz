@@ -393,6 +393,55 @@ function normalizeOrgPersonName(name: string): string {
   return (name || '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+function upgradeLegacySgLabel(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/\bSG\s*1(?!\s*BF)\b/gi, 'SG 1 BF')
+    .replace(/\bSG\s*2(?!\s*BF)\b/gi, 'SG 2 BF')
+    .replace(/\bSG\s*3(?!\s*BF)\b/gi, 'SG 3 BF')
+    .replace(/\bSachgebiet\s*1(?!\s*BF)\b/gi, 'SG 1 BF')
+    .replace(/\bSachgebiet\s*2(?!\s*BF)\b/gi, 'SG 2 BF')
+    .replace(/\bSachgebiet\s*3(?!\s*BF)\b/gi, 'SG 3 BF');
+}
+
+function migrateLegacyBfOrganigramm(state: OrganigrammState): {
+  state: OrganigrammState;
+  changed: boolean;
+} {
+  let changed = false;
+  const departments = state.departments.map((dept) => {
+    const nextCode = upgradeLegacySgLabel(dept.code);
+    const nextTitle = upgradeLegacySgLabel(dept.title);
+    const nextDescription = upgradeLegacySgLabel(dept.description);
+    if (
+      nextCode !== dept.code ||
+      nextTitle !== dept.title ||
+      nextDescription !== dept.description
+    ) {
+      changed = true;
+    }
+    const slots = (dept.slots || []).map((slot) => {
+      const nextRoleTitle = upgradeLegacySgLabel(slot.roleTitle);
+      if (nextRoleTitle !== slot.roleTitle) {
+        changed = true;
+        return { ...slot, roleTitle: nextRoleTitle };
+      }
+      return slot;
+    });
+    return {
+      ...dept,
+      code: nextCode,
+      title: nextTitle,
+      description: nextDescription,
+      slots,
+    };
+  });
+  return {
+    state: changed ? { ...state, departments } : state,
+    changed,
+  };
+}
+
 async function loadOrganigramm(): Promise<OrganigrammState> {
   const store = await ensureStore();
   const raw = await store.getMeta('bf_organigramm');
@@ -408,7 +457,7 @@ async function loadOrganigramm(): Promise<OrganigrammState> {
       Array.isArray(parsed.hierarchyLevels) &&
       Array.isArray(parsed.departments)
     ) {
-      return {
+      const baseState: OrganigrammState = {
         organizationTitle:
           typeof parsed.organizationTitle === 'string' && parsed.organizationTitle.trim()
             ? parsed.organizationTitle
@@ -418,6 +467,11 @@ async function loadOrganigramm(): Promise<OrganigrammState> {
         hierarchyLevels: parsed.hierarchyLevels,
         departments: parsed.departments,
       };
+      const migrated = migrateLegacyBfOrganigramm(baseState);
+      if (migrated.changed) {
+        await store.setMeta('bf_organigramm', JSON.stringify(migrated.state));
+      }
+      return migrated.state;
     }
   } catch {
     // fall back to default state
@@ -520,7 +574,7 @@ async function isUserInOrganigrammSg1(rpName: string): Promise<boolean> {
     const names = new Set<string>();
     for (const dept of org.departments) {
       const codeNorm = (dept.code || '').replace(/\s+/g, '').toUpperCase();
-      if (dept.id !== 'sg_1' && codeNorm !== 'SG1') continue;
+      if (dept.id !== 'sg_1' && codeNorm !== 'SG1' && codeNorm !== 'SG1BF') continue;
       for (const s of dept.slots || []) {
         if (s.vacant) continue;
         const n = normalizeOrgPersonName(s.name);
@@ -1178,6 +1232,12 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', true);
   app.use(express.json({ limit: '4mb' }));
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
 
   const authedChatSockets = new Map<
     WebSocket,
@@ -7596,6 +7656,12 @@ async function startServer() {
   });
 
   if (!IS_PROD) {
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.method === 'GET' && (req.path === '/' || req.path.endsWith('.html'))) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      }
+      next();
+    });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -7604,8 +7670,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(ROOT_DIR, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
   }

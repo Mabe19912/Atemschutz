@@ -511,7 +511,7 @@ export const PromotionCertificateView: React.FC<PromotionCertificateViewProps> =
               </h2>
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Berufsfeuerwehr Domstadt Köln · Sachgebiet 2 (Verwaltung) · Offizielle Beförderungsurkunde ausfüllen und exportieren
+              Berufsfeuerwehr Domstadt Köln · SG 2 BF (Verwaltung) · Offizielle Beförderungsurkunde ausfüllen und exportieren
             </p>
           </div>
 

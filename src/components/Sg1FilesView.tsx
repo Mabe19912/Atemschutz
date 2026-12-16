@@ -113,7 +113,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
           error?: string;
         };
         if (!res.ok || !data.repository) {
-          setError(data.error || 'Dateiablage SG 1 konnte nicht geladen werden.');
+          setError(data.error || 'Dateiablage SG 1 BF konnte nicht geladen werden.');
           return;
         }
         setRepo(data.repository);
@@ -278,7 +278,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
       setAddModalMode(null);
       setNotice(
         addModalMode === 'pdf'
-          ? `PDF „${itemTitle.trim()}“ wurde in der Dateiablage SG 1 gespeichert.`
+          ? `PDF „${itemTitle.trim()}“ wurde in der Dateiablage SG 1 BF gespeichert.`
           : `Google-Link „${itemTitle.trim()}“ wurde hinzugefügt.`
       );
       window.setTimeout(() => setNotice(null), 3500);
@@ -688,7 +688,7 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
                   : 'Keine passenden Einträge gefunden'}
               </p>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                Lade PDF-Unterlagen hoch oder hinterlege Google-Docs-, Drive- oder Forms-Links für das Sachgebiet 1.
+                Lade PDF-Unterlagen hoch oder hinterlege Google-Docs-, Drive- oder Forms-Links für das SG 1 BF.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                 <button
@@ -858,11 +858,11 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
               <div>
                 <h3 className="font-['Outfit'] text-lg font-semibold text-slate-900 dark:text-white">
                   {addModalMode === 'pdf'
-                    ? 'PDF in Dateiablage SG 1 hochladen'
-                    : 'Google-Link in Dateiablage SG 1 speichern'}
+                    ? 'PDF in Dateiablage SG 1 BF hochladen'
+                    : 'Google-Link in Dateiablage SG 1 BF speichern'}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  Sichtbar ausschließlich für Admins und Mitarbeiter des Sachgebietes 1
+                  Sichtbar ausschließlich für Admins und Mitarbeiter SG 1 BF
                 </p>
               </div>
               <button

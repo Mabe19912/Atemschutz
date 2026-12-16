@@ -2757,7 +2757,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                                 )
                               )
                             }
-                            placeholder="Lösungshinweis für SG 1 / Prüfer…"
+                            placeholder="Lösungshinweis für SG 1 BF / Prüfer…"
                             className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                           />
                         </div>

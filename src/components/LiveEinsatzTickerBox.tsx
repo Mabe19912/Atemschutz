@@ -321,7 +321,7 @@ export const LiveEinsatzTickerBox: React.FC<LiveEinsatzTickerBoxProps> = ({
         <span className="truncate">
           {activeCount > 0
             ? `${activeCount} laufend · Echtzeit-Sync aktiv`
-            : 'Echtzeit-Ticker · Leitstelle & ASÜ'}
+            : 'Echtzeit-Ticker · BF Verwaltung'}
         </span>
         <div className="flex items-center gap-2.5 shrink-0">
           <button

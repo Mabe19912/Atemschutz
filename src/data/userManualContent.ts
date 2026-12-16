@@ -379,15 +379,15 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
     id: 'rd-ukk-sg3',
     number: '05',
     category: 'rd_ukk',
-    title: 'Rettungsdienst · SG 3 & Unfallklinikum Köln (UKK)',
-    subtitle: 'Medizinische Einsatzunterstützung, SG 3 auf der BF-Seite & eigenes UKK-Portal',
+    title: 'Rettungsdienst · SG 3 BF & Unfallklinikum Köln (UKK)',
+    subtitle: 'Medizinische Einsatzunterstützung, SG 3 BF auf der BF-Seite & eigenes UKK-Portal',
     intro:
-      'Das Sachgebiet 3 (Rettungsdienst) steht direkt auf der BF-Seite in der rechten Seitenleiste bereit. Zusätzlich bietet das UKK-Portal eine eigene Startseite für den Klinik- und Rettungsdienstbetrieb.',
+      'Das SG 3 BF (Rettungsdienst) steht ausschließlich auf der BF-Seite in der rechten Seitenleiste bereit. Zusätzlich bietet das UKK-Portal eine eigene Startseite und eigene UKK-Bereiche (Klinikleitung bis Schulleitung).',
     features: [
       {
         id: 'sg3-rd-module',
-        title: 'Notrufabfrage RD, Todesfeststellung & RD-Dokumente (SG 3)',
-        whereToFind: 'Rechte Seitenleiste (BF) → SG 3 Rettungsdienst · oder linke Leiste im UKK-Portal',
+        title: 'Notrufabfrage RD, Todesfeststellung & RD-Dokumente (SG 3 BF)',
+        whereToFind: 'Rechte Seitenleiste (BF) → SG 3 BF · oder linke Leiste im UKK-Portal',
         whoCanUse: 'Alle Kollegen',
         summary:
           'Strukturierte RD-Notrufabfrage, vollständige Einsatz-Checkliste zu den Regeln der Todesfeststellung (sichere/unsichere Todeszeichen, Arztvorbehalt, Polizei-Meldepflicht) und zentrale SOP-/Dokumentenablage.',
@@ -484,9 +484,9 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
       },
       {
         id: 'pruefungen-bearbeiten-auswerten',
-        title: 'Prüfungen bearbeiten & auswerten (SG 1)',
-        whereToFind: 'Rechte Seitenleiste → SG 1 Feuerwehrschule → Prüfungen bearbeiten',
-        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 1',
+        title: 'Prüfungen bearbeiten & auswerten (SG 1 BF)',
+        whereToFind: 'Rechte Seitenleiste (BF) → SG 1 BF → Prüfungen bearbeiten',
+        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF',
         summary:
           'Erstelle und bearbeite Prüfungen (inkl. Mehrfachauswahl, frei definierbarer Punkte pro Frage & Google-Forms-Import) und kontrolliere eingereichte Prüfungen.',
         steps: [
@@ -501,7 +501,7 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
       {
         id: 'pruefungsablage-pdf',
         title: 'Geschützte Prüfungsablage & PDF-Export',
-        whereToFind: 'Rechte Seitenleiste → SG 1 Feuerwehrschule → Prüfungsablage',
+        whereToFind: 'Rechte Seitenleiste (BF) → SG 1 BF → Prüfungsablage',
         whoCanUse: 'Ausschließlich Inhaber & Superadmin',
         summary:
           'Zentrales Archiv aller abgelegten und korrigierten Prüfungen inkl. Ausbilder, Einzelantworten, nachträglicher Korrektur-Bearbeitung und DIN-A4-PDF-Download.',
@@ -516,32 +516,32 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
       },
       {
         id: 'sg1-ticker',
-        title: 'SG 1 Update-Ticker',
-        whereToFind: 'Ganz oben im Kopfbereich (Live-Leiste) oder rechte Seitenleiste → SG 1 → Update-Ticker SG 1',
-        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 1',
+        title: 'SG 1 BF Update-Ticker',
+        whereToFind: 'Ganz oben im Kopfbereich auf der BF-Seite (Live-Leiste) oder rechte Seitenleiste → SG 1 BF → Update-Ticker SG 1 BF',
+        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF',
         summary:
-          'Interner Live-Ticker für Termine, Lehrgangs-Hinweise und wichtige SG-1-Absprachen – unsichtbar für unberechtigte Rollen.',
+          'Interner Live-Ticker für Termine, Lehrgangs-Hinweise und wichtige SG 1 BF Absprachen – unsichtbar für unberechtigte Rollen und nicht auf der UKK-Seite.',
         steps: [
           'Klicke in der oberen Ticker-Leiste auf „+ Update“, um sofort eine neue Meldung zu veröffentlichen.',
           'Wähle Kategorie (Info, Wichtig, Prüfung, Ausbildung) und pinne wichtige Meldungen oben an.',
           'Über „Verwalten“ bearbeitest, pausierst oder löschst du Einträge.',
         ],
         accessCheck: 'sg1',
-        jumpTarget: { portal: 'bf', tab: 'sg1_ticker', label: 'SG 1 Ticker öffnen' },
+        jumpTarget: { portal: 'bf', tab: 'sg1_ticker', label: 'SG 1 BF Ticker öffnen' },
       },
       {
         id: 'sg1-dateiablage-urkunden',
-        title: 'Dateiablage SG 1 & Lehrgangs-Urkundengenerator',
-        whereToFind: 'Rechte Seitenleiste → SG 1 Feuerwehrschule → Dateiablage SG 1 / Urkundengenerator',
-        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 1',
+        title: 'Dateiablage SG 1 BF & Lehrgangs-Urkundengenerator',
+        whereToFind: 'Rechte Seitenleiste (BF) → SG 1 BF → Dateiablage SG 1 BF / Urkundengenerator',
+        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF',
         summary:
           'Verwalte Lehrgangsskripte, Prüfungsbögen und Google-Drive-Links in geschützten Ordnern und erstelle offizielle Lehrgangsurkunden als PDF/PNG.',
         steps: [
-          'Lade in der „Dateiablage SG 1“ PDFs hoch oder lege strukturierte Google-Links in Ordnern ab.',
+          'Lade in der „Dateiablage SG 1 BF“ PDFs hoch oder lege strukturierte Google-Links in Ordnern ab.',
           'Im „Urkundengenerator“ wählst du einen Teilnehmer, trägst Lehrgang & Datum ein und exportierst die fertige Urkunde.',
         ],
         accessCheck: 'sg1',
-        jumpTarget: { portal: 'bf', tab: 'sg1_ablage', label: 'Dateiablage SG 1 öffnen' },
+        jumpTarget: { portal: 'bf', tab: 'sg1_ablage', label: 'Dateiablage SG 1 BF öffnen' },
       },
     ],
   },
@@ -549,34 +549,34 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
     id: 'sg2-personal',
     number: '07',
     category: 'sg2',
-    title: 'Sachgebiet 2 · Personal, Organigramm & Urkunden',
-    subtitle: 'Personalstamm (G26.3), Ansprechpartner & offizielle Urkunden-Generatoren',
+    title: 'SG 2 BF · Personal, Organigramm & Urkunden',
+    subtitle: 'Ausschließlich auf der BF-Seite · Personalstamm (G26.3), Ansprechpartner & Urkunden-Generatoren',
     intro:
-      'Hier verwaltest du den Personalstamm mit Atemschutztauglichkeit, findest alle Ansprechpartner im Organigramm und erstellst im Sachgebiet 2 offizielle Dokumente und Ehrungen.',
+      'Hier verwaltest du den Personalstamm mit Atemschutztauglichkeit, findest alle Ansprechpartner im BF Organigramm und erstellst im SG 2 BF offizielle Dokumente und Ehrungen.',
     features: [
       {
         id: 'personal-organigramm',
-        title: 'Personal & Geräte (G26.3) sowie Organigramm',
-        whereToFind: 'Rechte Seitenleiste → Personal & Dienstbetrieb → Personal & Geräte / Organigramm',
+        title: 'Personal & Geräte (G26.3) sowie BF Organigramm',
+        whereToFind: 'Rechte Seitenleiste (BF) → Personal & Dienstbetrieb → Personal & Geräte / Organigramm',
         whoCanUse: 'Alle Kollegen (Kontakte im Organigramm pflegen Admins)',
         summary:
-          'Überblick über Einsatzkräfte, G26.3-Gültigkeit, RD-Qualifikationen sowie die Kachel-Übersicht der Amtsleitung, des Höheren Dienstes und aller Sachgebiete.',
+          'Überblick über Einsatzkräfte, G26.3-Gültigkeit, RD-Qualifikationen sowie die Kachel-Übersicht der Amtsleitung, des Höheren Dienstes und aller BF-Sachgebiete.',
         steps: [
           'Nutze „Personal & Geräte“ bzw. „Personal anlegen“, um Einsatzkräfte mit Dienstgrad, Wache und G26.3 zu pflegen.',
-          'Im „Organigramm“ siehst du sofort, wer Ansprechpartner in SG 1, SG 2, SG 3 und Amtsleitung ist.',
+          'Im „Organigramm“ siehst du sofort, wer Ansprechpartner in SG 1 BF, SG 2 BF, SG 3 BF und Amtsleitung ist.',
         ],
         accessCheck: 'all',
         jumpTarget: { portal: 'bf', tab: 'organigramm', label: 'Organigramm öffnen' },
       },
       {
         id: 'sg2-generatoren',
-        title: 'Beförderungsurkunden, Verdienstabzeichen & Zulassungen (SG 2)',
-        whereToFind: 'Rechte Seitenleiste → SG 2 Personal & Urkunden',
-        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 2',
+        title: 'Beförderungsurkunden, Verdienstabzeichen & Zulassungen (SG 2 BF)',
+        whereToFind: 'Rechte Seitenleiste (BF) → SG 2 BF',
+        whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 2 BF',
         summary:
           'Drei spezialisierte Urkunden-Generatoren für Beförderungen, Verdienstkreuze (Bronze/Silber/Gold) und Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) inkl. Unterschriftsfeld.',
         steps: [
-          'Öffne den gewünschten Generator unter SG 2.',
+          'Öffne den gewünschten Generator unter SG 2 BF.',
           'Wähle einen Mitarbeiter aus der Schnellauswahl oder trage Name, Dienstgrad und Datum frei ein.',
           'Lade die fertige Urkunde mit einem Klick als DIN-A4-PDF oder PNG herunter.',
         ],
@@ -600,7 +600,7 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
         whereToFind: 'Rechte Seitenleiste → Administration & Feedback → Benutzerverwaltung',
         whoCanUse: 'Inhaber, Superadmin & Administrator',
         summary:
-          'Erstelle RP-Konten, vergib Rollen (Mitarbeiter, SG 1–3, Admin, Superadmin), setze Passwörter zurück und beende vergessene Dienstzeiten.',
+          'Erstelle RP-Konten, vergib Rollen (Mitarbeiter, SG 1–3 BF, Admin, Superadmin), setze Passwörter zurück und beende vergessene Dienstzeiten.',
         steps: [
           'Lege neue Kollegen über „Benutzer anlegen“ direkt mit Name, Dienstgrad, Organisation (BF/UKK) und Rolle an.',
           'Ändere Rollen oder beende aktive Schichten zentral in der „Benutzerverwaltung“.',
@@ -683,7 +683,7 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     manualChapterId: 'sg1-pruefungen',
   },
   pruefungen_bearbeiten: {
-    summary: 'SG 1 Prüfungs-Editor: Fragen, Antworten (auch Mehrfachauswahl), Punkte & Google-Forms-Import.',
+    summary: 'SG 1 BF Prüfungs-Editor: Fragen, Antworten (auch Mehrfachauswahl), Punkte & Google-Forms-Import.',
     manualChapterId: 'sg1-pruefungen',
   },
   pruefungsablage: {
@@ -691,15 +691,15 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     manualChapterId: 'sg1-pruefungen',
   },
   sg1_ablage: {
-    summary: 'Geschützte Dateiablage Sachgebiet 1 für Ausbildungs-PDFs, Prüfungsbögen und Google-Links.',
+    summary: 'Geschützte Dateiablage SG 1 BF für Ausbildungs-PDFs, Prüfungsbögen und Google-Links.',
     manualChapterId: 'sg1-pruefungen',
   },
   sg1_ticker: {
-    summary: 'Interner SG 1 Update-Ticker für Inhaber, Superadmin, Admin & Mitarbeiter SG 1.',
+    summary: 'Interner SG 1 BF Update-Ticker für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF.',
     manualChapterId: 'sg1-pruefungen',
   },
   urkundengenerator: {
-    summary: 'Lehrgangsurkunden der Feuerwehrschule (SG 1) ausfüllen und als PDF oder PNG exportieren.',
+    summary: 'Lehrgangsurkunden der Feuerwehrschule (SG 1 BF) ausfüllen und als PDF oder PNG exportieren.',
     manualChapterId: 'sg1-pruefungen',
   },
   befoerderungsurkunden: {

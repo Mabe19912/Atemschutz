@@ -550,7 +550,7 @@ export function downloadExamProtocolPdf(entry: ExamArchiveEntry): void {
     doc.setTextColor(100, 116, 139);
     doc.text(
       toPdfSafeText(
-        `Berufsfeuerwehr Köln · SG 1 Prüfungsprotokoll · ${entry.candidateName} · ${entry.examTitle}`
+        `Berufsfeuerwehr Köln · SG 1 BF Prüfungsprotokoll · ${entry.candidateName} · ${entry.examTitle}`
       ),
       marginX,
       pageHeight - 8.5

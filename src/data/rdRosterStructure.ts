@@ -349,7 +349,7 @@ export const DEFAULT_RD_ROSTER_STATE: RdRosterState = {
 };
 
 // ============================================================================
-// Berufsfeuerwehr Köln · SG 3 Rettungsdienst · Feuerwache 2 (Wacheinteilung RD)
+// Berufsfeuerwehr Köln · SG 3 BF Rettungsdienst · Feuerwache 2 (Wacheinteilung RD)
 // ============================================================================
 
 export const BF_RD_LEVEL_1_LEITUNG: RdSlotDefinition[] = [
@@ -357,7 +357,7 @@ export const BF_RD_LEVEL_1_LEITUNG: RdSlotDefinition[] = [
     slotId: 'rd_lna',
     shortCode: 'LNA',
     title: 'Leitender Notarzt (LNA)',
-    rdRef: 'RettG NRW · SG 3 Medizinische Gesamtleitung',
+    rdRef: 'RettG NRW · SG 3 BF Medizinische Gesamtleitung',
     vestColor: 'yellow',
     vestLabel: 'Gelb / Weiß (LNA)',
     vehicleHint: 'Florian Köln KdoW LNA',
@@ -367,7 +367,7 @@ export const BF_RD_LEVEL_1_LEITUNG: RdSlotDefinition[] = [
     slotId: 'rd_orgl',
     shortCode: 'OrgL RD',
     title: 'Organisatorischer Leiter Rettungsdienst',
-    rdRef: 'RettG NRW · SG 3 Organisatorische Leitung',
+    rdRef: 'RettG NRW · SG 3 BF Organisatorische Leitung',
     vestColor: 'white',
     vestLabel: 'Weiß (OrgL RD)',
     vehicleHint: 'Florian Köln KdoW OrgL RD',
@@ -379,7 +379,7 @@ export const BF_RD_LEVEL_2_KOORDINATION: RdSlotDefinition[] = [
   {
     slotId: 'rd_na_dienst',
     shortCode: 'NA',
-    title: 'Notarzt vom Dienst (BF Köln · SG 3)',
+    title: 'Notarzt vom Dienst (BF Köln · SG 3 BF)',
     rdRef: 'BF Köln Notarztdienst · Facharzt',
     vestColor: 'red',
     vestLabel: 'Rote / Weiße Kennzeichnung NA',
@@ -390,7 +390,7 @@ export const BF_RD_LEVEL_2_KOORDINATION: RdSlotDefinition[] = [
     slotId: 'rd_wachleiter',
     shortCode: 'WL RD',
     title: 'Wachleiter Rettungsdienst (Feuerwache 2)',
-    rdRef: 'SG 3 Rettungsdienst · Schichtführung',
+    rdRef: 'SG 3 BF Rettungsdienst · Schichtführung',
     vestColor: 'blue',
     vestLabel: 'Blaue Funktionsweste',
     vehicleHint: 'Feuer- und Rettungswache 2',
@@ -421,7 +421,7 @@ export const BF_RD_LEVEL_3_NOTARZT_UNITS: RdUnitBranch[] = [
         slotId: 'nef1_na',
         shortCode: 'NA',
         title: 'Notarzt 2 NEF 1',
-        rdRef: 'Notarzt · BF Köln SG 3',
+        rdRef: 'Notarzt · BF Köln SG 3 BF',
         vestColor: 'red',
         vestLabel: 'Notarzt',
         duties: 'Ärztliche Notfallversorgung, Narkose/Intubation, Reanimationsleitung, Todesfeststellung',
@@ -449,7 +449,7 @@ export const BF_RD_LEVEL_3_NOTARZT_UNITS: RdUnitBranch[] = [
         slotId: 'nef2_na',
         shortCode: 'NA',
         title: 'Notarzt 2 NEF 2',
-        rdRef: 'Notarzt · BF Köln SG 3',
+        rdRef: 'Notarzt · BF Köln SG 3 BF',
         vestColor: 'red',
         vestLabel: 'Notarzt',
         duties: 'Paralleler Notarzteinsatz, Kinder-/Traumanotfall, Unterstützung MANV',
@@ -654,7 +654,7 @@ export const ALL_BF_RD_UNITS: RdUnitBranch[] = [
 
 export const DEFAULT_BF_RD_ROSTER_STATE: RdRosterState = {
   shiftName: '1. Wachabteilung · Feuerwache 2 (RD)',
-  shiftLabel: 'Berufsfeuerwehr Köln · SG 3 Rettungsdienst (Feuerwache 2)',
+  shiftLabel: 'Berufsfeuerwehr Köln · SG 3 BF Rettungsdienst (Feuerwache 2)',
   assignments: {},
   updatedAt: '',
 };
