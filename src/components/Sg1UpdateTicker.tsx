@@ -171,17 +171,17 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
 
   return (
     <section
-      aria-label="SG 1 Update-Ticker"
+      aria-label="SG 1 BF Update-Ticker"
       className="rounded-xl border-2 border-sky-500/65 dark:border-sky-500/75 bg-white dark:bg-slate-900 shadow-md overflow-hidden"
     >
       {/* Kompakte Ticker-Kopfzeile */}
       <div className="px-3.5 py-2.5 flex flex-wrap items-center gap-2.5 bg-gradient-to-r from-sky-100/95 via-white to-amber-50/80 dark:from-sky-950/85 dark:via-slate-900 dark:to-slate-900">
-        {/* Linkes SG 1 Ticker-Badge */}
+        {/* Linkes SG 1 BF Ticker-Badge */}
         <div className="inline-flex items-center gap-1.5 shrink-0">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-600 text-white font-mono text-[11px] font-bold tracking-wider uppercase shadow-sm">
             <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse shrink-0" />
             <Megaphone className="w-3.5 h-3.5 shrink-0" />
-            <span>SG 1 Update-Ticker</span>
+            <span>SG 1 BF Update-Ticker</span>
           </span>
           {activeItems.length > 0 && (
             <span className="font-mono text-[11px] font-bold text-sky-700 dark:text-sky-300 tabular-nums">
@@ -236,7 +236,7 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
               }}
               className="text-left text-xs font-medium text-sky-800 dark:text-sky-300 hover:underline truncate"
             >
-              Noch keine SG 1 Updates eingetragen – hier klicken, um das erste Update zu posten
+              Noch keine SG 1 BF Updates eingetragen – hier klicken, um das erste Update zu posten
             </button>
           )}
         </div>
@@ -315,7 +315,7 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-              Neues SG 1 Update veröffentlichen
+              Neues SG 1 BF Update veröffentlichen
             </span>
             <button
               type="button"
@@ -356,7 +356,7 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
               type="text"
               value={quickMessage}
               onChange={(e) => setQuickMessage(e.target.value)}
-              placeholder="Update-Meldung für das SG 1 eingeben..."
+              placeholder="Update-Meldung für das SG 1 BF eingeben..."
               maxLength={400}
               required
               className="sm:col-span-5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -380,7 +380,7 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>{saving ? 'Speichert...' : 'Im SG 1 Ticker posten'}</span>
+              <span>{saving ? 'Speichert...' : 'Im SG 1 BF Ticker posten'}</span>
             </button>
           </div>
         </form>
@@ -595,15 +595,15 @@ export const Sg1UpdateTickerView: React.FC<Sg1UpdateTickerViewProps> = ({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400">
             <Megaphone className="w-4 h-4" />
-            <span>Sachgebiet 1 · Feuerwehrschule &amp; Vorbeugende Gefahrenabwehr</span>
+            <span>SG 1 BF · Feuerwehrschule &amp; Vorbeugende Gefahrenabwehr</span>
           </div>
           <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            Update-Ticker SG 1
+            Update-Ticker SG 1 BF
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
-            Interner Live-Ticker für Neuigkeiten, Lehrgänge, Prüfungsänderungen und wichtige Hinweise im Sachgebiet 1.
+            Interner Live-Ticker für Neuigkeiten, Lehrgänge, Prüfungsänderungen und wichtige Hinweise im SG 1 BF.
             Streng sichtbar nur für <strong>Inhaber</strong>, <strong>Superadmin</strong>,{' '}
-            <strong>Admin</strong> und <strong>Mitarbeiter SG 1</strong>.
+            <strong>Admin</strong> und <strong>Mitarbeiter SG 1 BF</strong>.
           </p>
         </div>
 
@@ -640,7 +640,7 @@ export const Sg1UpdateTickerView: React.FC<Sg1UpdateTickerViewProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-            {editingId ? 'SG 1 Update bearbeiten' : 'Neues SG 1 Update erstellen'}
+            {editingId ? 'SG 1 BF Update bearbeiten' : 'Neues SG 1 BF Update erstellen'}
           </h2>
           {editingId && (
             <button
@@ -733,7 +733,7 @@ export const Sg1UpdateTickerView: React.FC<Sg1UpdateTickerViewProps> = ({
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-            Alle SG 1 Ticker-Meldungen ({filteredItems.length})
+            Alle SG 1 BF Ticker-Meldungen ({filteredItems.length})
           </h2>
           <div className="flex flex-wrap items-center gap-1.5">
             {(['all', 'wichtig', 'pruefung', 'ausbildung', 'info'] as const).map((cat) => (
@@ -755,7 +755,7 @@ export const Sg1UpdateTickerView: React.FC<Sg1UpdateTickerViewProps> = ({
 
         {filteredItems.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-            Keine SG 1 Ticker-Meldungen in dieser Ansicht vorhanden.
+            Keine SG 1 BF Ticker-Meldungen in dieser Ansicht vorhanden.
           </div>
         ) : (
           <div className="divide-y divide-slate-200 dark:divide-slate-800">

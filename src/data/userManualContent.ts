@@ -55,8 +55,8 @@ export const MANUAL_CATEGORIES: Array<{ id: ManualCategoryId; label: string }> =
   { id: 'start', label: 'Einstieg' },
   { id: 'einsatz', label: 'Einsatzdienst BF' },
   { id: 'rd_ukk', label: 'Rettungsdienst & UKK' },
-  { id: 'sg1', label: 'SG 1 & Prüfungen' },
-  { id: 'sg2', label: 'SG 2 & Personal' },
+  { id: 'sg1', label: 'SG 1 BF & Prüfungen' },
+  { id: 'sg2', label: 'SG 2 BF & Personal' },
   { id: 'admin', label: 'Rollen & Admin' },
 ];
 
@@ -86,19 +86,19 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
   },
   {
     role: 'sg1',
-    label: 'Mitarbeiter SG 1 (Feuerwehrschule)',
-    summary: 'Ausbildung, Lehrgänge, Prüfungen & schulinterne Updates.',
+    label: 'Mitarbeiter SG 1 BF (Feuerwehrschule)',
+    summary: 'Ausbildung, Lehrgänge, Prüfungen & schulinterne Updates der Berufsfeuerwehr.',
     highlights: [
       'Alle Rechte eines Mitarbeiters',
-      'SG 1 Update-Ticker sehen, neue Meldungen posten, anpinnen & verwalten',
+      'SG 1 BF Update-Ticker sehen, neue Meldungen posten, anpinnen & verwalten (BF-Seite)',
       'Prüfungen bearbeiten (Fragen, Antworten, Punkte, Google-Forms-Import) & auswerten',
-      'Dateiablage SG 1 (PDFs & Google-Links) sowie Lehrgangs-Urkundengenerator',
+      'Dateiablage SG 1 BF (PDFs & Google-Links) sowie Lehrgangs-Urkundengenerator',
     ],
   },
   {
     role: 'sg2',
-    label: 'Mitarbeiter SG 2 (Personal & Urkunden)',
-    summary: 'Personalwesen, Beförderungen, Ehrungen & Zulassungen.',
+    label: 'Mitarbeiter SG 2 BF (Personal & Urkunden)',
+    summary: 'Personalwesen, Beförderungen, Ehrungen & Zulassungen der Berufsfeuerwehr.',
     highlights: [
       'Alle Rechte eines Mitarbeiters',
       'Beförderungsurkunden erstellen & als PDF/PNG exportieren',
@@ -108,12 +108,12 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
   },
   {
     role: 'sg3',
-    label: 'Mitarbeiter SG 3 (Rettungsdienst)',
-    summary: 'Rettungsdienst-Fachbereich auf der BF- & UKK-Seite.',
+    label: 'Mitarbeiter SG 3 BF (Rettungsdienst BF)',
+    summary: 'Rettungsdienst-Fachbereich auf der Seite der Berufsfeuerwehr Köln.',
     highlights: [
       'Alle Rechte eines Mitarbeiters',
-      'Fokus auf SG 3 (Notrufabfrage RD, Todesfeststellung, RD-Dokumente)',
-      'Wacheinteilung RD auf der BF-Seite sowie UKK-Rettungsdienstportal',
+      'Fokus auf SG 3 BF (Notrufabfrage RD, Todesfeststellung, RD-Dokumente auf der BF-Seite)',
+      'Wacheinteilung RD auf der BF-Seite',
     ],
   },
   {
@@ -121,8 +121,8 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
     label: 'Administrator',
     summary: 'Leitende Verwaltung über Personal, Benutzer und Sachgebiete.',
     highlights: [
-      'Voller Zugriff auf SG 1 (inkl. Update-Ticker), SG 2 & SG 3',
-      'Benutzerverwaltung: Konten anlegen, bearbeiten, Rollen bis SG 1–3 vergeben',
+      'Voller Zugriff auf SG 1 BF (inkl. Update-Ticker), SG 2 BF & SG 3 BF',
+      'Benutzerverwaltung: Konten anlegen, bearbeiten, Rollen bis SG 1–3 BF vergeben',
       'Vergessene Dienstzeiten beenden, Zwang-Abmeldung, Organigramm pflegen',
       'Kein Zugriff auf die geschützte Prüfungsablage & keine Admin-Ernennung',
     ],
@@ -441,16 +441,30 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
         accessCheck: 'all',
         jumpTarget: { portal: 'ukk', tab: 'ukk_duty_times', label: 'UKK Dienstplanung öffnen' },
       },
+      {
+        id: 'ukk-bereiche-grundgeruest',
+        title: 'UKK Bereiche (Klinikleitung bis Schulleitung)',
+        whereToFind: 'UKK-Portal → Rechte Seitenleiste → UKK Bereiche',
+        whoCanUse: 'Alle Kollegen',
+        summary:
+          'Eigene UKK-Bereichsstruktur als Grundgerüst (Klinikleitung, Verwaltungsdirektion, Ärztliche Direktion, Rettungsdienst, Personalabteilung & Schulleitung) – streng getrennt von SG 1 BF – SG 3 BF.',
+        steps: [
+          'Wähle im UKK-Portal rechts einen der 6 Bereiche aus.',
+          'Sieh direkt die zuständige Leitung aus dem UKK Organigramm sowie die vorbereiteten Modul-Bereiche.',
+        ],
+        accessCheck: 'all',
+        jumpTarget: { portal: 'ukk', tab: 'ukk_dept_klinikleitung', label: 'UKK Bereiche öffnen' },
+      },
     ],
   },
   {
     id: 'sg1-pruefungen',
     number: '06',
     category: 'sg1',
-    title: 'Sachgebiet 1 · Feuerwehrschule, Prüfungen & Ticker',
-    subtitle: 'Online-Prüfungen für alle · Bearbeitung, Auswertung, Ticker & Urkunden für SG 1',
+    title: 'SG 1 BF · Feuerwehrschule, Prüfungen & Ticker',
+    subtitle: 'Ausschließlich auf der BF-Seite · Online-Prüfungen für alle · Bearbeitung & Ticker für SG 1 BF',
     intro:
-      'Jeder Kollege kann Online-Prüfungen ablegen. Mitarbeiter des Sachgebietes 1 und Administratoren erhalten zusätzlich den SG 1 Update-Ticker, den Prüfungs-Editor, die Auswertung, die Dateiablage SG 1 und den Urkundengenerator.',
+      'SG 1 BF dient ausschließlich der Berufsfeuerwehr Köln. Jeder Kollege kann Online-Prüfungen ablegen; Mitarbeiter SG 1 BF und Administratoren erhalten zusätzlich den SG 1 BF Update-Ticker, den Prüfungs-Editor, die Auswertung, die Dateiablage SG 1 BF und den Urkundengenerator.',
     features: [
       {
         id: 'pruefungen-ablegen',
@@ -689,19 +703,19 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     manualChapterId: 'sg1-pruefungen',
   },
   befoerderungsurkunden: {
-    summary: 'SG 2 Generator für offizielle Beförderungsurkunden inkl. PDF- & PNG-Download.',
+    summary: 'SG 2 BF Generator für offizielle Beförderungsurkunden inkl. PDF- & PNG-Download.',
     manualChapterId: 'sg2-personal',
   },
   verdienstabzeichen: {
-    summary: 'SG 2 Generator für Verdienstabzeichen-Urkunden (Bronze, Silber & Gold).',
+    summary: 'SG 2 BF Generator für Verdienstabzeichen-Urkunden (Bronze, Silber & Gold).',
     manualChapterId: 'sg2-personal',
   },
   zulassungen: {
-    summary: 'SG 2 Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) mit Unterschriftsfeld & PDF-Export.',
+    summary: 'SG 2 BF Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) mit Unterschriftsfeld & PDF-Export.',
     manualChapterId: 'sg2-personal',
   },
   notrufabfrage_rd: {
-    summary: 'SG 3 Rettungsdienst: Strukturierte medizinische Notrufabfrage mit Alarmvorschlag.',
+    summary: 'SG 3 BF Rettungsdienst: Strukturierte medizinische Notrufabfrage mit Alarmvorschlag.',
     manualChapterId: 'rd-ukk-sg3',
   },
   todesfeststellung: {
@@ -709,7 +723,7 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     manualChapterId: 'rd-ukk-sg3',
   },
   rd_dokumente: {
-    summary: 'Zentrale Ablage für RD-SOPs, Medikamentenlisten, Checklisten und Übergabeschemata.',
+    summary: 'Zentrale Ablage für RD-SOPs, Medikamentenlisten, Checklisten und Übergabeschemata (SG 3 BF).',
     manualChapterId: 'rd-ukk-sg3',
   },
   personnel: {
@@ -717,7 +731,7 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     manualChapterId: 'sg2-personal',
   },
   organigramm: {
-    summary: 'Übersicht über Amtsleitung, Höheren Dienst und Ansprechpartner in SG 1–3.',
+    summary: 'Übersicht über Amtsleitung, Höheren Dienst und Ansprechpartner in SG 1 BF – SG 3 BF.',
     manualChapterId: 'sg2-personal',
   },
   duty_times: {
@@ -737,7 +751,7 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     manualChapterId: 'admin-rollen',
   },
   admin: {
-    summary: 'Benutzerkonten, Rollen (SG 1–3, Admin, Superadmin) und aktive Schichten verwalten.',
+    summary: 'Benutzerkonten, Rollen (SG 1–3 BF, Admin, Superadmin) und aktive Schichten verwalten.',
     manualChapterId: 'admin-rollen',
   },
   feedback_inbox: {
@@ -765,57 +779,45 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'BAM-Gefahrgutdatenbank mit 2.350 UN-Stoffen, ADR-Codes und Schutzmaßnahmen.',
     manualChapterId: 'lagekarten-gefahrgut',
   },
+  ukk_dept_klinikleitung: {
+    summary: 'UKK Bereich Klinikleitung (Grundgerüst) · Gesamtleitung der Unfallkliniken Köln.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
+  ukk_dept_verwaltungsdirektion: {
+    summary: 'UKK Bereich Verwaltungsdirektion (Grundgerüst) · Kaufmännische & organisatorische Leitung.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
+  ukk_dept_aerztliche_direktion: {
+    summary: 'UKK Bereich Ärztliche Direktion (Grundgerüst) · Medizinische Leitung & Qualitätssicherung.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
+  ukk_dept_rettungsdienst: {
+    summary: 'UKK Bereich Rettungsdienst (Grundgerüst) · Einsatzorganisation, Notarzt & Rettungsmittel.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
+  ukk_dept_personalabteilung: {
+    summary: 'UKK Bereich Personalabteilung (Grundgerüst) · Personalwesen, Bewerbungen & Dienstbetrieb.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
+  ukk_dept_schulleitung: {
+    summary: 'UKK Bereich Schulleitung (Grundgerüst) · Aus- und Fortbildung, Lehrgänge & Prüfungen UKK.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
   ukk_dokumente: {
     summary: 'Wichtige UKK-Dokumente, SOPs, Medikamentenlisten und MANV-Vorlagen.',
     manualChapterId: 'rd-ukk-sg3',
   },
-  ukk_pruefungen: {
-    summary: 'Online-Prüfungen ablegen (Ausbilder ist Pflichtfeld) und eigene Ergebnisse einsehen.',
-    manualChapterId: 'sg1-pruefungen',
-  },
-  ukk_pruefungen_bearbeiten: {
-    summary: 'SG 1 Prüfungs-Editor: Fragen, Antworten, Punkteverteilung & Google-Forms-Import.',
-    manualChapterId: 'sg1-pruefungen',
-  },
-  ukk_pruefungsablage: {
-    summary: 'Exklusiv für Inhaber & Superadmin: Alle Prüfungsergebnisse, Korrektur & PDF-Export.',
-    manualChapterId: 'sg1-pruefungen',
-  },
-  ukk_sg1_ablage: {
-    summary: 'Geschützte Dateiablage Sachgebiet 1 für Ausbildungsunterlagen und Google-Links.',
-    manualChapterId: 'sg1-pruefungen',
-  },
-  ukk_sg1_ticker: {
-    summary: 'Interner SG 1 Update-Ticker für Inhaber, Superadmin, Admin & Mitarbeiter SG 1.',
-    manualChapterId: 'sg1-pruefungen',
-  },
-  ukk_urkundengenerator: {
-    summary: 'Lehrgangsurkunden der Feuerwehrschule (SG 1) ausfüllen und exportieren.',
-    manualChapterId: 'sg1-pruefungen',
-  },
-  ukk_befoerderungsurkunden: {
-    summary: 'SG 2 Generator für offizielle Beförderungsurkunden inkl. PDF/PNG-Export.',
-    manualChapterId: 'sg2-personal',
-  },
-  ukk_verdienstabzeichen: {
-    summary: 'SG 2 Generator für Verdienstabzeichen-Urkunden (Bronze, Silber & Gold).',
-    manualChapterId: 'sg2-personal',
-  },
-  ukk_zulassungen: {
-    summary: 'SG 2 Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) inkl. Unterschrift & Export.',
-    manualChapterId: 'sg2-personal',
-  },
   ukk_personnel: {
     summary: 'UKK-Personalstamm und Rettungsdienst-Qualifikationen im Überblick.',
-    manualChapterId: 'sg2-personal',
+    manualChapterId: 'rd-ukk-sg3',
   },
   ukk_organigramm: {
     summary: 'Eigenes UKK Organigramm: Klinikleitung, Verwaltungsdirektor, Ärztliche Direktion, Rettungsdienst, Personal & Schulleitung.',
-    manualChapterId: 'sg2-personal',
+    manualChapterId: 'rd-ukk-sg3',
   },
   ukk_duty_times: {
     summary: 'Getrennte UKK Dienstplanung (Früh-/Spät-/Nacht-/Notarztdienst, Mo–So) und wöchentliche UKK-Dienstzeiten.',
-    manualChapterId: 'wache-fahrzeuge',
+    manualChapterId: 'rd-ukk-sg3',
   },
   ukk_admin: {
     summary: 'Benutzerkonten, Rollen und laufende Dienstzeiten zentral verwalten.',

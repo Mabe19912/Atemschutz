@@ -17,12 +17,19 @@ export const APP_UPDATES_META = {
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
   {
-    id: 'bf-ukk-verwaltung-organigramm-dienstplanung',
+    id: 'sg-bf-und-ukk-bereiche-grundgeruest',
     accent: 'rose',
+    title: 'SG 1–3 BF exklusiv für die BF & neue UKK Bereiche:',
+    description:
+      'Sachgebiete umbenannt in SG 1 BF, SG 2 BF & SG 3 BF (ausschließlich auf der BF-Seite sichtbar); auf der UKK-Seite stehen jetzt Klinikleitung, Verwaltungsdirektion, Ärztliche Direktion, Rettungsdienst, Personalabteilung & Schulleitung als Grundgerüst bereit',
+    wide: true,
+  },
+  {
+    id: 'bf-ukk-verwaltung-organigramm-dienstplanung',
+    accent: 'amber',
     title: 'UKK Organigramm, UKK Logo & getrennte Dienstplanung (BF vs. UKK):',
     description:
       'Eigenes UKK Organigramm (Klinikleitung bis Schulleitung), identische Startseiten („BF Verwaltung“ & „UKK Verwaltung“ mit offiziellem UKK-Logo) sowie strikt getrennte Dienstplanung & Dienstzeiten für BF und UKK',
-    wide: true,
   },
   {
     id: 'benutzerhandbuch-und-ruhige-startseite',

@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Activity,
   AlertTriangle,
+  Ambulance,
   Archive,
   Award,
   BadgeCheck,
@@ -36,9 +37,11 @@ import {
   PhoneCall,
   Plus,
   Radio,
+  Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Stethoscope,
   Sun,
   Truck,
   UserPlus,
@@ -95,6 +98,10 @@ import {
 } from './components/VehiclesView';
 import { WacheinteilungView } from './components/WacheinteilungView';
 import { WeltNewsBox } from './components/WeltNewsBox';
+import {
+  UkkDepartmentScaffoldView,
+  type UkkDepartmentKey,
+} from './components/UkkDepartmentScaffoldView';
 import { UkkDocumentsView, type UkkDocumentRecord } from './components/UkkDocumentsView';
 import { UkkLogo } from './components/UkkLogo';
 import { UkkNotrufabfrageView } from './components/UkkNotrufabfrageView';
@@ -226,6 +233,7 @@ type NavGroupId =
   | 'sg1'
   | 'sg2'
   | 'sg3'
+  | 'ukk_bereiche'
   | 'ukk_docs'
   | 'personal_dienst'
   | 'administration';
@@ -242,9 +250,10 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
   bf_wache: { id: 'bf_wache', label: 'Wache & Fahrzeuge' },
   ukk_rd: { id: 'ukk_rd', label: 'Rettungsdienst' },
   ukk_gefahr: { id: 'ukk_gefahr', label: 'Gefahrstoffe' },
-  sg1: { id: 'sg1', label: 'Feuerwehrschule', sgTag: 'SG 1' },
-  sg2: { id: 'sg2', label: 'Personal & Urkunden', sgTag: 'SG 2' },
-  sg3: { id: 'sg3', label: 'Rettungsdienst', sgTag: 'SG 3' },
+  sg1: { id: 'sg1', label: 'Feuerwehrschule', sgTag: 'SG 1 BF' },
+  sg2: { id: 'sg2', label: 'Personal & Urkunden', sgTag: 'SG 2 BF' },
+  sg3: { id: 'sg3', label: 'Rettungsdienst', sgTag: 'SG 3 BF' },
+  ukk_bereiche: { id: 'ukk_bereiche', label: 'UKK Bereiche' },
   ukk_docs: { id: 'ukk_docs', label: 'UKK Dokumente' },
   personal_dienst: { id: 'personal_dienst', label: 'Personal & Dienstbetrieb' },
   administration: { id: 'administration', label: 'Administration & Feedback' },
@@ -253,7 +262,7 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
 const BF_LEFT_GROUP_ORDER: NavGroupId[] = ['bf_leitstelle', 'bf_lage', 'bf_wache'];
 const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
 const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ukk_rd', 'ukk_gefahr'];
-const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'ukk_docs', 'personal_dienst', 'administration'];
+const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['ukk_bereiche', 'ukk_docs', 'personal_dienst', 'administration'];
 
 type NavItemDef<K extends string> = {
   key: K;
@@ -287,8 +296,8 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
   { key: 'pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
-  { key: 'sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
-  { key: 'sg1_ticker', label: 'Update-Ticker SG 1', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'sg1_ablage', label: 'Dateiablage SG 1 BF', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'sg1_ticker', label: 'Update-Ticker SG 1 BF', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -316,16 +325,13 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz', group: 'ukk_gefahr' },
 
-  // Rechte Taskleiste: Verwaltung (UKK)
-  { key: 'ukk_pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
-  { key: 'ukk_pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
-  { key: 'ukk_pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
-  { key: 'ukk_sg1_ablage', label: 'Dateiablage SG 1', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
-  { key: 'ukk_sg1_ticker', label: 'Update-Ticker SG 1', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
-  { key: 'ukk_urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
-  { key: 'ukk_befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
-  { key: 'ukk_verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
-  { key: 'ukk_zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  // Rechte Taskleiste: UKK Bereiche (Grundgerüst statt BF SG 1–3) & Verwaltung
+  { key: 'ukk_dept_klinikleitung', label: 'Klinikleitung', icon: Building2, section: 'verwaltung', group: 'ukk_bereiche' },
+  { key: 'ukk_dept_verwaltungsdirektion', label: 'Verwaltungsdirektion', icon: Settings, section: 'verwaltung', group: 'ukk_bereiche' },
+  { key: 'ukk_dept_aerztliche_direktion', label: 'Ärztliche Direktion', icon: Stethoscope, section: 'verwaltung', group: 'ukk_bereiche' },
+  { key: 'ukk_dept_rettungsdienst', label: 'Rettungsdienst', icon: Ambulance, section: 'verwaltung', group: 'ukk_bereiche' },
+  { key: 'ukk_dept_personalabteilung', label: 'Personalabteilung', icon: Users, section: 'verwaltung', group: 'ukk_bereiche' },
+  { key: 'ukk_dept_schulleitung', label: 'Schulleitung', icon: GraduationCap, section: 'verwaltung', group: 'ukk_bereiche' },
   { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'ukk_docs' },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_organigramm', label: 'Organigramm UKK', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
@@ -3516,30 +3522,10 @@ export default function App() {
     if (tab === 'ukk_admin' && !isAdminOrHigher(rpUser?.role)) {
       return;
     }
-    if (tab === 'ukk_pruefungsablage' && !hasExamArchiveAccess(rpUser?.role)) {
-      return;
-    }
-    if (
-      (tab === 'ukk_sg1_ablage' ||
-        tab === 'ukk_sg1_ticker' ||
-        tab === 'ukk_urkundengenerator' ||
-        tab === 'ukk_pruefungen_bearbeiten') &&
-      !hasSg1Access(rpUser?.role)
-    ) {
-      return;
-    }
-    if (
-      (tab === 'ukk_befoerderungsurkunden' ||
-        tab === 'ukk_verdienstabzeichen' ||
-        tab === 'ukk_zulassungen') &&
-      !hasSg2Access(rpUser?.role)
-    ) {
-      return;
-    }
     setActivePortal('ukk');
     setUkkTab(tab);
     const matchedGroup = UKK_NAV_ITEMS.find((item) => item.key === tab)?.group;
-    setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : {});
+    setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : { ukk_bereiche: true });
     setMobileMenuOpen(false);
   };
 
@@ -3578,19 +3564,7 @@ export default function App() {
     ) {
       setActiveTab('home');
     }
-    if (
-      (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) ||
-      (ukkTab === 'ukk_pruefungsablage' && !hasExamArchiveAccess(role)) ||
-      ((ukkTab === 'ukk_sg1_ablage' ||
-        ukkTab === 'ukk_sg1_ticker' ||
-        ukkTab === 'ukk_urkundengenerator' ||
-        ukkTab === 'ukk_pruefungen_bearbeiten') &&
-        !hasSg1Access(role)) ||
-      ((ukkTab === 'ukk_befoerderungsurkunden' ||
-        ukkTab === 'ukk_verdienstabzeichen' ||
-        ukkTab === 'ukk_zulassungen') &&
-        !hasSg2Access(role))
-    ) {
+    if (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) {
       setUkkTab('ukk_home');
     }
   }, [rpUser?.role, activeTab, ukkTab]);
@@ -3599,11 +3573,12 @@ export default function App() {
     if (activePortal === 'bf') {
       setActivePortal('ukk');
       setUkkTab('ukk_home');
+      setOpenNavGroups({ ukk_bereiche: true });
     } else {
       setActivePortal('bf');
       setActiveTab('home');
+      setOpenNavGroups({ sg1: true });
     }
-    setOpenNavGroups({});
     setMobileMenuOpen(false);
   };
 
@@ -3665,13 +3640,7 @@ export default function App() {
   const visibleRightNavItems = visibleNavItems.filter((item) => item.section === 'verwaltung');
 
   const visibleUkkNavItems = UKK_NAV_ITEMS.filter(
-    (item) =>
-      (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
-      (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role)) &&
-      (!item.sg1Only || userHasSg1) &&
-      (!item.sg2Only || hasSg2Access(rpUser?.role))
-  ).map((item) =>
-    item.key === 'ukk_pruefungen' && !userHasSg1 ? { ...item, group: undefined } : item
+    (item) => !item.adminOnly || isAdminOrHigher(rpUser?.role)
   );
   const visibleUkkLeftNavItems = visibleUkkNavItems.filter((item) => item.section === 'einsatz');
   const visibleUkkRightNavItems = visibleUkkNavItems.filter((item) => item.section === 'verwaltung');
@@ -3804,7 +3773,7 @@ export default function App() {
               {activeSquads.length > 0 ? activeSquads.length : openIncidents.length}
             </span>
           )}
-          {(item.key === 'sg1_ticker' || item.key === 'ukk_sg1_ticker') &&
+          {item.key === 'sg1_ticker' &&
             sg1Ticker.items.filter((t) => t.isActive).length > 0 && (
               <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 tabular-nums shrink-0">
                 {sg1Ticker.items.filter((t) => t.isActive).length}
@@ -3853,10 +3822,10 @@ export default function App() {
                   )}
                   {meta.sgTag && (
                     <span
-                      className={`shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight ${
-                        meta.sgTag === 'SG 1'
+                      className={`shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight whitespace-nowrap ${
+                        meta.sgTag.startsWith('SG 1')
                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                          : meta.sgTag === 'SG 2'
+                          : meta.sgTag.startsWith('SG 2')
                           ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30'
                           : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
                       }`}
@@ -4274,18 +4243,14 @@ export default function App() {
             </button>
           </div>
 
-          {/* Interner SG 1 Update-Ticker: ganz oben & streng sichtbar nur für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 */}
-          {userHasSg1 && rpToken && rpUser && (
+          {/* Interner SG 1 BF Update-Ticker: ausschließlich auf BF-Seite & streng sichtbar nur für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF */}
+          {activePortal === 'bf' && userHasSg1 && rpToken && rpUser && (
             <div className="max-w-[1200px] w-full mx-auto px-6 pb-2.5">
               <Sg1UpdateTickerBar
                 ticker={sg1Ticker}
                 rpToken={rpToken}
                 onTickerUpdated={setSg1Ticker}
-                onOpenManager={() =>
-                  activePortal === 'ukk'
-                    ? selectUkkTab('ukk_sg1_ticker')
-                    : selectTab('sg1_ticker')
-                }
+                onOpenManager={() => selectTab('sg1_ticker')}
               />
             </div>
           )}
@@ -4508,106 +4473,16 @@ export default function App() {
                 />
               )}
 
-              {ukkTab === 'ukk_sg1_ablage' &&
-                hasSg1Access(rpUser?.role) &&
-                rpToken && (
-                  <Sg1FilesView
-                    rpToken={rpToken}
-                    refreshSignal={sg1FilesRefreshSignal}
-                  />
-                )}
-
-              {ukkTab === 'ukk_sg1_ticker' &&
-                hasSg1Access(rpUser?.role) &&
-                rpToken && (
-                  <Sg1UpdateTickerView
-                    ticker={sg1Ticker}
-                    rpToken={rpToken}
-                    onTickerUpdated={setSg1Ticker}
-                    onRefresh={() => void refreshSg1Ticker(rpToken)}
-                  />
-                )}
-
-              {(ukkTab === 'ukk_pruefungen' ||
-                (ukkTab === 'ukk_pruefungen_bearbeiten' && hasSg1Access(rpUser?.role))) &&
-                (rpUser && rpToken ? (
-                  <ExamsView
-                    rpToken={rpToken}
-                    rpUser={rpUser}
-                    registeredUsers={registeredUsers}
-                    refreshSignal={examsRefreshSignal}
-                    initialSubTab={
-                      ukkTab === 'ukk_pruefungen_bearbeiten' ? 'manage' : 'take'
-                    }
-                  />
-                ) : (
-                  <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-8 text-center space-y-3">
-                    <GraduationCap className="mx-auto h-9 w-9 text-amber-500" />
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                      Prüfungen · Anmeldung erforderlich
-                    </h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                      Bitte melde dich mit deinem RP-Konto an, um Prüfungen abzulegen und deine Ergebnisse einzusehen.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowLoginModal(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
-                    >
-                      <LogIn className="h-3.5 w-3.5" />
-                      RP-Login öffnen
-                    </button>
-                  </section>
-                ))}
-
-              {ukkTab === 'ukk_pruefungsablage' &&
-                hasExamArchiveAccess(rpUser?.role) &&
-                rpUser &&
-                rpToken && (
-                  <ExamArchiveView
-                    rpToken={rpToken}
-                    rpUser={rpUser}
-                    registeredUsers={registeredUsers}
-                    refreshSignal={examArchiveRefreshSignal}
-                  />
-                )}
-
-              {ukkTab === 'ukk_urkundengenerator' &&
-                hasSg1Access(rpUser?.role) &&
-                rpToken && (
-                  <CertificateGeneratorView
-                    rpToken={rpToken}
-                    registeredUsers={registeredUsers}
-                    firefighters={firefighters}
-                  />
-                )}
-
-              {ukkTab === 'ukk_befoerderungsurkunden' &&
-                hasSg2Access(rpUser?.role) &&
-                rpToken && (
-                  <PromotionCertificateView
-                    rpToken={rpToken}
-                    registeredUsers={registeredUsers}
-                    firefighters={firefighters}
-                  />
-                )}
-
-              {ukkTab === 'ukk_verdienstabzeichen' &&
-                hasSg2Access(rpUser?.role) &&
-                rpToken && (
-                  <MeritCertificateView
-                    rpToken={rpToken}
-                    registeredUsers={registeredUsers}
-                    firefighters={firefighters}
-                  />
-                )}
-
-              {ukkTab === 'ukk_zulassungen' && hasSg2Access(rpUser?.role) && (
-                <AdmissionCertificateView
-                  currentUserName={rpUser?.rpName}
-                  currentUserRank={rpUser?.rank}
-                  registeredUsers={registeredUsers}
-                  firefighters={firefighters}
+              {(ukkTab === 'ukk_dept_klinikleitung' ||
+                ukkTab === 'ukk_dept_verwaltungsdirektion' ||
+                ukkTab === 'ukk_dept_aerztliche_direktion' ||
+                ukkTab === 'ukk_dept_rettungsdienst' ||
+                ukkTab === 'ukk_dept_personalabteilung' ||
+                ukkTab === 'ukk_dept_schulleitung') && (
+                <UkkDepartmentScaffoldView
+                  departmentKey={ukkTab as UkkDepartmentKey}
+                  ukkOrganigramm={ukkOrganigramm}
+                  onNavigate={(tab) => selectUkkTab(tab)}
                 />
               )}
 

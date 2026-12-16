@@ -52,7 +52,7 @@ export const BF_DUTY_SHIFT_ROWS: DutyShiftRowDef[] = [
     id: 'bf_fuehrung',
     label: 'Führungs- & Tagesdienst',
     timeRange: '08:00 – 16:30',
-    description: 'A-/B-Dienst, Leitstelle, ASÜ-Koordination & Sachgebiete SG 1–3',
+    description: 'A-/B-Dienst, Leitstelle, ASÜ-Koordination & Sachgebiete SG 1 BF – SG 3 BF',
     accent: 'slate',
   },
 ];

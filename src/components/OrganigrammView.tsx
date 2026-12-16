@@ -424,7 +424,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
               <h2 className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 tracking-wide">
                 Sachgebiete
               </h2>
-              <span className="text-[11px] font-mono text-slate-500">SG 1 – SG 3</span>
+              <span className="text-[11px] font-mono text-slate-500">SG 1 BF – SG 3 BF</span>
             </div>
 
             <div className="space-y-5">

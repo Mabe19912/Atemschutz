@@ -1342,7 +1342,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 }`}
               >
                 <ClipboardCheck className="h-3.5 w-3.5" />
-                Auswertung SG 1 / Admin ({pendingEvalCount} offen)
+                Auswertung SG 1 BF / Admin ({pendingEvalCount} offen)
               </button>
 
               <button

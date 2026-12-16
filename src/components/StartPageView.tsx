@@ -739,7 +739,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 Links Einsatz · Rechts Verwaltung
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Links findest du Leitstelle, ASÜ &amp; Lagekarten. Rechts liegen Prüfungen, Sachgebiete (SG 1–3) &amp; Personal.
+                Links findest du Leitstelle, ASÜ &amp; Lagekarten. Rechts liegen Prüfungen, Sachgebiete (SG 1 BF – SG 3 BF) &amp; Personal.
               </p>
             </div>
           </div>
@@ -823,7 +823,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 { id: 'core', label: 'Wichtigste' },
                 { id: 'einsatz', label: 'Einsatz & Lage' },
                 { id: 'wache', label: 'Wache & Personal' },
-                { id: 'fachbereiche', label: 'Schule & SG 1–3' },
+                { id: 'fachbereiche', label: 'SG 1–3 BF' },
                 { id: 'verwaltung', label: 'Verwaltung & Hilfe' },
               ] as const
             ).map((tab) => (
@@ -1137,7 +1137,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                     <span>Organigramm &amp; Kontakte</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Ansprechpartner in Amtsleitung, Höherem Dienst und Sachgebieten SG 1–3 finden.
+                    Ansprechpartner in Amtsleitung, Höherem Dienst und Sachgebieten SG 1 BF – SG 3 BF finden.
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
@@ -1191,10 +1191,10 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                         <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                        <span>Update-Ticker SG 1</span>
+                        <span>Update-Ticker SG 1 BF</span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Interne SG-1-Updates posten, anpinnen und verwalten (Inhaber, Superadmin, Admin, SG 1).
+                        Interne SG 1 BF Updates posten, anpinnen und verwalten (Inhaber, Superadmin, Admin, SG 1 BF).
                       </p>
                     </div>
                     <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
@@ -1208,7 +1208,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                         <Pencil className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                        <span>Prüfungen bearbeiten (SG 1)</span>
+                        <span>Prüfungen bearbeiten (SG 1 BF)</span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                         Fragen, Mehrfachauswahl, Punkteverteilung, Google-Forms-Import und Auswertung.
@@ -1225,7 +1225,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                         <FolderOpen className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                        <span>Dateiablage SG 1</span>
+                        <span>Dateiablage SG 1 BF</span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                         Geschützte Ordner für Lehrgangs-PDFs und Google-Links der Feuerwehrschule.
@@ -1242,7 +1242,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                         <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                        <span>Urkundengenerator (SG 1)</span>
+                        <span>Urkundengenerator (SG 1 BF)</span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                         Lehrgangsurkunden ausfüllen und als PDF oder PNG exportieren.
@@ -1281,7 +1281,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                   <div className="space-y-1.5">
                     <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                       <BadgeCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                      <span>Urkunden &amp; Zulassungen (SG 2)</span>
+                      <span>Urkunden &amp; Zulassungen (SG 2 BF)</span>
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       Beförderungsurkunden, Verdienstabzeichen &amp; Zulassungsbescheinigungen erstellen.
@@ -1299,10 +1299,10 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                     <FileCheck2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                    <span>SG 3 · Todesfeststellung &amp; RD</span>
+                    <span>SG 3 BF · Todesfeststellung &amp; RD</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Rettungsdienst-Checkliste, Todeszeichen-Regeln und SG-3-Dokumente auf der BF-Seite.
+                    Rettungsdienst-Checkliste, Todeszeichen-Regeln und SG 3 BF Dokumente auf der BF-Seite.
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
@@ -1376,7 +1376,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                         <span>Benutzer anlegen (Admin)</span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Neue RP-Benutzerkonten anlegen und direkt Rollen (SG 1–3, Admin) zuweisen.
+                        Neue RP-Benutzerkonten anlegen und direkt Rollen (SG 1–3 BF, Admin) zuweisen.
                       </p>
                     </div>
                     <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />

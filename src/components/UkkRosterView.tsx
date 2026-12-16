@@ -419,7 +419,7 @@ export const UkkRosterView: React.FC<UkkRosterViewProps> = ({
               <HeartPulse className="w-4 h-4" />
               <span>
                 {isBf
-                  ? 'Berufsfeuerwehr Köln · SG 3 Rettungsdienst · Feuerwache 2'
+                  ? 'Berufsfeuerwehr Köln · SG 3 BF Rettungsdienst · Feuerwache 2'
                   : 'Unfallklinikum Köln · Rettungsdienst-Rangsystem'}
               </span>
             </div>

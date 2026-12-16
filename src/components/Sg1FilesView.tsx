@@ -441,11 +441,11 @@ export const Sg1FilesView: React.FC<Sg1FilesViewProps> = ({
             <div className="flex items-center gap-2.5">
               <FolderOpen className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
-                Dateiablage · Sachgebiet 1
+                Dateiablage · SG 1 BF
               </h2>
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Feuerwehrschule & Vorbeugende Gefahrenabwehr · PDF-Dokumente & Google-Links · Nur für Admins und Mitarbeiter SG 1
+              Feuerwehrschule & Vorbeugende Gefahrenabwehr · PDF-Dokumente & Google-Links · Nur für Admins und Mitarbeiter SG 1 BF
             </p>
           </div>
 

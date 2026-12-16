@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   Ambulance,
   ArrowRight,
-  Award,
   BookOpen,
   Building2,
   CalendarDays,
@@ -13,7 +12,6 @@ import {
   Clock,
   Cloud,
   Droplets,
-  FileArchive,
   FileCheck2,
   FolderOpen,
   Gauge,
@@ -23,11 +21,10 @@ import {
   Lock,
   LogIn,
   LogOut,
-  Megaphone,
   Network,
-  Pencil,
   PhoneCall,
   RefreshCw,
+  Settings,
   Shield,
   Stethoscope,
   StopCircle,
@@ -48,8 +45,6 @@ import {
 } from '../data/ukkOrganigrammData';
 import {
   getUserRoleLabel,
-  hasExamArchiveAccess,
-  hasSg1Access,
   isAdminOrHigher,
 } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
@@ -78,15 +73,12 @@ export type UkkTab =
   | 'ukk_roster'
   | 'ukk_personnel'
   | 'ukk_organigramm'
-  | 'ukk_sg1_ablage'
-  | 'ukk_sg1_ticker'
-  | 'ukk_pruefungen'
-  | 'ukk_pruefungen_bearbeiten'
-  | 'ukk_pruefungsablage'
-  | 'ukk_urkundengenerator'
-  | 'ukk_befoerderungsurkunden'
-  | 'ukk_verdienstabzeichen'
-  | 'ukk_zulassungen'
+  | 'ukk_dept_klinikleitung'
+  | 'ukk_dept_verwaltungsdirektion'
+  | 'ukk_dept_aerztliche_direktion'
+  | 'ukk_dept_rettungsdienst'
+  | 'ukk_dept_personalabteilung'
+  | 'ukk_dept_schulleitung'
   | 'ukk_notruf'
   | 'ukk_gefahrgut'
   | 'ukk_todesfeststellung'
@@ -866,7 +858,7 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                 { id: 'core', label: 'Wichtigste' },
                 { id: 'klinik', label: 'Klinik & Einsatz' },
                 { id: 'organisation', label: 'Organisation & Dienst' },
-                { id: 'fachbereiche', label: 'Schule & SG 1' },
+                { id: 'fachbereiche', label: 'UKK Bereiche' },
                 { id: 'verwaltung', label: 'Verwaltung & Hilfe' },
               ] as const
             ).map((tab) => (
@@ -959,16 +951,16 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => onNavigate('ukk_pruefungen')}
+                onClick={() => onNavigate('ukk_dokumente')}
                 className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <GraduationCap className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
-                    <span>Prüfungen ablegen</span>
+                    <FolderOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Wichtige Dokumente &amp; SOPs</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Online-Prüfungen schreiben (mit Ausbilder-Angabe) und eigene Ergebnisse ansehen.
+                    Klinik-SOPs, Medikamentenlisten, Übergabeschemata und MANV-Unterlagen.
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
@@ -1141,111 +1133,105 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
             <>
               <button
                 type="button"
-                onClick={() => onNavigate('ukk_pruefungen')}
+                onClick={() => onNavigate('ukk_dept_klinikleitung')}
                 className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <GraduationCap className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
-                    <span>Prüfungen (Alle)</span>
+                    <Building2 className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Klinikleitung</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Online-Prüfungen ablegen und eigene Ergebnisse einsehen.
+                    Grundgerüst · Gesamtleitung der Unfallkliniken Köln (01–02).
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
-              {hasSg1Access(rpUser?.role) && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('ukk_sg1_ticker')}
-                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                        <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                        <span>Update-Ticker SG 1</span>
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Interne SG-1-Updates posten, anpinnen &amp; verwalten.
-                      </p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('ukk_pruefungen_bearbeiten')}
-                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                        <Pencil className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
-                        <span>Prüfungen bearbeiten (SG 1)</span>
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Fragen, Mehrfachauswahl, Punkteverteilung &amp; Auswertung verwalten.
-                      </p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('ukk_sg1_ablage')}
-                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                        <FolderOpen className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
-                        <span>Dateiablage SG 1</span>
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Geschützte Ordnerstruktur für PDFs und Ausbildungsunterlagen.
-                      </p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('ukk_urkundengenerator')}
-                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                        <Award className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
-                        <span>Urkundengenerator (SG 1)</span>
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Lehrgangsurkunden ausfüllen und als PDF oder PNG exportieren.
-                      </p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-                  </button>
-                </>
-              )}
-
-              {hasExamArchiveAccess(rpUser?.role) && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('ukk_pruefungsablage')}
-                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
-                >
-                  <div className="space-y-1.5">
-                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                      <FileArchive className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                      <span>Prüfungsablage &amp; PDF</span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      Exklusiv Inhaber &amp; Superadmin: Korrektur bearbeiten &amp; PDF laden.
-                    </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_dept_verwaltungsdirektion')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Settings className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Verwaltungsdirektion</span>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-                </button>
-              )}
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Grundgerüst · Kaufmännische &amp; organisatorische Leitung (03).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_dept_aerztliche_direktion')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Stethoscope className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Ärztliche Direktion</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Grundgerüst · Medizinische Leitung &amp; Qualitätssicherung (04–05).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_dept_rettungsdienst')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Ambulance className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Rettungsdienst</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Grundgerüst · Einsatzorganisation, Notarzt &amp; Rettungsmittel (06–07).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_dept_personalabteilung')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Users className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Personalabteilung</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Grundgerüst · Personalwesen, Bewerbungen &amp; Dienstbetrieb (08–09).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_dept_schulleitung')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <GraduationCap className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                    <span>Schulleitung</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Grundgerüst · Aus- und Fortbildung, Lehrgänge &amp; Prüfungen UKK (30–31).
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
             </>
           )}
 
