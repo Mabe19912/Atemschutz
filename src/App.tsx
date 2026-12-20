@@ -3825,7 +3825,11 @@ export default function App() {
                 <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                   {APP_UPDATES_META.label}
                 </span>
-                <PWAInstallButton compact />
+                <PWAInstallButton
+                  compact
+                  label="App herunterladen"
+                  className="!border-sky-500/70 !bg-sky-600 hover:!bg-sky-500 !text-white"
+                />
                 <button
                   type="button"
                   onClick={toggleTheme}

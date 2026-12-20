@@ -5,12 +5,16 @@ import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 interface PWAInstallButtonProps {
   compact?: boolean;
   fullWidth?: boolean;
+  variant?: 'default' | 'hero';
+  label?: string;
   className?: string;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   compact = false,
   fullWidth = false,
+  variant = 'default',
+  label = 'App herunterladen',
   className = '',
 }) => {
   const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
@@ -29,18 +33,23 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     setShowGuide(true);
   };
 
+  const buttonClasses =
+    variant === 'hero'
+      ? 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-sky-500/70 bg-sky-600 hover:bg-sky-500 text-sm font-semibold text-white shadow-sm transition-colors whitespace-nowrap'
+      : `inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-sans font-semibold transition-colors whitespace-nowrap ${
+          compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
+        }`;
+
   return (
     <>
       <button
         type="button"
         onClick={() => void handleClick()}
-        title="App als eigenständiges Programm auf PC, Mac oder Smartphone installieren"
-        className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-sans font-semibold transition-colors whitespace-nowrap ${
-          compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
-        } ${fullWidth ? 'w-full' : ''} ${className}`}
+        title="App als eigenständiges Programm auf PC, Mac oder Smartphone herunterladen und installieren"
+        className={`${buttonClasses} ${fullWidth ? 'w-full' : ''} ${className}`}
       >
-        <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>Als Programm installieren</span>
+        <Download className={variant === 'hero' ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+        <span>{label}</span>
       </button>
 
       {showGuide && (
@@ -80,7 +89,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
             {isInIframe && (
               <div className="rounded-lg border border-amber-400/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                <strong>Hinweis:</strong> In der eingebetteten Vorschau blockiert der Browser den Direkt-Install-Dialog. Öffne die App zuerst über die direkte App-URL in einem normalen Browser-Tab (Chrome oder Edge) und klicke dort auf <strong>„Als Programm installieren“</strong>.
+                <strong>Hinweis:</strong> In der eingebetteten Vorschau blockiert der Browser den Direkt-Install-Dialog. Öffne die App zuerst über die direkte App-URL in einem normalen Browser-Tab (Chrome oder Edge) und klicke dort auf <strong>„App herunterladen“</strong>.
               </div>
             )}
 

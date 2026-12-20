@@ -48,6 +48,7 @@ import {
   isAdminOrHigher,
 } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
 import { UkkLogo } from './UkkLogo';
 
@@ -451,6 +452,8 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
           </button>
 
           <DiscordButton label="Discord" />
+
+          <PWAInstallButton variant="hero" label="App herunterladen" />
         </div>
 
         {/* Aktuell im UKK-Dienst eingestempelt (getrennt von BF Köln!) */}

@@ -59,6 +59,7 @@ import {
   isAdminOrHigher,
 } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
 import { StartPageVehicleTabs } from './StartPageVehicleTabs';
 import type { VehicleRecord, VehicleStatus } from './VehiclesView';
@@ -505,6 +506,8 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           </button>
 
           <DiscordButton label="Discord" />
+
+          <PWAInstallButton variant="hero" label="App herunterladen" />
         </div>
 
         {/* Offene Atemschutzeinsätze (Live für alle Kollegen sichtbar) */}
