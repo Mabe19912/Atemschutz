@@ -116,6 +116,7 @@ import { UkkRosterView } from './components/UkkRosterView';
 import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
 import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
 import { UserManualView } from './components/UserManualView';
+import { OwnerBroadcastComposer, OwnerBroadcastOverlay } from './components/OwnerBroadcastBar';
 import { APP_UPDATES_META, APP_UPDATE_ITEMS, type AppUpdateEntry } from './data/appUpdates';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
 import {
@@ -144,6 +145,8 @@ import {
   hasSg1Access,
   hasSg2Access,
   isAdminOrHigher,
+  isOwnerRole,
+  type OwnerBroadcastMessage,
   type Sg1TickerState,
 } from './types/sg1AndExams';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOutUser } from './firebase';
@@ -183,6 +186,7 @@ import type {
 } from './types/asu';
 import { computeSquadTelemetry, formatDuration, STATUS_LABELS } from './utils/scbaPhysics';
 import {
+  playChatNotificationTone,
   playCheckDueBeep,
   playDragerPressureExpiredAlarm,
   playDragerTimeExpiredAlarm,
@@ -584,6 +588,10 @@ export default function App() {
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [sg1FilesRefreshSignal, setSg1FilesRefreshSignal] = useState(0);
   const [sg1Ticker, setSg1Ticker] = useState<Sg1TickerState>({ items: [], updatedAt: '' });
+  const [activeOwnerBroadcast, setActiveOwnerBroadcast] = useState<OwnerBroadcastMessage | null>(
+    null
+  );
+  const [dismissedOwnerBroadcastId, setDismissedOwnerBroadcastId] = useState<string | null>(null);
   const [sgTodosRefreshSignal, setSgTodosRefreshSignal] = useState(0);
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
@@ -596,6 +604,7 @@ export default function App() {
   const alertedTimeExpiredIdsRef = useRef<Set<string>>(new Set());
   const alertedPressureExpiredIdsRef = useRef<Set<string>>(new Set());
   const seenFmeAlarmIdsRef = useRef<Set<string>>(new Set());
+  const lastOwnerBroadcastIdRef = useRef<string | null>(null);
   const rpUserRef = useRef<RpUser | null>(rpUser);
   const rpHydratedRef = useRef(false);
   const tacticalSaveTimersRef = useRef<Record<TacticalBoardId, number | null>>({
@@ -1912,6 +1921,54 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [rpToken, rpUser?.role, rpSgKey, rpUser?.isTemporary]);
 
+  const handleIncomingOwnerBroadcast = (broadcast: OwnerBroadcastMessage | null) => {
+    if (!broadcast) {
+      setActiveOwnerBroadcast(null);
+      return;
+    }
+    const expiresMs = Date.parse(broadcast.expiresAt);
+    if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+      setActiveOwnerBroadcast(null);
+      return;
+    }
+    setActiveOwnerBroadcast(broadcast);
+    if (lastOwnerBroadcastIdRef.current !== broadcast.id) {
+      lastOwnerBroadcastIdRef.current = broadcast.id;
+      setDismissedOwnerBroadcastId((prev) => (prev === broadcast.id ? prev : null));
+      if (soundEnabled && broadcast.authorId !== rpUserRef.current?.id) {
+        playChatNotificationTone();
+      }
+    }
+  };
+
+  const refreshOwnerBroadcast = async (token: string) => {
+    try {
+      const res = await fetch('/api/owner-broadcast', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { broadcast?: OwnerBroadcastMessage | null };
+      handleIncomingOwnerBroadcast(data.broadcast || null);
+    } catch {
+      // ignore transient network errors
+    }
+  };
+
+  useEffect(() => {
+    if (!activeOwnerBroadcast) return;
+    const remainingMs = Date.parse(activeOwnerBroadcast.expiresAt) - Date.now();
+    if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+      setActiveOwnerBroadcast(null);
+      return;
+    }
+    const timerId = window.setTimeout(() => {
+      setActiveOwnerBroadcast((cur) =>
+        cur && cur.id === activeOwnerBroadcast.id ? null : cur
+      );
+    }, remainingMs + 50);
+    return () => window.clearTimeout(timerId);
+  }, [activeOwnerBroadcast]);
+
   const lastForegroundSyncRef = useRef<number>(0);
   const triggerSilentLiveSync = (token: string, force = false) => {
     const now = Date.now();
@@ -1919,6 +1976,7 @@ export default function App() {
     lastForegroundSyncRef.current = now;
     void refreshCurrentRpUser(token);
     if (rpUserRef.current?.isTemporary) return;
+    void refreshOwnerBroadcast(token);
     void refreshClockedInUsers(token);
     void refreshRegisteredUsers(token);
     void refreshVehicles(token, true);
@@ -1942,8 +2000,12 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!rpToken) return;
+    if (!rpToken) {
+      setActiveOwnerBroadcast(null);
+      return;
+    }
     if (rpUser?.isTemporary) {
+      setActiveOwnerBroadcast(null);
       void refreshCurrentRpUser(rpToken);
       const tempPollId = window.setInterval(() => {
         void refreshCurrentRpUser(rpToken);
@@ -1951,6 +2013,7 @@ export default function App() {
       return () => window.clearInterval(tempPollId);
     }
     void refreshCurrentRpUser(rpToken);
+    void refreshOwnerBroadcast(rpToken);
     void refreshClockedInUsers(rpToken);
     void refreshRegisteredUsers(rpToken);
     void refreshVehicles(rpToken, false);
@@ -1985,9 +2048,10 @@ export default function App() {
     const dispatchPollId = window.setInterval(() => {
       void refreshDispatchAlarms(rpToken, true);
     }, 3000);
-    // Schneller 5-Sekunden-Backup-Abruf für offene ASÜ-Einsätze auf der Tafel
+    // Schneller 5-Sekunden-Backup-Abruf für offene ASÜ-Einsätze & Inhaber-Rundnachrichten
     const asuPollId = window.setInterval(() => {
       void refreshSharedAsuState(rpToken, true);
+      void refreshOwnerBroadcast(rpToken);
     }, 5000);
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
@@ -4993,6 +5057,24 @@ export default function App() {
             </div>
           )}
 
+          {/* Inhaber-Rundnachricht-Eingabezeile auf der Startseite (nur für Rolle Inhaber sichtbar) */}
+          {rpToken &&
+            rpUser &&
+            !rpUser.isTemporary &&
+            isOwnerRole(rpUser.role) &&
+            ((activePortal === 'bf' && activeTab === 'home') ||
+              (activePortal === 'ukk' && ukkTab === 'ukk_home')) && (
+              <div className="max-w-[1200px] w-full mx-auto px-6 pb-2.5">
+                <OwnerBroadcastComposer
+                  rpToken={rpToken}
+                  activeBroadcast={activeOwnerBroadcast}
+                  nowMs={nowMs}
+                  onBroadcastSent={(broadcast) => handleIncomingOwnerBroadcast(broadcast)}
+                  onBroadcastCleared={() => setActiveOwnerBroadcast(null)}
+                />
+              </div>
+            )}
+
           {/* Gemeinsame ToDo-Liste für Sachgebiet 1, 2 & 3 auf den Startseiten (ersetzt Welt-Nachrichten & Einsatzticker) */}
           {rpToken &&
             rpUser &&
@@ -6329,6 +6411,18 @@ export default function App() {
         />
       )}
 
+      {rpToken &&
+        rpUser &&
+        !rpUser.isTemporary &&
+        activeOwnerBroadcast &&
+        activeOwnerBroadcast.id !== dismissedOwnerBroadcastId && (
+          <OwnerBroadcastOverlay
+            broadcast={activeOwnerBroadcast}
+            nowMs={nowMs}
+            onDismissLocal={(id) => setDismissedOwnerBroadcastId(id)}
+          />
+        )}
+
       <FloatingFeedbackWidget
         rpToken={rpToken}
         currentPageLabel={currentNavLabel}
@@ -6341,6 +6435,7 @@ export default function App() {
         soundEnabled={soundEnabled}
         onRealtimeEvent={handleRealtimeEvent}
         onFmeAlarm={handleIncomingFmeAlarm}
+        onOwnerBroadcast={handleIncomingOwnerBroadcast}
         onConnected={() => {
           if (rpToken) {
             triggerSilentLiveSync(rpToken);

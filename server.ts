@@ -61,6 +61,7 @@ import {
   isAdminOrHigher,
   isApplicantExamDef,
   isApplicantExamId,
+  isOwnerRole,
   MAX_SUPERADMINS,
   normalizeUserRole,
   type ApplicantTrack,
@@ -72,6 +73,7 @@ import {
   type ExamQuestion,
   type ExamSubmission,
   type ExamSubmissionStatus,
+  type OwnerBroadcastMessage,
   type Sg1FileItem,
   type Sg1Folder,
   type Sg1RepositoryState,
@@ -88,6 +90,8 @@ const ROOT_DIR = import.meta.dirname;
 const SG1_FILES_DIR = path.resolve(ROOT_DIR, 'server-assets', 'sg1-files');
 const SG1_REPO_META_KEY = 'sg1_file_repository';
 const SG1_TICKER_META_KEY = 'sg1_ticker_state';
+const OWNER_BROADCAST_META_KEY = 'owner_live_broadcast';
+const OWNER_BROADCAST_DURATION_MS = 60_000;
 const EXAMS_DEF_META_KEY = 'bf_exams_definitions';
 const EXAMS_SUBMISSIONS_META_KEY = 'bf_exams_submissions';
 const EXAM_ARCHIVE_META_KEY = 'bf_exam_archive_entries';
@@ -1387,6 +1391,16 @@ async function requireRpAuth(req: AuthedRequest, res: Response, next: NextFuncti
 function requireRpAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!req.rpUser || !isAdminOrHigher(req.rpUser.role)) {
     res.status(403).json({ error: 'Nur Administratoren dürfen diese Aktion ausführen.' });
+    return;
+  }
+  next();
+}
+
+function requireRpOwner(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.rpUser || req.rpUser.isTemporary || !isOwnerRole(req.rpUser.role)) {
+    res.status(403).json({
+      error: 'Nur der Inhaber darf Rundnachrichten an alle Mitarbeiter senden.',
+    });
     return;
   }
   next();
@@ -7047,6 +7061,127 @@ async function startServer() {
     broadcastEvent({ type: 'sg1_ticker:updated' });
   };
 
+  // --- INHABER-RUNDNACHRICHT (60 SEKUNDEN LIVE AN ALLE MITARBEITER) ---
+
+  let cachedOwnerBroadcast: OwnerBroadcastMessage | null | undefined = undefined;
+
+  const loadActiveOwnerBroadcast = async (): Promise<OwnerBroadcastMessage | null> => {
+    if (cachedOwnerBroadcast === undefined) {
+      const store = await ensureStore();
+      const raw = await store.getMeta(OWNER_BROADCAST_META_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as Partial<OwnerBroadcastMessage>;
+          if (
+            parsed &&
+            typeof parsed.id === 'string' &&
+            typeof parsed.message === 'string' &&
+            typeof parsed.expiresAt === 'string'
+          ) {
+            cachedOwnerBroadcast = {
+              id: parsed.id,
+              message: parsed.message,
+              authorId: typeof parsed.authorId === 'string' ? parsed.authorId : '',
+              authorName: typeof parsed.authorName === 'string' ? parsed.authorName : 'Inhaber',
+              authorRank: typeof parsed.authorRank === 'string' ? parsed.authorRank : '',
+              createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : new Date().toISOString(),
+              expiresAt: parsed.expiresAt,
+              durationMs:
+                typeof parsed.durationMs === 'number' && parsed.durationMs > 0
+                  ? parsed.durationMs
+                  : OWNER_BROADCAST_DURATION_MS,
+            };
+          } else {
+            cachedOwnerBroadcast = null;
+          }
+        } catch {
+          cachedOwnerBroadcast = null;
+        }
+      } else {
+        cachedOwnerBroadcast = null;
+      }
+    }
+
+    if (!cachedOwnerBroadcast) return null;
+    const expiresMs = Date.parse(cachedOwnerBroadcast.expiresAt);
+    if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+      cachedOwnerBroadcast = null;
+      return null;
+    }
+    return cachedOwnerBroadcast;
+  };
+
+  app.get('/api/owner-broadcast', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      if (req.rpUser?.isTemporary) {
+        res.json({ broadcast: null });
+        return;
+      }
+      const broadcast = await loadActiveOwnerBroadcast();
+      res.json({ broadcast });
+    } catch (error) {
+      console.error('Owner broadcast load error:', error);
+      res.status(500).json({ error: 'Rundnachricht konnte nicht geladen werden.' });
+    }
+  });
+
+  app.post(
+    '/api/owner-broadcast',
+    requireRpAuth,
+    requireRpOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const rawMessage = typeof body.message === 'string' ? body.message : '';
+        const message = rawMessage.replace(/\r\n/g, '\n').trim().slice(0, 400);
+        if (!message) {
+          res.status(400).json({ error: 'Bitte eine Nachricht eingeben.' });
+          return;
+        }
+
+        const nowMs = Date.now();
+        const broadcast: OwnerBroadcastMessage = {
+          id: crypto.randomUUID(),
+          message,
+          authorId: req.rpUser!.id,
+          authorName: req.rpUser!.rpName,
+          authorRank: req.rpUser!.rank || '',
+          createdAt: new Date(nowMs).toISOString(),
+          expiresAt: new Date(nowMs + OWNER_BROADCAST_DURATION_MS).toISOString(),
+          durationMs: OWNER_BROADCAST_DURATION_MS,
+        };
+
+        cachedOwnerBroadcast = broadcast;
+        const store = await ensureStore();
+        await store.setMeta(OWNER_BROADCAST_META_KEY, JSON.stringify(broadcast));
+        broadcastEvent({ type: 'owner:broadcast', broadcast });
+        res.json({ broadcast });
+      } catch (error) {
+        console.error('Owner broadcast create error:', error);
+        res.status(500).json({ error: 'Rundnachricht konnte nicht gesendet werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/owner-broadcast',
+    requireRpAuth,
+    requireRpOwner,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        cachedOwnerBroadcast = null;
+        const store = await ensureStore();
+        await store.setMeta(OWNER_BROADCAST_META_KEY, '');
+        broadcastEvent({ type: 'owner:broadcast:cleared' });
+        res.json({ ok: true });
+      } catch (error) {
+        console.error('Owner broadcast clear error:', error);
+        res.status(500).json({ error: 'Rundnachricht konnte nicht beendet werden.' });
+      }
+    }
+  );
+
   app.get(
     '/api/sg1-ticker',
     requireRpAuth,
@@ -9189,8 +9324,12 @@ async function startServer() {
             rank: authedUser.rank,
           });
           const recent = await loadRecentChatMessages().catch(() => []);
+          const activeBroadcast = await loadActiveOwnerBroadcast().catch(() => null);
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'chat:init', messages: recent }));
+            if (activeBroadcast) {
+              ws.send(JSON.stringify({ type: 'owner:broadcast', broadcast: activeBroadcast }));
+            }
           }
           return;
         }

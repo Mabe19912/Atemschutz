@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { playChatNotificationTone } from '../utils/soundAlerts';
 import type { DispatchAlarm } from '../types/dispatch';
+import type { OwnerBroadcastMessage } from '../types/sg1AndExams';
 
 export interface ChatMessage {
   id: string;
@@ -46,6 +47,7 @@ interface MiniChatWidgetProps {
       | 'exam_archive:updated'
   ) => void;
   onFmeAlarm?: (alarm: DispatchAlarm) => void;
+  onOwnerBroadcast?: (broadcast: OwnerBroadcastMessage | null) => void;
   onConnected?: () => void;
 }
 
@@ -56,6 +58,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   soundEnabled,
   onRealtimeEvent,
   onFmeAlarm,
+  onOwnerBroadcast,
   onConnected,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -74,6 +77,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   const soundEnabledRef = useRef(soundEnabled);
   const onRealtimeEventRef = useRef(onRealtimeEvent);
   const onFmeAlarmRef = useRef(onFmeAlarm);
+  const onOwnerBroadcastRef = useRef(onOwnerBroadcast);
   const onConnectedRef = useRef(onConnected);
 
   useEffect(() => {
@@ -94,6 +98,10 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   useEffect(() => {
     onFmeAlarmRef.current = onFmeAlarm;
   }, [onFmeAlarm]);
+
+  useEffect(() => {
+    onOwnerBroadcastRef.current = onOwnerBroadcast;
+  }, [onOwnerBroadcast]);
 
   useEffect(() => {
     onConnectedRef.current = onConnected;
@@ -132,6 +140,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             messages?: ChatMessage[];
             message?: ChatMessage;
             alarm?: DispatchAlarm;
+            broadcast?: OwnerBroadcastMessage;
           };
 
           if (payload.type === 'chat:init' && Array.isArray(payload.messages)) {
@@ -159,6 +168,10 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             setUnreadCount(0);
           } else if (payload.type === 'dispatch:fme' && payload.alarm) {
             onFmeAlarmRef.current?.(payload.alarm);
+          } else if (payload.type === 'owner:broadcast' && payload.broadcast) {
+            onOwnerBroadcastRef.current?.(payload.broadcast);
+          } else if (payload.type === 'owner:broadcast:cleared') {
+            onOwnerBroadcastRef.current?.(null);
           } else if (
             payload.type === 'users:updated' ||
             payload.type === 'vehicles:updated' ||

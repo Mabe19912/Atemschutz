@@ -333,6 +333,17 @@ export interface Sg1TickerState {
   updatedAt: string;
 }
 
+export interface OwnerBroadcastMessage {
+  id: string;
+  message: string;
+  authorId: string;
+  authorName: string;
+  authorRank: string;
+  createdAt: string;
+  expiresAt: string;
+  durationMs: number;
+}
+
 // ============================================================
 // Prüfungen & Auswertung (orientiert an BF-B4 Prüfung Zugführer)
 // ============================================================
