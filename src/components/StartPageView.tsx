@@ -38,6 +38,7 @@ import {
   StopCircle,
   Thermometer,
   Truck,
+  UserCheck,
   UserPlus,
   Users,
   Wind,
@@ -144,6 +145,7 @@ interface StartPageViewProps {
       | 'sg1_ablage'
       | 'sg1_ticker'
       | 'urkundengenerator'
+      | 'sg2_temp_accounts'
       | 'befoerderungsurkunden'
       | 'archive'
       | 'admin'
@@ -1273,22 +1275,41 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               )}
 
               {hasSg2Access(rpUser?.role) && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('befoerderungsurkunden')}
-                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
-                >
-                  <div className="space-y-1.5">
-                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                      <BadgeCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                      <span>Urkunden &amp; Zulassungen (SG 2 BF)</span>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('sg2_temp_accounts')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>Temporäre Konten &amp; Dienstnummern (SG 2 BF)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Einstellungstest-Konten in vollwertige Mitarbeiterkonten umwandeln und Dienstnummern pflegen.
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      Beförderungsurkunden, Verdienstabzeichen &amp; Zulassungsbescheinigungen erstellen.
-                    </p>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-                </button>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('befoerderungsurkunden')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <BadgeCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Urkunden &amp; Zulassungen (SG 2 BF)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Beförderungsurkunden, Verdienstabzeichen &amp; Zulassungsbescheinigungen erstellen.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+                </>
               )}
 
               <button

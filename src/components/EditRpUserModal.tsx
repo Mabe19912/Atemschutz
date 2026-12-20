@@ -40,6 +40,8 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
   onDeleted,
 }) => {
   const [rpName, setRpName] = useState(user.rpName);
+  const [serviceNumber, setServiceNumber] = useState(user.serviceNumber || '');
+  const [convertToRegular, setConvertToRegular] = useState(false);
   const [org, setOrg] = useState<UserOrg>(user.org === 'ukk' ? 'ukk' : 'bf');
   const [rank, setRank] = useState(user.rank || '');
   const [station, setStation] = useState(user.station || '');
@@ -99,6 +101,10 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
       setError('RP-Name muss mindestens 2 Zeichen lang sein.');
       return;
     }
+    if (user.isTemporary && convertToRegular && serviceNumber.trim().length < 2) {
+      setError('Bitte eine Dienstnummer (mind. 2 Zeichen) angeben, um das temporäre Konto umzuwandeln.');
+      return;
+    }
     if (password.length > 0 && password.length < 6) {
       setError('Ein neues Passwort muss mindestens 6 Zeichen lang sein.');
       return;
@@ -108,11 +114,15 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
     try {
       const payload: Record<string, unknown> = {
         rpName: rpName.trim(),
+        serviceNumber: serviceNumber.trim(),
         org,
         rank: rank.trim(),
         station: station.trim(),
         role,
       };
+      if (user.isTemporary && convertToRegular) {
+        payload.isTemporary = false;
+      }
       if (password.length >= 6) {
         payload.password = password;
       }
@@ -249,19 +259,55 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              RP-Name
-            </label>
-            <input
-              type="text"
-              required
-              minLength={2}
-              maxLength={64}
-              value={rpName}
-              onChange={(e) => setRpName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
+          {user.isTemporary && (
+            <div className="rounded-lg border border-sky-300 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35 p-3 space-y-2">
+              <div className="text-xs font-semibold text-sky-900 dark:text-sky-200">
+                Temporäres Einstellungstest-Konto
+              </div>
+              <p className="text-[11px] text-sky-800 dark:text-sky-300">
+                Dieses Konto hat aktuell nur Zugriff auf Online-Prüfungen. Mit Vergabe einer Dienstnummer kann es hier oder im Bereich SG 2 BF zu einem vollwertigen Mitarbeiterkonto umgewandelt werden.
+              </p>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-900 dark:text-slate-100 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={convertToRegular}
+                  onChange={(e) => setConvertToRegular(e.target.checked)}
+                  className="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>Beim Speichern in vollwertiges Mitarbeiterkonto umwandeln</span>
+              </label>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                RP-Name
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={64}
+                value={rpName}
+                onChange={(e) => setRpName(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Dienstnummer {user.isTemporary && convertToRegular ? '*' : ''}
+              </label>
+              <input
+                type="text"
+                required={Boolean(user.isTemporary && convertToRegular)}
+                maxLength={32}
+                value={serviceNumber}
+                onChange={(e) => setServiceNumber(e.target.value)}
+                placeholder="z. B. BF-1042"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

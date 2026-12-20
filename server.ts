@@ -119,10 +119,12 @@ interface DispatchAck {
 interface AuthedRpUser {
   id: string;
   rpName: string;
+  serviceNumber: string;
   rank: string;
   station: string;
   role: UserRole;
   org: UserOrg;
+  isTemporary: boolean;
   clockedIn: boolean;
   clockedInAt: string;
 }
@@ -154,6 +156,8 @@ const FIREFIGHTER_ORGS_META_KEY = 'firefighter_orgs';
 const USER_RD_PROFILES_META_KEY = 'user_rd_profiles';
 const FIREFIGHTER_RD_PROFILES_META_KEY = 'firefighter_rd_profiles';
 const USER_TOKEN_INVALID_BEFORE_META_KEY = 'user_token_invalid_before';
+const USER_SERVICE_NUMBERS_META_KEY = 'user_service_numbers';
+const USER_TEMPORARY_ACCOUNTS_META_KEY = 'user_temporary_accounts';
 let userInvalidBeforeCache: Record<string, number> | null = null;
 
 interface StoredRdProfile {
@@ -169,6 +173,83 @@ function normalizeUserOrg(raw: unknown): UserOrg {
 
 function parseStrictUserOrg(raw: unknown): UserOrg | null {
   return raw === 'bf' || raw === 'ukk' ? raw : null;
+}
+
+function sanitizeServiceNumber(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[^A-Za-z0-9._/\-\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
+}
+
+async function loadUserServiceNumbers(): Promise<Record<string, string>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(USER_SERVICE_NUMBERS_META_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const cleaned = sanitizeServiceNumber(v);
+      if (cleaned) out[k] = cleaned;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function saveUserServiceNumber(userId: string, serviceNumber: string): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadUserServiceNumbers();
+  const cleaned = sanitizeServiceNumber(serviceNumber);
+  if (cleaned) {
+    current[userId] = cleaned;
+  } else {
+    delete current[userId];
+  }
+  await store.setMeta(USER_SERVICE_NUMBERS_META_KEY, JSON.stringify(current));
+}
+
+async function loadTemporaryAccountsMap(): Promise<Record<string, boolean>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(USER_TEMPORARY_ACCOUNTS_META_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (v === true) out[k] = true;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function setUserTemporaryFlag(userId: string, isTemporary: boolean): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadTemporaryAccountsMap();
+  if (isTemporary) {
+    current[userId] = true;
+  } else {
+    delete current[userId];
+  }
+  await store.setMeta(USER_TEMPORARY_ACCOUNTS_META_KEY, JSON.stringify(current));
+}
+
+function isTemporaryAllowedApiRequest(method: string, pathStr: string): boolean {
+  const m = method.toUpperCase();
+  if (m === 'GET' && pathStr === '/api/auth/me') return true;
+  if (m === 'POST' && pathStr === '/api/auth/logout') return true;
+  if (m === 'GET' && pathStr === '/api/exams') return true;
+  if (m === 'GET' && pathStr === '/api/exams/my-submissions') return true;
+  if (m === 'POST' && /^\/api\/exams\/[^/]+\/submit$/.test(pathStr)) return true;
+  return false;
 }
 
 function sanitizeRdDate(raw: unknown, fallback = ''): string {
@@ -910,17 +991,25 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       await store.updateUser(row.id, { role: enforcedRole });
       storedRole = enforcedRole;
     }
-    const effectiveRole = await resolveEffectiveUserRole(row.rpName, storedRole);
-
-    const userOrgs = await loadUserOrgs();
+    const [userOrgs, serviceNumbers, tempMap] = await Promise.all([
+      loadUserOrgs(),
+      loadUserServiceNumbers(),
+      loadTemporaryAccountsMap(),
+    ]);
+    const isTemporary = Boolean(tempMap[row.id]);
+    const effectiveRole: UserRole = isTemporary
+      ? 'user'
+      : await resolveEffectiveUserRole(row.rpName, storedRole);
 
     return {
       id: row.id,
       rpName: row.rpName,
+      serviceNumber: serviceNumbers[row.id] || '',
       rank: row.rank,
       station: row.station,
       role: effectiveRole,
       org: normalizeUserOrg(userOrgs[row.id]),
+      isTemporary,
       clockedIn: Boolean(row.clockedIn),
       clockedInAt: row.clockedInAt || '',
     };
@@ -950,15 +1039,24 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       await store.updateUser(existingByUid.id, { role: enforcedRole });
       storedRole = enforcedRole;
     }
-    const effectiveRole = await resolveEffectiveUserRole(existingByUid.rpName, storedRole);
-    const userOrgs = await loadUserOrgs();
+    const [userOrgs, serviceNumbers, tempMap] = await Promise.all([
+      loadUserOrgs(),
+      loadUserServiceNumbers(),
+      loadTemporaryAccountsMap(),
+    ]);
+    const isTemporary = Boolean(tempMap[existingByUid.id]);
+    const effectiveRole: UserRole = isTemporary
+      ? 'user'
+      : await resolveEffectiveUserRole(existingByUid.rpName, storedRole);
     return {
       id: existingByUid.id,
       rpName: existingByUid.rpName,
+      serviceNumber: serviceNumbers[existingByUid.id] || '',
       rank: existingByUid.rank,
       station: existingByUid.station,
       role: effectiveRole,
       org: normalizeUserOrg(userOrgs[existingByUid.id]),
+      isTemporary,
       clockedIn: Boolean(existingByUid.clockedIn),
       clockedInAt: existingByUid.clockedInAt || '',
     };
@@ -994,14 +1092,19 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   });
 
   const effectiveRole = await resolveEffectiveUserRole(row.rpName, normalizeRole(row.role));
-  const userOrgs = await loadUserOrgs();
+  const [userOrgs, serviceNumbers] = await Promise.all([
+    loadUserOrgs(),
+    loadUserServiceNumbers(),
+  ]);
   return {
     id: row.id,
     rpName: row.rpName,
+    serviceNumber: serviceNumbers[row.id] || '',
     rank: row.rank,
     station: row.station,
     role: effectiveRole,
     org: normalizeUserOrg(userOrgs[row.id]),
+    isTemporary: false,
     clockedIn: Boolean(row.clockedIn),
     clockedInAt: row.clockedInAt || '',
   };
@@ -1018,6 +1121,13 @@ async function requireRpAuth(req: AuthedRequest, res: Response, next: NextFuncti
     const rpUser = await resolveUserFromToken(token);
     if (!rpUser) {
       res.status(401).json({ error: 'Nicht angemeldet oder Sitzung abgelaufen.' });
+      return;
+    }
+    if (rpUser.isTemporary && !isTemporaryAllowedApiRequest(req.method, req.path)) {
+      res.status(403).json({
+        error:
+          'Temporäre Bewerber-Konten haben ausschließlich Zugriff auf Online-Prüfungen (Einstellungstest).',
+      });
       return;
     }
     req.rpUser = rpUser;
@@ -1294,12 +1404,22 @@ async function startServer() {
       }
 
       const body = (req.body || {}) as Record<string, unknown>;
+      const isTemporary = body.accountType === 'temporary' || body.isTemporary === true;
       const rpName =
         typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
-      const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
-      const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
-      const org = parseStrictUserOrg(body.org);
+      const serviceNumber = isTemporary ? '' : sanitizeServiceNumber(body.serviceNumber);
+      const rank = isTemporary
+        ? 'Bewerber (Einstellungstest)'
+        : typeof body.rank === 'string'
+        ? body.rank.trim().slice(0, 48)
+        : '';
+      const station = isTemporary
+        ? ''
+        : typeof body.station === 'string'
+        ? body.station.trim().slice(0, 64)
+        : '';
+      const org = parseStrictUserOrg(body.org) || (isTemporary ? 'bf' : null);
 
       if (!org) {
         res.status(400).json({
@@ -1309,6 +1429,12 @@ async function startServer() {
       }
       if (rpName.length < 2 || rpName.length > 64) {
         res.status(400).json({ error: 'RP-Name muss zwischen 2 und 64 Zeichen lang sein.' });
+        return;
+      }
+      if (!isTemporary && serviceNumber.length < 1) {
+        res.status(400).json({
+          error: 'Bitte gib deine Dienstnummer an (Pflichtfeld für Mitarbeiter-Zugänge).',
+        });
         return;
       }
       if (password.length < 6 || password.length > 128) {
@@ -1331,8 +1457,10 @@ async function startServer() {
         return;
       }
 
-      const isFirstUser = (await store.countActiveUsers()) === 0;
-      const role: UserRole = resolveDesignatedRole(rpName, isFirstUser ? 'admin' : 'user');
+      const isFirstUser = !isTemporary && (await store.countActiveUsers()) === 0;
+      const role: UserRole = isTemporary
+        ? 'user'
+        : resolveDesignatedRole(rpName, isFirstUser ? 'admin' : 'user');
 
       const id = `rp_${crypto.randomBytes(10).toString('hex')}`;
       const passwordHash = hashPassword(password);
@@ -1353,6 +1481,11 @@ async function startServer() {
         deletedAt: '',
       });
       await saveUserOrg(id, org);
+      if (isTemporary) {
+        await setUserTemporaryFlag(id, true);
+      } else if (serviceNumber) {
+        await saveUserServiceNumber(id, serviceNumber);
+      }
 
       broadcastEvent({ type: 'users:updated' });
 
@@ -1363,17 +1496,21 @@ async function startServer() {
         secret
       );
 
-      const effectiveRole = await resolveEffectiveUserRole(rpName, role);
+      const effectiveRole: UserRole = isTemporary
+        ? 'user'
+        : await resolveEffectiveUserRole(rpName, role);
 
       res.status(201).json({
         token,
         user: {
           id,
           rpName,
+          serviceNumber,
           rank,
           station,
           role: effectiveRole,
           org,
+          isTemporary,
           clockedIn: false,
           clockedInAt: '',
         },
@@ -1422,13 +1559,24 @@ async function startServer() {
         return;
       }
 
+      const [userOrgs, serviceNumbers, tempMap] = await Promise.all([
+        loadUserOrgs(),
+        loadUserServiceNumbers(),
+        loadTemporaryAccountsMap(),
+      ]);
+      const isTemporary = Boolean(tempMap[row.id]);
+
       let storedRole = normalizeRole(row.role);
-      const enforcedRole = resolveDesignatedRole(row.rpName, storedRole);
-      if (enforcedRole !== storedRole) {
-        await store.updateUser(row.id, { role: enforcedRole });
-        storedRole = enforcedRole;
+      if (!isTemporary) {
+        const enforcedRole = resolveDesignatedRole(row.rpName, storedRole);
+        if (enforcedRole !== storedRole) {
+          await store.updateUser(row.id, { role: enforcedRole });
+          storedRole = enforcedRole;
+        }
       }
-      const effectiveRole = await resolveEffectiveUserRole(row.rpName, storedRole);
+      const effectiveRole: UserRole = isTemporary
+        ? 'user'
+        : await resolveEffectiveUserRole(row.rpName, storedRole);
 
       const secret = await getSessionSecret();
       const invalidBeforeMap = await loadUserInvalidBeforeMap();
@@ -1437,17 +1585,18 @@ async function startServer() {
         { uid: row.id, rpName: row.rpName, iat: issuedAt, exp: issuedAt + TOKEN_TTL_MS },
         secret
       );
-      const userOrgs = await loadUserOrgs();
 
       res.json({
         token,
         user: {
           id: row.id,
           rpName: row.rpName,
+          serviceNumber: serviceNumbers[row.id] || '',
           rank: row.rank,
           station: row.station,
           role: effectiveRole,
           org: normalizeUserOrg(userOrgs[row.id]),
+          isTemporary,
           clockedIn: Boolean(row.clockedIn),
           clockedInAt: row.clockedInAt || '',
         },
@@ -1460,6 +1609,52 @@ async function startServer() {
 
   app.get('/api/auth/me', requireRpAuth, (req: AuthedRequest, res: Response) => {
     res.json({ user: req.rpUser });
+  });
+
+  app.patch('/api/auth/profile', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const me = req.rpUser!;
+      if (me.isTemporary) {
+        res.status(403).json({
+          error: 'Temporäre Konten können ihr Profil nicht bearbeiten.',
+        });
+        return;
+      }
+      const body = (req.body || {}) as Record<string, unknown>;
+      const nextServiceNumber =
+        body.serviceNumber !== undefined
+          ? sanitizeServiceNumber(body.serviceNumber)
+          : me.serviceNumber;
+      if (body.serviceNumber !== undefined && nextServiceNumber.length < 1) {
+        res.status(400).json({ error: 'Bitte eine gültige Dienstnummer eingeben.' });
+        return;
+      }
+      const nextRank =
+        typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : me.rank;
+      const nextStation =
+        typeof body.station === 'string' ? body.station.trim().slice(0, 64) : me.station;
+
+      const store = await ensureStore();
+      await store.updateUser(me.id, {
+        rank: nextRank,
+        station: nextStation,
+      });
+      await saveUserServiceNumber(me.id, nextServiceNumber);
+      broadcastEvent({ type: 'users:updated' });
+
+      res.json({
+        ok: true,
+        user: {
+          ...me,
+          serviceNumber: nextServiceNumber,
+          rank: nextRank,
+          station: nextStation,
+        },
+      });
+    } catch (error) {
+      console.error('Update own profile error:', error);
+      res.status(500).json({ error: 'Profil konnte nicht aktualisiert werden.' });
+    }
   });
 
   app.post('/api/auth/logout', requireRpAuth, async (req: AuthedRequest, res: Response) => {
@@ -2039,30 +2234,36 @@ async function startServer() {
   app.get('/api/users/directory', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
-      const [rows, userOrgs, userRdProfiles] = await Promise.all([
+      const [rows, userOrgs, userRdProfiles, serviceNumbers, tempMap] = await Promise.all([
         store.listActiveUsersOrderedByDuty(),
         loadUserOrgs(),
         loadRdProfileMap(USER_RD_PROFILES_META_KEY),
+        loadUserServiceNumbers(),
+        loadTemporaryAccountsMap(),
       ]);
       res.json({
-        users: rows.map((r) => {
-          const rd = userRdProfiles[r.id];
-          return {
-            id: r.id,
-            rpName: r.rpName,
-            rank: r.rank,
-            station: r.station,
-            role: normalizeRole(r.role),
-            org: normalizeUserOrg(userOrgs[r.id]),
-            clockedIn: Boolean(r.clockedIn),
-            clockedInAt: r.clockedInAt || '',
-            createdAt: r.createdAt,
-            rdPrimaryQualification: rd?.rdPrimaryQualification || '',
-            rdQualifications: rd?.rdQualifications || [],
-            rdTrainingValidUntil: rd?.rdTrainingValidUntil || '2027-12-31',
-            lastRdTrainingDate: rd?.lastRdTrainingDate || '',
-          };
-        }),
+        users: rows
+          .filter((r) => !tempMap[r.id])
+          .map((r) => {
+            const rd = userRdProfiles[r.id];
+            return {
+              id: r.id,
+              rpName: r.rpName,
+              serviceNumber: serviceNumbers[r.id] || '',
+              rank: r.rank,
+              station: r.station,
+              role: normalizeRole(r.role),
+              org: normalizeUserOrg(userOrgs[r.id]),
+              isTemporary: false,
+              clockedIn: Boolean(r.clockedIn),
+              clockedInAt: r.clockedInAt || '',
+              createdAt: r.createdAt,
+              rdPrimaryQualification: rd?.rdPrimaryQualification || '',
+              rdQualifications: rd?.rdQualifications || [],
+              rdTrainingValidUntil: rd?.rdTrainingValidUntil || '2027-12-31',
+              lastRdTrainingDate: rd?.lastRdTrainingDate || '',
+            };
+          }),
       });
     } catch (error) {
       console.error('Directory error:', error);
@@ -2557,25 +2758,211 @@ async function startServer() {
     }
   });
 
+  // --- SG 2 BF: TEMPORÄRE KONTEN FREISCHALTEN & DIENSTNUMMERN PFLEGEN ---
+
+  app.get(
+    '/api/sg2/accounts',
+    requireRpAuth,
+    requireRpAdminOrSg2,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const store = await ensureStore();
+        const [rows, userOrgs, serviceNumbers, tempMap] = await Promise.all([
+          store.listAllUsersOrderedByCreated(),
+          loadUserOrgs(),
+          loadUserServiceNumbers(),
+          loadTemporaryAccountsMap(),
+        ]);
+        const activeRows = rows.filter((r) => !r.deletedAt);
+        const mapped = activeRows.map((r) => ({
+          id: r.id,
+          rpName: r.rpName,
+          serviceNumber: serviceNumbers[r.id] || '',
+          rank: r.rank,
+          station: r.station,
+          role: tempMap[r.id] ? ('user' as UserRole) : normalizeRole(r.role),
+          org: normalizeUserOrg(userOrgs[r.id]),
+          isTemporary: Boolean(tempMap[r.id]),
+          createdAt: r.createdAt,
+        }));
+        res.json({
+          temporaryAccounts: mapped.filter((u) => u.isTemporary),
+          regularAccounts: mapped.filter((u) => !u.isTemporary),
+        });
+      } catch (error) {
+        console.error('SG2 accounts list error:', error);
+        res.status(500).json({ error: 'Konten konnten nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/sg2/temporary-accounts/:id/convert',
+    requireRpAuth,
+    requireRpAdminOrSg2,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const store = await ensureStore();
+        const targetId = String(req.params.id || '').trim();
+        const target = await store.getUserById(targetId);
+        if (!target || target.deletedAt) {
+          res.status(404).json({ error: 'Temporäres Konto nicht gefunden.' });
+          return;
+        }
+        const tempMap = await loadTemporaryAccountsMap();
+        if (!tempMap[targetId]) {
+          res.status(400).json({ error: 'Dieses Konto ist bereits ein vollwertiges Mitarbeiter-Konto.' });
+          return;
+        }
+
+        const body = (req.body || {}) as Record<string, unknown>;
+        const serviceNumber = sanitizeServiceNumber(body.serviceNumber);
+        if (serviceNumber.length < 2) {
+          res.status(400).json({
+            error: 'Bitte eine gültige Dienstnummer (mind. 2 Zeichen) für die Umwandlung angeben.',
+          });
+          return;
+        }
+
+        const userOrgs = await loadUserOrgs();
+        const parsedOrg = body.org !== undefined ? parseStrictUserOrg(body.org) : null;
+        if (body.org !== undefined && !parsedOrg) {
+          res.status(400).json({ error: 'Ungültige Organisation (erlaubt: bf oder ukk).' });
+          return;
+        }
+        const nextOrg: UserOrg = parsedOrg || normalizeUserOrg(userOrgs[targetId]);
+        const nextRank =
+          typeof body.rank === 'string'
+            ? body.rank.trim().slice(0, 48)
+            : target.rank === 'Bewerber (Einstellungstest)'
+            ? ''
+            : target.rank;
+        const nextStation =
+          typeof body.station === 'string'
+            ? body.station.trim().slice(0, 64)
+            : nextOrg === 'ukk'
+            ? 'Unfallklinikum Köln (UKK)'
+            : 'Feuerwache 2';
+
+        await store.updateUser(targetId, {
+          rank: nextRank,
+          station: nextStation,
+          role: 'user',
+        });
+        await saveUserOrg(targetId, nextOrg);
+        await saveUserServiceNumber(targetId, serviceNumber);
+        await setUserTemporaryFlag(targetId, false);
+
+        broadcastEvent({ type: 'users:updated' });
+
+        res.json({
+          ok: true,
+          user: {
+            id: targetId,
+            rpName: target.rpName,
+            serviceNumber,
+            rank: nextRank,
+            station: nextStation,
+            role: 'user',
+            org: nextOrg,
+            isTemporary: false,
+            createdAt: target.createdAt,
+          },
+        });
+      } catch (error) {
+        console.error('SG2 convert temporary account error:', error);
+        res.status(500).json({ error: 'Umwandlung in ein vollwertiges Konto fehlgeschlagen.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/sg2/accounts/:id/service-number',
+    requireRpAuth,
+    requireRpAdminOrSg2,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const store = await ensureStore();
+        const targetId = String(req.params.id || '').trim();
+        const target = await store.getUserById(targetId);
+        if (!target || target.deletedAt) {
+          res.status(404).json({ error: 'Mitarbeiter-Konto nicht gefunden.' });
+          return;
+        }
+        const body = (req.body || {}) as Record<string, unknown>;
+        const serviceNumber = sanitizeServiceNumber(body.serviceNumber);
+        if (serviceNumber.length < 2) {
+          res.status(400).json({ error: 'Bitte eine gültige Dienstnummer (mind. 2 Zeichen) eingeben.' });
+          return;
+        }
+        await saveUserServiceNumber(targetId, serviceNumber);
+        broadcastEvent({ type: 'users:updated' });
+        res.json({
+          ok: true,
+          id: targetId,
+          serviceNumber,
+        });
+      } catch (error) {
+        console.error('SG2 update service number error:', error);
+        res.status(500).json({ error: 'Dienstnummer konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/sg2/temporary-accounts/:id',
+    requireRpAuth,
+    requireRpAdminOrSg2,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const store = await ensureStore();
+        const targetId = String(req.params.id || '').trim();
+        const target = await store.getUserById(targetId);
+        if (!target || target.deletedAt) {
+          res.status(404).json({ error: 'Temporäres Konto nicht gefunden.' });
+          return;
+        }
+        const tempMap = await loadTemporaryAccountsMap();
+        if (!tempMap[targetId]) {
+          res.status(403).json({
+            error: 'Über diesen Bereich können nur temporäre Bewerber-Konten entfernt werden.',
+          });
+          return;
+        }
+        await store.deactivateUser(targetId, new Date().toISOString());
+        await setUserTemporaryFlag(targetId, false);
+        broadcastEvent({ type: 'users:updated' });
+        res.json({ ok: true });
+      } catch (error) {
+        console.error('SG2 delete temporary account error:', error);
+        res.status(500).json({ error: 'Temporäres Konto konnte nicht entfernt werden.' });
+      }
+    }
+  );
+
   // --- ADMIN USERS ---
 
   app.get('/api/admin/users', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
-      const [rows, userOrgs, userRdProfiles] = await Promise.all([
+      const [rows, userOrgs, userRdProfiles, serviceNumbers, tempMap] = await Promise.all([
         store.listAllUsersOrderedByCreated(),
         loadUserOrgs(),
         loadRdProfileMap(USER_RD_PROFILES_META_KEY),
+        loadUserServiceNumbers(),
+        loadTemporaryAccountsMap(),
       ]);
       const mapRow = (r: UserRow) => {
         const rd = userRdProfiles[r.id];
         return {
           id: r.id,
           rpName: r.rpName,
+          serviceNumber: serviceNumbers[r.id] || '',
           rank: r.rank,
           station: r.station,
-          role: normalizeRole(r.role),
+          role: tempMap[r.id] ? ('user' as UserRole) : normalizeRole(r.role),
           org: normalizeUserOrg(userOrgs[r.id]),
+          isTemporary: Boolean(tempMap[r.id]),
           clockedIn: Boolean(r.clockedIn),
           clockedInAt: r.clockedInAt || '',
           createdAt: r.createdAt,
@@ -2603,9 +2990,11 @@ async function startServer() {
       const rpName =
         typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
+      const isTemporary = body.isTemporary === true;
+      const serviceNumber = isTemporary ? '' : sanitizeServiceNumber(body.serviceNumber);
       const rank = typeof body.rank === 'string' ? body.rank.trim().slice(0, 48) : '';
       const station = typeof body.station === 'string' ? body.station.trim().slice(0, 64) : '';
-      const requestedRole: UserRole = normalizeUserRole(body.role);
+      const requestedRole: UserRole = isTemporary ? 'user' : normalizeUserRole(body.role);
       const actorRole: UserRole = req.rpUser!.role;
       const org: UserOrg = normalizeUserOrg(body.org);
 
@@ -2636,7 +3025,7 @@ async function startServer() {
         return;
       }
 
-      const role: UserRole = resolveDesignatedRole(rpName, requestedRole);
+      const role: UserRole = isTemporary ? 'user' : resolveDesignatedRole(rpName, requestedRole);
       if (role === 'superadmin' && !isDesignatedSuperAdminName(rpName)) {
         const currentSuperAdmins = await countActiveSuperAdmins(store);
         if (currentSuperAdmins >= MAX_SUPERADMINS) {
@@ -2672,6 +3061,8 @@ async function startServer() {
             clockedInAt: '',
           });
           await saveUserOrg(existing.id, org);
+          await saveUserServiceNumber(existing.id, serviceNumber);
+          await setUserTemporaryFlag(existing.id, isTemporary);
           const restoredRd = sanitizeRdProfileFromPayload(body);
           if (restoredRd) {
             await saveRdProfile(USER_RD_PROFILES_META_KEY, existing.id, restoredRd);
@@ -2681,10 +3072,12 @@ async function startServer() {
             user: {
               id: existing.id,
               rpName,
+              serviceNumber,
               rank,
               station,
               role,
               org,
+              isTemporary,
               clockedIn: false,
               clockedInAt: '',
               createdAt: existing.createdAt,
@@ -2720,6 +3113,12 @@ async function startServer() {
         deletedAt: '',
       });
       await saveUserOrg(id, org);
+      if (serviceNumber) {
+        await saveUserServiceNumber(id, serviceNumber);
+      }
+      if (isTemporary) {
+        await setUserTemporaryFlag(id, true);
+      }
       const createdRd = sanitizeRdProfileFromPayload(body);
       if (createdRd) {
         await saveRdProfile(USER_RD_PROFILES_META_KEY, id, createdRd);
@@ -2730,10 +3129,12 @@ async function startServer() {
         user: {
           id,
           rpName,
+          serviceNumber,
           rank,
           station,
           role,
           org,
+          isTemporary,
           clockedIn: false,
           clockedInAt: '',
           createdAt,
@@ -2805,7 +3206,11 @@ async function startServer() {
         }
       }
 
-      const userOrgs = await loadUserOrgs();
+      const [userOrgs, serviceNumbers, tempMap] = await Promise.all([
+        loadUserOrgs(),
+        loadUserServiceNumbers(),
+        loadTemporaryAccountsMap(),
+      ]);
       let nextOrg: UserOrg = normalizeUserOrg(userOrgs[targetId]);
       if (body.org !== undefined) {
         const parsedOrg = parseStrictUserOrg(body.org);
@@ -2815,6 +3220,15 @@ async function startServer() {
         }
         nextOrg = parsedOrg;
       }
+
+      const nextServiceNumber =
+        body.serviceNumber !== undefined
+          ? sanitizeServiceNumber(body.serviceNumber)
+          : serviceNumbers[targetId] || '';
+      const nextIsTemporary =
+        typeof body.isTemporary === 'boolean'
+          ? body.isTemporary
+          : Boolean(tempMap[targetId]);
 
       let nextRole: UserRole = targetRole;
       if (body.role !== undefined) {
@@ -2859,7 +3273,7 @@ async function startServer() {
         }
       }
 
-      nextRole = resolveDesignatedRole(nextRpName, nextRole);
+      nextRole = nextIsTemporary ? 'user' : resolveDesignatedRole(nextRpName, nextRole);
 
       if (isAdminOrHigher(targetRole) && !isAdminOrHigher(nextRole)) {
         if (isSelf) {
@@ -2891,6 +3305,8 @@ async function startServer() {
 
       await store.updateUser(targetId, updatePatch);
       await saveUserOrg(targetId, nextOrg);
+      await saveUserServiceNumber(targetId, nextServiceNumber);
+      await setUserTemporaryFlag(targetId, nextIsTemporary);
 
       const existingUserRdMap = await loadRdProfileMap(USER_RD_PROFILES_META_KEY);
       const savedRd =
@@ -2907,10 +3323,12 @@ async function startServer() {
         user: {
           id: targetId,
           rpName: nextRpName,
+          serviceNumber: nextServiceNumber,
           rank: nextRank,
           station: nextStation,
           role: nextRole,
           org: nextOrg,
+          isTemporary: nextIsTemporary,
           clockedIn: Boolean(target.clockedIn),
           clockedInAt: target.clockedInAt || '',
           createdAt: target.createdAt,
@@ -7708,8 +8126,8 @@ async function startServer() {
         if (parsed.type === 'auth') {
           const token = typeof parsed.token === 'string' ? parsed.token.trim() : '';
           const authedUser = await resolveUserFromToken(token).catch(() => null);
-          if (!authedUser) {
-            ws.close(4001, 'Unauthorized');
+          if (!authedUser || authedUser.isTemporary) {
+            ws.close(authedUser?.isTemporary ? 4003 : 4001, authedUser?.isTemporary ? 'Temporary account restricted' : 'Unauthorized');
             return;
           }
           clearTimeout(authTimer);

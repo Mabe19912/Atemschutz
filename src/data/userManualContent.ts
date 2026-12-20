@@ -101,6 +101,7 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
     summary: 'Personalwesen, Beförderungen, Ehrungen & Zulassungen der Berufsfeuerwehr.',
     highlights: [
       'Alle Rechte eines Mitarbeiters',
+      'Temporäre Einstellungstest-Konten in vollwertige Mitarbeiterkonten umwandeln & Dienstnummern pflegen',
       'Beförderungsurkunden erstellen & als PDF/PNG exportieren',
       'Verdienstabzeichen (Bronze, Silber, Gold) ausstellen',
       'Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) mit Unterschrift erstellen',
@@ -701,6 +702,10 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
   urkundengenerator: {
     summary: 'Lehrgangsurkunden der Feuerwehrschule (SG 1 BF) ausfüllen und als PDF oder PNG exportieren.',
     manualChapterId: 'sg1-pruefungen',
+  },
+  sg2_temp_accounts: {
+    summary: 'SG 2 BF: Temporäre Einstellungstest-Konten mit Dienstnummer in vollwertige Konten umwandeln und Dienstnummern bearbeiten.',
+    manualChapterId: 'sg2-personal',
   },
   befoerderungsurkunden: {
     summary: 'SG 2 BF Generator für offizielle Beförderungsurkunden inkl. PDF- & PNG-Download.',

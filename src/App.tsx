@@ -44,6 +44,7 @@ import {
   Stethoscope,
   Sun,
   Truck,
+  UserCheck,
   UserPlus,
   Users,
   Volume2,
@@ -84,6 +85,7 @@ import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
 import { Sg1FilesView } from './components/Sg1FilesView';
 import { Sg1UpdateTickerBar, Sg1UpdateTickerView } from './components/Sg1UpdateTicker';
+import { Sg2TemporaryAccountsView } from './components/Sg2TemporaryAccountsView';
 import { SquadCard } from './components/SquadCard';
 import { StartPageView } from './components/StartPageView';
 import { TacticalMapView, createEmptyTacticalMap } from './components/TacticalMapView';
@@ -205,6 +207,7 @@ type ActiveTab =
   | 'pruefungen_bearbeiten'
   | 'pruefungsablage'
   | 'urkundengenerator'
+  | 'sg2_temp_accounts'
   | 'befoerderungsurkunden'
   | 'verdienstabzeichen'
   | 'zulassungen'
@@ -299,6 +302,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'sg1_ablage', label: 'Dateiablage SG 1 BF', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'sg1_ticker', label: 'Update-Ticker SG 1 BF', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -432,6 +436,10 @@ export default function App() {
   const [showAddSquadModal, setShowAddSquadModal] = useState(false);
   const [pressureModalSquad, setPressureModalSquad] = useState<Squad | null>(null);
   const [showCloseIncidentModal, setShowCloseIncidentModal] = useState(false);
+  const [showServiceNumberModal, setShowServiceNumberModal] = useState(false);
+  const [editServiceNumberInput, setEditServiceNumberInput] = useState('');
+  const [savingServiceNumber, setSavingServiceNumber] = useState(false);
+  const [serviceNumberError, setServiceNumberError] = useState<string | null>(null);
   const [closingNotes, setClosingNotes] = useState('');
   const [isArchivingIncident, setIsArchivingIncident] = useState(false);
   const [archiveIncidentError, setArchiveIncidentError] = useState<string | null>(null);
@@ -1646,7 +1654,7 @@ export default function App() {
       | 'exams:updated'
       | 'exam_archive:updated'
   ) => {
-    if (!rpToken) return;
+    if (!rpToken || rpUserRef.current?.isTemporary) return;
     if (eventType === 'users:updated') {
       void refreshCurrentRpUser(rpToken);
       void refreshClockedInUsers(rpToken);
@@ -1695,7 +1703,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!rpToken || !hasSg1Access(rpUser?.role)) {
+    if (!rpToken || rpUser?.isTemporary || !hasSg1Access(rpUser?.role)) {
       setSg1Ticker({ items: [], updatedAt: '' });
       return;
     }
@@ -1704,10 +1712,17 @@ export default function App() {
       void refreshSg1Ticker(rpToken);
     }, 15000);
     return () => window.clearInterval(id);
-  }, [rpToken, rpUser?.role]);
+  }, [rpToken, rpUser?.role, rpUser?.isTemporary]);
 
   useEffect(() => {
     if (!rpToken) return;
+    if (rpUser?.isTemporary) {
+      void refreshCurrentRpUser(rpToken);
+      const tempPollId = window.setInterval(() => {
+        void refreshCurrentRpUser(rpToken);
+      }, 15000);
+      return () => window.clearInterval(tempPollId);
+    }
     void refreshCurrentRpUser(rpToken);
     void refreshClockedInUsers(rpToken);
     void refreshRegisteredUsers(rpToken);
@@ -1749,7 +1764,7 @@ export default function App() {
       window.clearInterval(dispatchPollId);
       window.clearInterval(asuPollId);
     };
-  }, [rpToken]);
+  }, [rpToken, rpUser?.isTemporary]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -1864,7 +1879,7 @@ export default function App() {
 
   // Fast live sync of the active open Atemschutzeinsatz to shared multi-user server state
   useEffect(() => {
-    if (!rpToken || !rpUser || !rpHydratedRef.current || !incident) return;
+    if (!rpToken || !rpUser || rpUser.isTemporary || !rpHydratedRef.current || !incident) return;
     if (archivingIncidentIdRef.current === incident.id) return;
     const sig = buildIncidentSig(incident, squads, logs);
     if (sig === lastSyncedIncidentSigRef.current) return;
@@ -2046,6 +2061,12 @@ export default function App() {
     setRpUser(nextRpUser);
     setShowLoginModal(false);
     setAuthError(null);
+    if (nextRpUser.isTemporary) {
+      setActivePortal('bf');
+      setActiveTab('pruefungen');
+      rpHydratedRef.current = true;
+      return;
+    }
     if (nextRpUser.org === 'ukk') {
       setActivePortal('ukk');
       setUkkTab('ukk_home');
@@ -2090,6 +2111,46 @@ export default function App() {
     void refreshWeeklyDuty(token, false);
     if (hasSg1Access(nextRpUser.role)) {
       void refreshSg1Ticker(token);
+    }
+  };
+
+  const openServiceNumberModal = () => {
+    setEditServiceNumberInput(rpUser?.serviceNumber || '');
+    setServiceNumberError(null);
+    setShowServiceNumberModal(true);
+  };
+
+  const handleSaveMyServiceNumber = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rpToken || !rpUser || rpUser.isTemporary) return;
+    const cleaned = editServiceNumberInput.trim();
+    if (cleaned.length < 2) {
+      setServiceNumberError('Bitte eine gültige Dienstnummer (mind. 2 Zeichen) angeben.');
+      return;
+    }
+    setSavingServiceNumber(true);
+    setServiceNumberError(null);
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify({ serviceNumber: cleaned }),
+      });
+      const data = (await res.json()) as { user?: RpUser; error?: string };
+      if (!res.ok || !data.user) {
+        setServiceNumberError(data.error || 'Dienstnummer konnte nicht gespeichert werden.');
+        return;
+      }
+      setRpUser(data.user);
+      setShowServiceNumberModal(false);
+      void refreshRegisteredUsers(rpToken);
+    } catch {
+      setServiceNumberError('Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setSavingServiceNumber(false);
     }
   };
 
@@ -3501,7 +3562,8 @@ export default function App() {
       return;
     }
     if (
-      (tab === 'befoerderungsurkunden' ||
+      (tab === 'sg2_temp_accounts' ||
+        tab === 'befoerderungsurkunden' ||
         tab === 'verdienstabzeichen' ||
         tab === 'zulassungen') &&
       !hasSg2Access(rpUser?.role)
@@ -3557,7 +3619,8 @@ export default function App() {
         activeTab === 'urkundengenerator' ||
         activeTab === 'pruefungen_bearbeiten') &&
         !hasSg1Access(role)) ||
-      ((activeTab === 'befoerderungsurkunden' ||
+      ((activeTab === 'sg2_temp_accounts' ||
+        activeTab === 'befoerderungsurkunden' ||
         activeTab === 'verdienstabzeichen' ||
         activeTab === 'zulassungen') &&
         !hasSg2Access(role))
@@ -3723,6 +3786,78 @@ export default function App() {
             onGoogleSync={() => void handleGoogleSync()}
           />
         </div>
+      </div>
+    );
+  }
+
+  if (rpUser?.isTemporary && rpToken) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+        <FestiveTickerBanner />
+        <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 z-30">
+          <div className="max-w-5xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/35 flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                  Temporärer Zugang · Einstellungstest
+                </div>
+                <div className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
+                  {rpUser.rpName}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 transition-colors"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-3.5 h-3.5 text-amber-500" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-slate-600" />
+                )}
+                <span className="hidden sm:inline">{theme === 'dark' ? 'Hell' : 'Dunkel'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleAuthAction()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Abmelden</span>
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="flex-1 max-w-5xl w-full mx-auto px-5 py-6 space-y-5">
+          <div className="rounded-xl border border-sky-300 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35 px-4 py-3.5 flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-semibold text-sky-900 dark:text-sky-200">
+                Eingeschränkter Bewerberzugang für den Einstellungstest
+              </div>
+              <p className="text-xs text-sky-800 dark:text-sky-300 leading-relaxed max-w-3xl">
+                Mit diesem temporären Konto kannst du Online-Prüfungen ablegen und deine eigenen Ergebnisse einsehen. Nach erfolgreichem Abschluss wandelt das Sachgebiet 2 (SG 2 BF) dein Konto durch Vergabe einer Dienstnummer in ein vollwertiges Mitarbeiterkonto um.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refreshCurrentRpUser(rpToken)}
+              className="px-3 py-1.5 rounded-lg border border-sky-400/60 bg-white dark:bg-slate-900 hover:bg-sky-100 dark:hover:bg-sky-900/40 text-xs font-medium text-sky-800 dark:text-sky-200 transition-colors shrink-0"
+            >
+              Freischaltung prüfen
+            </button>
+          </div>
+          <ExamsView
+            rpToken={rpToken}
+            rpUser={rpUser}
+            refreshSignal={examsRefreshSignal}
+            initialSubTab="take"
+          />
+        </main>
       </div>
     );
   }
@@ -3929,6 +4064,25 @@ export default function App() {
               ? `Sync: ${user?.email}`
               : 'Modus: Lokalspeicher'}
           </div>
+          {rpUser && !rpUser.isTemporary && (
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-mono text-slate-600 dark:text-slate-400 truncate">
+                DNr.:{' '}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {rpUser.serviceNumber || '—'}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={openServiceNumberModal}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400 hover:underline shrink-0"
+                title="Eigene Dienstnummer bearbeiten"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>Bearbeiten</span>
+              </button>
+            </div>
+          )}
           {(rpUser || isCloudMode) && (
             <button
               type="button"
@@ -4015,6 +4169,24 @@ export default function App() {
                   </>
                 )}
               </button>
+              {rpUser && !rpUser.isTemporary && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openServiceNumberModal();
+                  }}
+                  className="w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200"
+                >
+                  <span className="font-mono truncate">
+                    DNr.: {rpUser.serviceNumber || '—'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium shrink-0">
+                    <Pencil className="w-3 h-3" />
+                    <span>Ändern</span>
+                  </span>
+                </button>
+              )}
               {(rpUser || isCloudMode) && (
                 <button
                   type="button"
@@ -5284,6 +5456,16 @@ export default function App() {
               />
             )}
 
+          {activeTab === 'sg2_temp_accounts' &&
+            hasSg2Access(rpUser?.role) &&
+            rpToken && (
+              <Sg2TemporaryAccountsView
+                rpToken={rpToken}
+                refreshSignal={adminRefreshSignal}
+                onUsersChanged={handleUsersChanged}
+              />
+            )}
+
           {activeTab === 'befoerderungsurkunden' &&
             hasSg2Access(rpUser?.role) &&
             rpToken && (
@@ -5452,6 +5634,72 @@ export default function App() {
                   className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 disabled:opacity-50"
                 >
                   {isArchivingIncident ? 'Wird beendet...' : 'Archivieren & Beenden'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {showServiceNumberModal && rpUser && !rpUser.isTemporary && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
+                  Mitarbeiterprofil · {rpUser.rpName}
+                </div>
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white mt-0.5">
+                  Dienstnummer bearbeiten
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowServiceNumberModal(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                aria-label="Schließen"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Trage deine aktuelle Dienstnummer ein. Sie ist für die Verwaltung und das Sachgebiet 2 sofort sichtbar.
+            </p>
+            {serviceNumberError && (
+              <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200">
+                {serviceNumberError}
+              </div>
+            )}
+            <form onSubmit={(e) => void handleSaveMyServiceNumber(e)} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Dienstnummer
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={32}
+                  value={editServiceNumberInput}
+                  onChange={(e) => setEditServiceNumberInput(e.target.value)}
+                  placeholder="z. B. BF-1042 oder 204"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={savingServiceNumber}
+                  onClick={() => setShowServiceNumberModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingServiceNumber}
+                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-xs font-semibold text-slate-950"
+                >
+                  {savingServiceNumber ? 'Speichert...' : 'Speichern'}
                 </button>
               </div>
             </form>

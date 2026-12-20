@@ -68,6 +68,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
   // Create form
   const [rpName, setRpName] = useState('');
+  const [serviceNumber, setServiceNumber] = useState('');
   const [password, setPassword] = useState('');
   const [org, setOrg] = useState<UserOrg>(currentUser.org === 'ukk' ? 'ukk' : 'bf');
   const [rank, setRank] = useState('');
@@ -169,6 +170,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       if (!q) return true;
       return (
         u.rpName.toLowerCase().includes(q) ||
+        (u.serviceNumber || '').toLowerCase().includes(q) ||
         (u.rank || '').toLowerCase().includes(q) ||
         (u.station || '').toLowerCase().includes(q)
       );
@@ -363,6 +365,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         },
         body: JSON.stringify({
           rpName: rpName.trim(),
+          serviceNumber: serviceNumber.trim(),
           password,
           org,
           rank: rank.trim(),
@@ -402,6 +405,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       };
       setUsers((prev) => [...prev, created]);
       setRpName('');
+      setServiceNumber('');
       setPassword('');
       setRank('');
       setStation('');
@@ -683,7 +687,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
         <form
           onSubmit={(e) => void handleCreateUser(e)}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3"
         >
           <div>
             <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Organisation</label>
@@ -708,6 +712,18 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               onChange={(e) => setRpName(e.target.value)}
               placeholder="Vorname Nachname"
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Dienstnummer</label>
+            <input
+              type="text"
+              maxLength={32}
+              value={serviceNumber}
+              onChange={(e) => setServiceNumber(e.target.value)}
+              placeholder="z. B. BF-1042"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
@@ -774,7 +790,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           </div>
 
           {org === 'ukk' && (
-            <div className="sm:col-span-2 lg:col-span-6">
+            <div className="sm:col-span-2 lg:col-span-7">
               <UkkQualificationsEditor
                 primaryQualification={createRdPrimary}
                 onChangePrimaryQualification={(val) => {
@@ -792,7 +808,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             </div>
           )}
 
-          <div className="sm:col-span-2 lg:col-span-6 flex justify-end pt-1">
+          <div className="sm:col-span-2 lg:col-span-7 flex justify-end pt-1">
             <button
               type="submit"
               disabled={submitting}
@@ -858,7 +874,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Name, Dienstgrad oder Wache..."
+              placeholder="Name, Dienstnr., Dienstgrad oder Wache..."
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
@@ -911,9 +927,21 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   return (
                     <tr key={u.id} className="hover:bg-slate-200/30 dark:hover:bg-slate-800/30">
                       <td className="px-5 py-3 font-medium text-slate-900 dark:text-white">
-                        {u.rpName}
-                        {isSelf && (
-                          <span className="ml-2 text-[10px] font-mono text-amber-600 dark:text-amber-400">(Du)</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{u.rpName}</span>
+                          {isSelf && (
+                            <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">(Du)</span>
+                          )}
+                          {u.isTemporary && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[10px] font-mono text-sky-700 dark:text-sky-300">
+                              TEMPORÄR
+                            </span>
+                          )}
+                        </div>
+                        {u.serviceNumber && (
+                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                            DNr. {u.serviceNumber}
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3">

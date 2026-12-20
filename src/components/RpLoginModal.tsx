@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { Building2, HeartPulse, Lock, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+import {
+  Building2,
+  ClipboardCheck,
+  Hash,
+  HeartPulse,
+  Lock,
+  LogIn,
+  ShieldCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { DiscordButton } from './DiscordButton';
 
 import type { UserRole } from '../types/sg1AndExams';
@@ -10,10 +20,12 @@ export type UserOrg = 'bf' | 'ukk';
 export interface RpUser {
   id: string;
   rpName: string;
+  serviceNumber?: string;
   rank: string;
   station: string;
   role: UserRole;
   org?: UserOrg;
+  isTemporary?: boolean;
   clockedIn?: boolean;
   clockedInAt?: string;
   rdPrimaryQualification?: string;
@@ -25,9 +37,11 @@ export interface RpUser {
 export interface DutyUser {
   id: string;
   rpName: string;
+  serviceNumber?: string;
   rank: string;
   station: string;
   org?: UserOrg;
+  isTemporary?: boolean;
   clockedInAt: string;
   rdPrimaryQualification?: string;
   rdQualifications?: string[];
@@ -50,8 +64,10 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
   onSuccess,
   onGoogleSync,
 }) => {
+  // Oberer Bereich: Regulärer Mitarbeiter-Zugang
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [rpName, setRpName] = useState('');
+  const [serviceNumber, setServiceNumber] = useState('');
   const [org, setOrg] = useState<UserOrg | ''>('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -60,6 +76,15 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Unterer Bereich: Temporärer Zugang (Einstellungstest / Bewerber)
+  const [tempMode, setTempMode] = useState<'register' | 'login'>('register');
+  const [tempOrg, setTempOrg] = useState<UserOrg>('bf');
+  const [tempRpName, setTempRpName] = useState('');
+  const [tempPassword, setTempPassword] = useState('');
+  const [tempConfirmPassword, setTempConfirmPassword] = useState('');
+  const [tempError, setTempError] = useState<string | null>(null);
+  const [tempLoading, setTempLoading] = useState(false);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -67,6 +92,10 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
     if (mode === 'register') {
       if (org !== 'bf' && org !== 'ukk') {
         setError('Bitte wähle deine Organisation aus (Berufsfeuerwehr Köln oder Unfallklinikum Köln).');
+        return;
+      }
+      if (!serviceNumber.trim()) {
+        setError('Bitte gib deine Dienstnummer an (Pflichtfeld für Mitarbeiter-Zugänge).');
         return;
       }
       if (password !== confirmPassword) {
@@ -82,7 +111,9 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
         mode === 'login'
           ? { rpName: rpName.trim(), password }
           : {
+              accountType: 'regular',
               rpName: rpName.trim(),
+              serviceNumber: serviceNumber.trim(),
               org,
               password,
               rank: rank.trim(),
@@ -125,23 +156,84 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
     }
   };
 
+  const handleTemporarySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTempError(null);
+
+    if (tempRpName.trim().length < 2) {
+      setTempError('Bitte gib deinen RP-Namen (mind. 2 Zeichen) ein.');
+      return;
+    }
+    if (tempMode === 'register' && tempPassword !== tempConfirmPassword) {
+      setTempError('Die beiden Passwörter stimmen nicht überein.');
+      return;
+    }
+
+    setTempLoading(true);
+    try {
+      const endpoint = tempMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const payload =
+        tempMode === 'login'
+          ? { rpName: tempRpName.trim(), password: tempPassword }
+          : {
+              accountType: 'temporary',
+              isTemporary: true,
+              org: tempOrg,
+              rpName: tempRpName.trim(),
+              password: tempPassword,
+            };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const rawText = await res.text();
+      let data: { token?: string; user?: RpUser; error?: string } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as { token?: string; user?: RpUser; error?: string };
+        } catch {
+          data = {};
+        }
+      }
+
+      if (!res.ok || !data.token || !data.user) {
+        setTempError(
+          data.error ||
+            (tempMode === 'register'
+              ? 'Temporäres Konto konnte nicht angelegt werden.'
+              : 'Anmeldung fehlgeschlagen.')
+        );
+        return;
+      }
+
+      onSuccess(data.token, data.user);
+    } catch {
+      setTempError('Verbindung zum Anmelde-Server fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setTempLoading(false);
+    }
+  };
+
   const displayError = error || authError;
 
-  const cardContent = (
+  const employeeCard = (
     <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 md:p-7 space-y-5">
       <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-600 dark:text-amber-400">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>WIR. GEMEINSAM. FÜR KÖLN.</span>
+            <span>ZUGANG FÜR MITARBEITER · WIR. GEMEINSAM. FÜR KÖLN.</span>
           </div>
           <h1 className="font-display text-lg font-semibold text-slate-900 dark:text-white leading-snug">
-            Berufsfeuerwehr Köln und Unfallklinikum Köln
+            Berufsfeuerwehr Köln &amp; Unfallklinikum Köln
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            {fullScreenGate
-              ? 'Berufsfeuerwehr Köln und Unfallklinikum Köln – WIR. GEMEINSAM. FÜR KÖLN. Bitte melde dich mit deinem RP-Namen und Passwort an oder erstelle ein Konto.'
-              : 'Melde dich mit deinem RP-Namen und Passwort an.'}
+            {mode === 'register'
+              ? 'Für feste Einsatzkräfte mit Dienstnummer. Melde dich an oder registriere dein Mitarbeiter-Konto.'
+              : 'Melde dich mit deinem RP-Namen und Passwort an oder erstelle ein Mitarbeiter-Konto mit Dienstnummer.'}
           </p>
         </div>
         {!fullScreenGate && onClose && (
@@ -164,7 +256,9 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
             setError(null);
           }}
           className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
-            mode === 'login' ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+            mode === 'login'
+              ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-900 dark:text-white'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
           }`}
         >
           Anmelden
@@ -176,10 +270,12 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
             setError(null);
           }}
           className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
-            mode === 'register' ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+            mode === 'register'
+              ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-900 dark:text-white'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
           }`}
         >
-          Konto erstellen
+          Mitarbeiter-Konto erstellen
         </button>
       </div>
 
@@ -205,7 +301,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                 className={`flex flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                   org === 'bf'
                     ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-100 ring-1 ring-amber-500/60'
-                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 hover:dark:border-slate-600'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
@@ -230,7 +326,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                 className={`flex flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                   org === 'ukk'
                     ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-100 ring-1 ring-rose-500/60'
-                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 hover:dark:border-slate-600'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
@@ -249,22 +345,45 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
           </div>
         )}
 
-        <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-            RP-Name
-          </label>
-          <input
-            type="text"
-            required
-            minLength={2}
-            maxLength={64}
-            value={rpName}
-            onChange={(e) => setRpName(e.target.value)}
-            placeholder="z. B. Lukas Brenner"
-            autoComplete="username"
-            autoFocus
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
+        <div className={mode === 'register' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              RP-Name {mode === 'register' && <span className="text-red-600 dark:text-red-400">*</span>}
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={64}
+              value={rpName}
+              onChange={(e) => setRpName(e.target.value)}
+              placeholder="z. B. Lukas Brenner"
+              autoComplete="username"
+              autoFocus
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+
+          {mode === 'register' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Dienstnummer <span className="text-red-600 dark:text-red-400">*</span>
+              </label>
+              <div className="relative">
+                <Hash className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  required
+                  minLength={1}
+                  maxLength={24}
+                  value={serviceNumber}
+                  onChange={(e) => setServiceNumber(e.target.value)}
+                  placeholder="z. B. 1042 oder BF-104"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {mode === 'register' && (
@@ -279,7 +398,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
                 placeholder={org === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. Brandmeister'}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
             <div>
@@ -292,7 +411,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                 value={station}
                 onChange={(e) => setStation(e.target.value)}
                 placeholder={org === 'ukk' ? 'z. B. Unfallklinikum Köln' : 'z. B. Feuerwache 2'}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
           </div>
@@ -311,7 +430,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Mindestens 6 Zeichen"
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
 
@@ -329,7 +448,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Passwort wiederholen"
               autoComplete="new-password"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
         )}
@@ -348,8 +467,8 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
             {loading
               ? 'Bitte warten...'
               : mode === 'login'
-              ? 'Mit RP-Namen anmelden'
-              : 'RP-Konto erstellen'}
+              ? 'Als Mitarbeiter anmelden'
+              : 'Mitarbeiter-Konto erstellen'}
           </span>
         </button>
       </form>
@@ -368,12 +487,176 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
               if (!fullScreenGate && onClose) onClose();
               onGoogleSync();
             }}
-            className="text-slate-700 dark:text-slate-300 hover:text-amber-400 underline transition-colors"
+            className="text-slate-700 dark:text-slate-300 hover:text-amber-500 underline transition-colors"
           >
             Mit Google Cloud-Sync anmelden
           </button>
         </div>
       </div>
+    </div>
+  );
+
+  const temporaryApplicantCard = (
+    <div className="w-full max-w-md rounded-xl border border-sky-300/90 dark:border-sky-800/80 bg-white dark:bg-slate-900 p-6 space-y-4">
+      <div className="space-y-1.5 border-b border-slate-200 dark:border-slate-800 pb-3.5">
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-sky-600 dark:text-sky-400">
+          <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>TEMPORÄRER ZUGANG · EINSTELLUNGSTEST</span>
+        </div>
+        <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white leading-snug">
+          Bewerber-Zugang ohne Dienstnummer
+        </h2>
+        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          Für den Einstellungstest benötigst du noch keine Dienstnummer. Dein temporäres Konto schaltet ausschließlich die Online-Prüfungen frei – nach bestandener Einstellung wandelt das <strong>SG 2 BF</strong> dein Konto in ein vollwertiges Mitarbeiter-Konto um.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={() => {
+            setTempMode('register');
+            setTempError(null);
+          }}
+          className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
+            tempMode === 'register'
+              ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-900 dark:text-sky-200'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+          }`}
+        >
+          Temporäres Konto anlegen
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTempMode('login');
+            setTempError(null);
+          }}
+          className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
+            tempMode === 'login'
+              ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-900 dark:text-sky-200'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+          }`}
+        >
+          Temporär anmelden
+        </button>
+      </div>
+
+      {tempError && (
+        <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200">
+          {tempError}
+        </div>
+      )}
+
+      <form onSubmit={handleTemporarySubmit} className="space-y-3">
+        {tempMode === 'register' && (
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              Bewerbung für
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setTempOrg('bf')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                  tempOrg === 'bf'
+                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>BF Köln</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTempOrg('ukk')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                  tempOrg === 'ukk'
+                    ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-100'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <HeartPulse className="w-3.5 h-3.5" />
+                <span>UKK Köln</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+            RP-Name (Bewerber) <span className="text-red-600 dark:text-red-400">*</span>
+          </label>
+          <input
+            type="text"
+            required
+            minLength={2}
+            maxLength={64}
+            value={tempRpName}
+            onChange={(e) => setTempRpName(e.target.value)}
+            placeholder="z. B. Max Mustermann"
+            autoComplete="username"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+
+        <div className={tempMode === 'register' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Passwort <span className="text-red-600 dark:text-red-400">*</span>
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              maxLength={128}
+              value={tempPassword}
+              onChange={(e) => setTempPassword(e.target.value)}
+              placeholder="Mind. 6 Zeichen"
+              autoComplete={tempMode === 'login' ? 'current-password' : 'new-password'}
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          {tempMode === 'register' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Bestätigen <span className="text-red-600 dark:text-red-400">*</span>
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                maxLength={128}
+                value={tempConfirmPassword}
+                onChange={(e) => setTempConfirmPassword(e.target.value)}
+                placeholder="Wiederholen"
+                autoComplete="new-password"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={tempLoading}
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-xs font-semibold text-white transition-colors"
+        >
+          {tempMode === 'register' ? (
+            <ClipboardCheck className="w-4 h-4" />
+          ) : (
+            <LogIn className="w-4 h-4" />
+          )}
+          <span>
+            {tempLoading
+              ? 'Bitte warten...'
+              : tempMode === 'register'
+              ? 'Temporären Zugang für Einstellungstest erstellen'
+              : 'Zum Einstellungstest anmelden'}
+          </span>
+        </button>
+      </form>
     </div>
   );
 
@@ -389,8 +672,9 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
           </span>
         </div>
 
-        <main className="flex-1 flex items-center justify-center py-8">
-          {cardContent}
+        <main className="flex-1 flex flex-col items-center justify-center gap-5 py-8">
+          {employeeCard}
+          {temporaryApplicantCard}
         </main>
 
         <footer className="max-w-5xl w-full mx-auto flex justify-end">
@@ -403,9 +687,11 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      {cardContent}
+    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="w-full max-w-md space-y-4 my-auto py-4">
+        {employeeCard}
+        {temporaryApplicantCard}
+      </div>
     </div>
   );
 };
-
