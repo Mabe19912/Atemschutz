@@ -110,9 +110,9 @@ export const SgTodoBoard: React.FC<SgTodoBoardProps> = ({
   const canManageDepartment = useCallback(
     (dept: TodoDepartment): boolean => {
       if (isAdminOrHigher(rpUser.role)) return true;
-      return rpUser.role === dept;
+      return rpUser.role === dept || Boolean(rpUser.sgMemberships?.includes(dept));
     },
-    [rpUser.role]
+    [rpUser.role, rpUser.sgMemberships]
   );
 
   const loadTodos = useCallback(

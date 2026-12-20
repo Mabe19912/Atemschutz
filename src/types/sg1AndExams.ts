@@ -136,29 +136,63 @@ export function getAssignableRoleOptions(
   });
 }
 
-export function hasSg1Access(role: unknown): boolean {
-  const normalized = normalizeUserRole(role);
-  return isAdminOrHigher(normalized) || normalized === 'sg1';
+export type SgMembership = 'sg1' | 'sg2' | 'sg3';
+
+export function getSgMembershipLabel(sg: string | null | undefined): string {
+  if (sg === 'sg1') return 'SG 1 BF';
+  if (sg === 'sg2') return 'SG 2 BF';
+  if (sg === 'sg3') return 'SG 3 BF';
+  return '';
 }
 
-export function hasSg2Access(role: unknown): boolean {
+export function hasSg1Access(
+  role: unknown,
+  sgMemberships?: readonly SgMembership[] | null
+): boolean {
   const normalized = normalizeUserRole(role);
-  return isAdminOrHigher(normalized) || normalized === 'sg2';
+  return (
+    isAdminOrHigher(normalized) ||
+    normalized === 'sg1' ||
+    Boolean(sgMemberships?.includes('sg1'))
+  );
 }
 
-export function hasSg3Access(role: unknown): boolean {
+export function hasSg2Access(
+  role: unknown,
+  sgMemberships?: readonly SgMembership[] | null
+): boolean {
   const normalized = normalizeUserRole(role);
-  return isAdminOrHigher(normalized) || normalized === 'sg3';
+  return (
+    isAdminOrHigher(normalized) ||
+    normalized === 'sg2' ||
+    Boolean(sgMemberships?.includes('sg2'))
+  );
+}
+
+export function hasSg3Access(
+  role: unknown,
+  sgMemberships?: readonly SgMembership[] | null
+): boolean {
+  const normalized = normalizeUserRole(role);
+  return (
+    isAdminOrHigher(normalized) ||
+    normalized === 'sg3' ||
+    Boolean(sgMemberships?.includes('sg3'))
+  );
 }
 
 /** SG 1 BF, SG 2 BF, SG 3 BF, Admin, Superadmin & Inhaber dürfen Einstellungstests bearbeiten/bewerten und temporäre Konten freischalten */
-export function hasApplicantReviewAccess(role: unknown): boolean {
+export function hasApplicantReviewAccess(
+  role: unknown,
+  sgMemberships?: readonly SgMembership[] | null
+): boolean {
   const normalized = normalizeUserRole(role);
   return (
     isAdminOrHigher(normalized) ||
     normalized === 'sg1' ||
     normalized === 'sg2' ||
-    normalized === 'sg3'
+    normalized === 'sg3' ||
+    Boolean(sgMemberships && sgMemberships.length > 0)
   );
 }
 

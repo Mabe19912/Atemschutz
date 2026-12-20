@@ -128,8 +128,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   onSubmissionsChanged,
 }) => {
   const isApplicantScope = scopeMode === 'applicant_only';
-  const canManageAllExams = hasSg1Access(rpUser.role);
-  const canReviewApplicantExam = !rpUser.isTemporary && hasApplicantReviewAccess(rpUser.role);
+  const canManageAllExams = hasSg1Access(rpUser.role, rpUser.sgMemberships);
+  const canReviewApplicantExam =
+    !rpUser.isTemporary && hasApplicantReviewAccess(rpUser.role, rpUser.sgMemberships);
   const canEvaluate = isApplicantScope ? canReviewApplicantExam : canManageAllExams;
   const canEditArchiveCorrection = hasExamArchiveAccess(rpUser.role, rpUser.rpName);
 

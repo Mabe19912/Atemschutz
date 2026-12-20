@@ -78,6 +78,7 @@ import {
   type Sg1TickerCategory,
   type Sg1TickerEntry,
   type Sg1TickerState,
+  type SgMembership,
   type UserRole,
 } from './src/types/sg1AndExams.ts';
 
@@ -91,6 +92,8 @@ const EXAMS_DEF_META_KEY = 'bf_exams_definitions';
 const EXAMS_SUBMISSIONS_META_KEY = 'bf_exams_submissions';
 const EXAM_ARCHIVE_META_KEY = 'bf_exam_archive_entries';
 const SG_TODOS_META_KEY = 'bf_sg_todos_v1';
+const FIREFIGHTER_SACHGEBIETE_META_KEY = 'firefighter_sachgebiete_v1';
+const SERVER_BOOT_VERSION = `v_${Date.now().toString(36)}`;
 
 type UserOrg = 'bf' | 'ukk';
 type VehicleStatus = 'einsatzbereit' | 'im_einsatz' | 'ausser_dienst';
@@ -133,6 +136,7 @@ interface AuthedRpUser {
   rank: string;
   station: string;
   role: UserRole;
+  sgMemberships: SgMembership[];
   org: UserOrg;
   isTemporary: boolean;
   applicantTrack?: ApplicantTrack;
@@ -493,6 +497,62 @@ async function deleteFirefighterOrg(ffId: string): Promise<void> {
   }
 }
 
+function parseSachgebiet(raw: unknown): '' | SgMembership {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, '');
+  if (cleaned === 'sg1' || cleaned === 'sg1bf' || cleaned === 'sachgebiet1') return 'sg1';
+  if (cleaned === 'sg2' || cleaned === 'sg2bf' || cleaned === 'sachgebiet2') return 'sg2';
+  if (cleaned === 'sg3' || cleaned === 'sg3bf' || cleaned === 'sachgebiet3') return 'sg3';
+  return '';
+}
+
+function detectSgMembershipsFromText(text: string | undefined | null): SgMembership[] {
+  if (!text) return [];
+  const found: SgMembership[] = [];
+  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*1\b/i.test(text)) found.push('sg1');
+  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*2\b/i.test(text)) found.push('sg2');
+  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*3\b/i.test(text)) found.push('sg3');
+  return found;
+}
+
+async function loadFirefighterSachgebiete(): Promise<Record<string, SgMembership>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(FIREFIGHTER_SACHGEBIETE_META_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, SgMembership> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const sg = parseSachgebiet(v);
+      if (sg) out[k] = sg;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function saveFirefighterSachgebiet(ffId: string, sg: '' | SgMembership): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadFirefighterSachgebiete();
+  if (sg) {
+    current[ffId] = sg;
+  } else {
+    delete current[ffId];
+  }
+  await store.setMeta(FIREFIGHTER_SACHGEBIETE_META_KEY, JSON.stringify(current));
+}
+
+async function deleteFirefighterSachgebiet(ffId: string): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadFirefighterSachgebiete();
+  if (current[ffId]) {
+    delete current[ffId];
+    await store.setMeta(FIREFIGHTER_SACHGEBIETE_META_KEY, JSON.stringify(current));
+  }
+}
+
 function isOwnerName(name: string): boolean {
   const lower = (name || '').toLowerCase();
   return lower.includes('werner') && lower.includes('prinz');
@@ -513,10 +573,10 @@ function normalizeRole(raw: string | undefined | null): UserRole {
   return normalizeUserRole(raw);
 }
 
-let organigrammSgRolesCache: Map<string, 'sg1' | 'sg2' | 'sg3'> | null = null;
+let sgMembershipsCache: Map<string, SgMembership[]> | null = null;
 
 function invalidateOrganigrammSg1Cache(): void {
-  organigrammSgRolesCache = null;
+  sgMembershipsCache = null;
 }
 
 function normalizeOrgPersonName(name: string): string {
@@ -696,54 +756,111 @@ async function loadDutySchedule(org: DutyOrg, defaultWeekLabel = ''): Promise<Du
   return defaults;
 }
 
-async function resolveOrganigrammSgRole(
-  rpName: string
-): Promise<'sg1' | 'sg2' | 'sg3' | null> {
+async function resolveAssignedSgMemberships(rpName: string): Promise<SgMembership[]> {
   const normalizedTarget = normalizeOrgPersonName(rpName);
-  if (normalizedTarget.length < 2) return null;
-  if (!organigrammSgRolesCache) {
-    const org = await loadOrganigramm();
-    const roleMap = new Map<string, 'sg1' | 'sg2' | 'sg3'>();
-    const sgPriority: Record<'sg1' | 'sg2' | 'sg3', number> = { sg1: 3, sg2: 2, sg3: 1 };
-    for (const dept of org.departments) {
-      const codeNorm = (dept.code || '').replace(/\s+/g, '').toUpperCase();
-      let deptRole: 'sg1' | 'sg2' | 'sg3' | null = null;
-      if (dept.id === 'sg_1' || codeNorm === 'SG1' || codeNorm === 'SG1BF') {
-        deptRole = 'sg1';
-      } else if (dept.id === 'sg_2' || codeNorm === 'SG2' || codeNorm === 'SG2BF') {
-        deptRole = 'sg2';
-      } else if (dept.id === 'sg_3' || codeNorm === 'SG3' || codeNorm === 'SG3BF') {
-        deptRole = 'sg3';
+  if (normalizedTarget.length < 2) return [];
+  if (!sgMembershipsCache) {
+    const store = await ensureStore();
+    const [org, firefighters, ffSachgebiete] = await Promise.all([
+      loadOrganigramm(),
+      store.listFirefighters(),
+      loadFirefighterSachgebiete(),
+    ]);
+    const membershipSets = new Map<string, Set<SgMembership>>();
+    const addSg = (personName: string, sg: SgMembership) => {
+      const n = normalizeOrgPersonName(personName);
+      if (n.length < 2 || n === 'aktuell unbesetzt') return;
+      let set = membershipSets.get(n);
+      if (!set) {
+        set = new Set<SgMembership>();
+        membershipSets.set(n, set);
       }
-      if (!deptRole) continue;
+      set.add(sg);
+    };
+
+    // 1. Organigramm: Sachgebiete (departments) & Hierarchie-Positionen mit SG-Zuordnung
+    for (const dept of org.departments) {
+      const deptSgs = new Set<SgMembership>();
+      const idNorm = (dept.id || '').toLowerCase();
+      const codeNorm = (dept.code || '').replace(/\s+/g, '').toUpperCase();
+      if (idNorm === 'sg_1' || codeNorm === 'SG1' || codeNorm === 'SG1BF') deptSgs.add('sg1');
+      if (idNorm === 'sg_2' || codeNorm === 'SG2' || codeNorm === 'SG2BF') deptSgs.add('sg2');
+      if (idNorm === 'sg_3' || codeNorm === 'SG3' || codeNorm === 'SG3BF') deptSgs.add('sg3');
+      for (const s of detectSgMembershipsFromText(`${dept.code || ''} ${dept.title || ''}`)) {
+        deptSgs.add(s);
+      }
       for (const s of dept.slots || []) {
         if (s.vacant) continue;
-        const n = normalizeOrgPersonName(s.name);
-        if (n.length >= 2 && n !== 'aktuell unbesetzt') {
-          const prev = roleMap.get(n);
-          if (!prev || sgPriority[deptRole] > sgPriority[prev]) {
-            roleMap.set(n, deptRole);
-          }
+        for (const sg of deptSgs) {
+          addSg(s.name, sg);
+        }
+        for (const sg of detectSgMembershipsFromText(s.roleTitle)) {
+          addSg(s.name, sg);
         }
       }
     }
-    organigrammSgRolesCache = roleMap;
+    for (const lvl of org.hierarchyLevels) {
+      for (const s of lvl.slots || []) {
+        if (s.vacant) continue;
+        for (const sg of detectSgMembershipsFromText(s.roleTitle)) {
+          addSg(s.name, sg);
+        }
+      }
+    }
+
+    // 2. Angelegte Mitarbeiter (Personalstamm / firefighters) mit SG-Zuordnung
+    for (const ff of firefighters) {
+      const explicitSg = ffSachgebiete[ff.id];
+      if (explicitSg) {
+        addSg(ff.name, explicitSg);
+      }
+      for (const sg of detectSgMembershipsFromText(`${ff.station || ''} ${ff.rank || ''}`)) {
+        addSg(ff.name, sg);
+      }
+    }
+
+    const built = new Map<string, SgMembership[]>();
+    for (const [k, set] of membershipSets.entries()) {
+      built.set(k, Array.from(set).sort() as SgMembership[]);
+    }
+    sgMembershipsCache = built;
   }
-  return organigrammSgRolesCache.get(normalizedTarget) ?? null;
+  return sgMembershipsCache.get(normalizedTarget) ?? [];
 }
 
 /**
- * Resolves effective role for runtime permissions.
+ * Resolves effective role and all SG memberships for runtime permissions.
  * - Preserves higher/specific roles (owner, superadmin, admin, sg1, sg2, sg3).
- * - Grants effective 'sg1' / 'sg2' / 'sg3' access if a standard 'user' is listed in an active
- *   SG 1–3 BF slot of the admin-managed Organigramm (never escalates to admin/superadmin/owner
- *   and never grants Prüfungsablage access).
+ * - Collects all SG 1–3 memberships from storedRole, BF Organigramm, angelegte Mitarbeiter (Personal),
+ *   and explicit SG mentions in station/rank so every SG employee receives all matching SG permissions in real time.
  */
-async function resolveEffectiveUserRole(rpName: string, storedRole: UserRole): Promise<UserRole> {
+async function resolveEffectiveUserAccess(
+  rpName: string,
+  storedRole: UserRole,
+  extraInfoText = ''
+): Promise<{ effectiveRole: UserRole; sgMemberships: SgMembership[] }> {
   const baseRole = resolveDesignatedRole(rpName, normalizeRole(storedRole));
-  if (baseRole !== 'user') return baseRole;
-  const orgSgRole = await resolveOrganigrammSgRole(rpName);
-  return orgSgRole ?? 'user';
+  const assignedSgs = await resolveAssignedSgMemberships(rpName);
+  const sgSet = new Set<SgMembership>(assignedSgs);
+  if (baseRole === 'sg1' || baseRole === 'sg2' || baseRole === 'sg3') {
+    sgSet.add(baseRole);
+  }
+  for (const sg of detectSgMembershipsFromText(extraInfoText)) {
+    sgSet.add(sg);
+  }
+  const sgMemberships = Array.from(sgSet).sort() as SgMembership[];
+
+  if (baseRole !== 'user') {
+    return { effectiveRole: baseRole, sgMemberships };
+  }
+  const effectiveRole: UserRole = sgSet.has('sg1')
+    ? 'sg1'
+    : sgSet.has('sg2')
+    ? 'sg2'
+    : sgSet.has('sg3')
+    ? 'sg3'
+    : 'user';
+  return { effectiveRole, sgMemberships };
 }
 
 async function countActiveSuperAdmins(store: AppStore, excludeUserId?: string): Promise<number> {
@@ -1069,9 +1186,9 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
         trackMap[row.id] ||
         (userOrg === 'ukk' ? 'rettungsdienst' : 'dual')
       : undefined;
-    const effectiveRole: UserRole = isTemporary
-      ? 'user'
-      : await resolveEffectiveUserRole(row.rpName, storedRole);
+    const resolvedAccess = isTemporary
+      ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
+      : await resolveEffectiveUserAccess(row.rpName, storedRole, `${row.station || ''} ${row.rank || ''}`);
 
     return {
       id: row.id,
@@ -1079,7 +1196,8 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       serviceNumber: serviceNumbers[row.id] || '',
       rank: row.rank,
       station: row.station,
-      role: effectiveRole,
+      role: resolvedAccess.effectiveRole,
+      sgMemberships: resolvedAccess.sgMemberships,
       org: userOrg,
       isTemporary,
       ...(applicantTrack ? { applicantTrack } : {}),
@@ -1118,16 +1236,21 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       loadTemporaryAccountsMap(),
     ]);
     const isTemporary = Boolean(tempMap[existingByUid.id]);
-    const effectiveRole: UserRole = isTemporary
-      ? 'user'
-      : await resolveEffectiveUserRole(existingByUid.rpName, storedRole);
+    const resolvedAccess = isTemporary
+      ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
+      : await resolveEffectiveUserAccess(
+          existingByUid.rpName,
+          storedRole,
+          `${existingByUid.station || ''} ${existingByUid.rank || ''}`
+        );
     return {
       id: existingByUid.id,
       rpName: existingByUid.rpName,
       serviceNumber: serviceNumbers[existingByUid.id] || '',
       rank: existingByUid.rank,
       station: existingByUid.station,
-      role: effectiveRole,
+      role: resolvedAccess.effectiveRole,
+      sgMemberships: resolvedAccess.sgMemberships,
       org: normalizeUserOrg(userOrgs[existingByUid.id]),
       isTemporary,
       clockedIn: Boolean(existingByUid.clockedIn),
@@ -1164,7 +1287,11 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     deletedAt: '',
   });
 
-  const effectiveRole = await resolveEffectiveUserRole(row.rpName, normalizeRole(row.role));
+  const resolvedAccess = await resolveEffectiveUserAccess(
+    row.rpName,
+    normalizeRole(row.role),
+    `${row.station || ''} ${row.rank || ''}`
+  );
   const [userOrgs, serviceNumbers] = await Promise.all([
     loadUserOrgs(),
     loadUserServiceNumbers(),
@@ -1175,7 +1302,8 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     serviceNumber: serviceNumbers[row.id] || '',
     rank: row.rank,
     station: row.station,
-    role: effectiveRole,
+    role: resolvedAccess.effectiveRole,
+    sgMemberships: resolvedAccess.sgMemberships,
     org: normalizeUserOrg(userOrgs[row.id]),
     isTemporary: false,
     clockedIn: Boolean(row.clockedIn),
@@ -1238,7 +1366,7 @@ function requireRpSuperAdminOrOwner(req: AuthedRequest, res: Response, next: Nex
 }
 
 function requireRpAdminOrSg1(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.rpUser || !hasSg1Access(req.rpUser.role)) {
+  if (!req.rpUser || !hasSg1Access(req.rpUser.role, req.rpUser.sgMemberships)) {
     res.status(403).json({
       error: 'Zugriff nur für Administratoren und Mitarbeiter des Sachgebietes 1.',
     });
@@ -1248,7 +1376,7 @@ function requireRpAdminOrSg1(req: AuthedRequest, res: Response, next: NextFuncti
 }
 
 function requireRpAdminOrSg2(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.rpUser || !hasSg2Access(req.rpUser.role)) {
+  if (!req.rpUser || !hasSg2Access(req.rpUser.role, req.rpUser.sgMemberships)) {
     res.status(403).json({
       error: 'Zugriff nur für Administratoren und Mitarbeiter des Sachgebietes 2.',
     });
@@ -1257,8 +1385,26 @@ function requireRpAdminOrSg2(req: AuthedRequest, res: Response, next: NextFuncti
   next();
 }
 
+function requireRpAdminOrSg1OrSg2(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (
+    !req.rpUser ||
+    (!hasSg1Access(req.rpUser.role, req.rpUser.sgMemberships) &&
+      !hasSg2Access(req.rpUser.role, req.rpUser.sgMemberships))
+  ) {
+    res.status(403).json({
+      error: 'Zugriff nur für Administratoren sowie Mitarbeiter der Sachgebiete 1 und 2.',
+    });
+    return;
+  }
+  next();
+}
+
 function requireApplicantReviewAccess(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.rpUser || req.rpUser.isTemporary || !hasApplicantReviewAccess(req.rpUser.role)) {
+  if (
+    !req.rpUser ||
+    req.rpUser.isTemporary ||
+    !hasApplicantReviewAccess(req.rpUser.role, req.rpUser.sgMemberships)
+  ) {
     res.status(403).json({
       error:
         'Zugriff nur für Mitarbeiter der Sachgebiete 1–3 BF, Administratoren, Superadmins und den Inhaber.',
@@ -1286,7 +1432,8 @@ function mapVehicleRow(r: VehicleRow) {
 function mapFirefighterRow(
   r: FirefighterRow,
   ffOrgs: Record<string, UserOrg> = {},
-  ffRdProfiles: Record<string, StoredRdProfile> = {}
+  ffRdProfiles: Record<string, StoredRdProfile> = {},
+  ffSachgebiete: Record<string, SgMembership> = {}
 ) {
   const rd = ffRdProfiles[r.id];
   return {
@@ -1296,6 +1443,7 @@ function mapFirefighterRow(
     rank: r.rank,
     station: r.station,
     org: normalizeUserOrg(ffOrgs[r.id]),
+    sachgebiet: ffSachgebiete[r.id] || '',
     g263ValidUntil: r.g263ValidUntil,
     lastDrillDate: r.lastDrillDate,
     status: ALLOWED_FF_STATUS.has(r.status) ? r.status : 'ready',
@@ -1335,12 +1483,13 @@ async function listAllVehicles() {
 
 async function listAllFirefighters() {
   const store = await ensureStore();
-  const [rows, ffOrgs, ffRdProfiles] = await Promise.all([
+  const [rows, ffOrgs, ffRdProfiles, ffSachgebiete] = await Promise.all([
     store.listFirefighters(),
     loadFirefighterOrgs(),
     loadRdProfileMap(FIREFIGHTER_RD_PROFILES_META_KEY),
+    loadFirefighterSachgebiete(),
   ]);
-  return rows.map((r) => mapFirefighterRow(r, ffOrgs, ffRdProfiles));
+  return rows.map((r) => mapFirefighterRow(r, ffOrgs, ffRdProfiles, ffSachgebiete));
 }
 
 async function listRecentDispatchAlarms() {
@@ -1607,9 +1756,9 @@ async function startServer() {
         secret
       );
 
-      const effectiveRole: UserRole = isTemporary
-        ? 'user'
-        : await resolveEffectiveUserRole(rpName, role);
+      const resolvedAccess = isTemporary
+        ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
+        : await resolveEffectiveUserAccess(rpName, role, `${station || ''} ${rank || ''}`);
 
       res.status(201).json({
         token,
@@ -1619,7 +1768,8 @@ async function startServer() {
           serviceNumber,
           rank,
           station,
-          role: effectiveRole,
+          role: resolvedAccess.effectiveRole,
+          sgMemberships: resolvedAccess.sgMemberships,
           org,
           isTemporary,
           ...(applicantTrack ? { applicantTrack } : {}),
@@ -1695,9 +1845,13 @@ async function startServer() {
           storedRole = enforcedRole;
         }
       }
-      const effectiveRole: UserRole = isTemporary
-        ? 'user'
-        : await resolveEffectiveUserRole(row.rpName, storedRole);
+      const resolvedAccess = isTemporary
+        ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
+        : await resolveEffectiveUserAccess(
+            row.rpName,
+            storedRole,
+            `${row.station || ''} ${row.rank || ''}`
+          );
 
       const secret = await getSessionSecret();
       const invalidBeforeMap = await loadUserInvalidBeforeMap();
@@ -1723,7 +1877,8 @@ async function startServer() {
           serviceNumber: serviceNumbers[row.id] || '',
           rank: row.rank,
           station: row.station,
-          role: effectiveRole,
+          role: resolvedAccess.effectiveRole,
+          sgMemberships: resolvedAccess.sgMemberships,
           org: userOrg,
           isTemporary,
           ...(applicantTrack ? { applicantTrack } : {}),
@@ -1737,7 +1892,23 @@ async function startServer() {
     }
   });
 
+  app.get('/api/app-version', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    let version = SERVER_BOOT_VERSION;
+    if (IS_PROD) {
+      try {
+        const htmlStat = await fs.stat(path.resolve(ROOT_DIR, 'dist', 'index.html'));
+        version = `prod_${Math.floor(htmlStat.mtimeMs).toString(36)}_${htmlStat.size.toString(36)}`;
+      } catch {
+        // fall back to boot version
+      }
+    }
+    res.json({ version, serverTime: new Date().toISOString() });
+  });
+
   app.get('/api/auth/me', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({ user: req.rpUser });
   });
 
@@ -2768,6 +2939,8 @@ async function startServer() {
           updatedAt: nowIso,
         });
         await saveFirefighterOrg(id, org);
+        const sachgebiet = parseSachgebiet(item.sachgebiet);
+        await saveFirefighterSachgebiet(id, sachgebiet);
 
         const rdProfile = sanitizeRdProfileFromPayload(item);
         if (rdProfile) {
@@ -2775,7 +2948,9 @@ async function startServer() {
         }
       }
 
+      invalidateOrganigrammSg1Cache();
       broadcastEvent({ type: 'firefighters:updated' });
+      broadcastEvent({ type: 'users:updated' });
       res.status(201).json({ firefighters: await listAllFirefighters() });
     } catch (error) {
       console.error('Create firefighter error:', error);
@@ -2834,6 +3009,10 @@ async function startServer() {
         await saveFirefighterOrg(targetId, parsedOrg);
       }
 
+      if (body.sachgebiet !== undefined) {
+        await saveFirefighterSachgebiet(targetId, parseSachgebiet(body.sachgebiet));
+      }
+
       const existingRdMap = await loadRdProfileMap(FIREFIGHTER_RD_PROFILES_META_KEY);
       const nextRdProfile = sanitizeRdProfileFromPayload(body, existingRdMap[targetId]);
       if (nextRdProfile) {
@@ -2851,7 +3030,9 @@ async function startServer() {
         updatedAt,
       });
 
+      invalidateOrganigrammSg1Cache();
       broadcastEvent({ type: 'firefighters:updated' });
+      broadcastEvent({ type: 'users:updated' });
       res.json({ firefighters: await listAllFirefighters() });
     } catch (error) {
       console.error('Update firefighter error:', error);
@@ -2864,8 +3045,11 @@ async function startServer() {
       const store = await ensureStore();
       await store.deleteAllFirefighters();
       await store.setMeta(FIREFIGHTER_ORGS_META_KEY, '{}');
+      await store.setMeta(FIREFIGHTER_SACHGEBIETE_META_KEY, '{}');
       await store.setMeta(FIREFIGHTER_RD_PROFILES_META_KEY, '{}');
+      invalidateOrganigrammSg1Cache();
       broadcastEvent({ type: 'firefighters:updated' });
+      broadcastEvent({ type: 'users:updated' });
       res.json({ ok: true, firefighters: [] });
     } catch (error) {
       console.error('Clear firefighters error:', error);
@@ -2879,8 +3063,11 @@ async function startServer() {
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
       await store.deleteFirefighter(targetId);
       await deleteFirefighterOrg(targetId);
+      await deleteFirefighterSachgebiet(targetId);
       await deleteRdProfile(FIREFIGHTER_RD_PROFILES_META_KEY, targetId);
+      invalidateOrganigrammSg1Cache();
       broadcastEvent({ type: 'firefighters:updated' });
+      broadcastEvent({ type: 'users:updated' });
       res.json({ ok: true, firefighters: await listAllFirefighters() });
     } catch (error) {
       console.error('Delete firefighter error:', error);
@@ -6248,7 +6435,7 @@ async function startServer() {
   app.get(
     '/api/admin/certificate-template',
     requireRpAuth,
-    requireRpAdminOrSg1,
+    requireRpAdminOrSg1OrSg2,
     async (_req: AuthedRequest, res: Response) => {
       try {
         const templatePath = path.resolve(ROOT_DIR, 'server-assets', 'urkunde_blanko.png');
@@ -6908,9 +7095,9 @@ async function startServer() {
   const parseTodoDepartment = (raw: unknown): TodoDepartment | null =>
     raw === 'sg1' || raw === 'sg2' || raw === 'sg3' ? raw : null;
 
-  const canManageTodoDepartment = (role: UserRole, dept: TodoDepartment): boolean => {
-    if (isAdminOrHigher(role)) return true;
-    return role === dept;
+  const canManageTodoDepartment = (user: AuthedRpUser, dept: TodoDepartment): boolean => {
+    if (isAdminOrHigher(user.role)) return true;
+    return user.role === dept || Boolean(user.sgMemberships?.includes(dept));
   };
 
   let sgTodosWriteQueue: Promise<void> = Promise.resolve();
@@ -6976,7 +7163,7 @@ async function startServer() {
         res.status(400).json({ error: 'Ungültiges Sachgebiet (erlaubt: sg1, sg2, sg3).' });
         return;
       }
-      if (!canManageTodoDepartment(req.rpUser!.role, department)) {
+      if (!canManageTodoDepartment(req.rpUser!, department)) {
         res.status(403).json({
           error: `Nur Mitarbeiter von ${department.toUpperCase()} sowie Administratoren/Leitung können hier Aufgaben anlegen.`,
         });
@@ -7025,7 +7212,7 @@ async function startServer() {
           notFound = true;
           return current;
         }
-        if (!canManageTodoDepartment(req.rpUser!.role, item.department)) {
+        if (!canManageTodoDepartment(req.rpUser!, item.department)) {
           forbiddenDept = item.department;
           return current;
         }
@@ -7079,7 +7266,7 @@ async function startServer() {
           return current;
         }
         const target = current[idx];
-        if (!canManageTodoDepartment(req.rpUser!.role, target.department)) {
+        if (!canManageTodoDepartment(req.rpUser!, target.department)) {
           forbiddenDept = target.department;
           return current;
         }
@@ -7600,10 +7787,10 @@ async function startServer() {
         )
         .map(stripAnswerKeys);
     }
-    if (hasSg1Access(rpUser.role)) {
+    if (hasSg1Access(rpUser.role, rpUser.sgMemberships)) {
       return exams;
     }
-    if (hasApplicantReviewAccess(rpUser.role)) {
+    if (hasApplicantReviewAccess(rpUser.role, rpUser.sgMemberships)) {
       return exams
         .filter((e) => e.isActive || isApplicantExamDef(e))
         .map((e) => (isApplicantExamDef(e) ? e : stripAnswerKeys(e)));
@@ -7740,7 +7927,7 @@ async function startServer() {
           return;
         }
         const isApplicant = isApplicantExamDef(exam);
-        if (!hasSg1Access(req.rpUser!.role) && !isApplicant) {
+        if (!hasSg1Access(req.rpUser!.role, req.rpUser!.sgMemberships) && !isApplicant) {
           res.status(403).json({
             error:
               'Reguläre Lehrgangsprüfungen dürfen nur von Administratoren und dem SG 1 BF bearbeitet werden.',
@@ -7846,8 +8033,9 @@ async function startServer() {
         }
       }
       const canPreviewClosed =
-        hasSg1Access(req.rpUser!.role) ||
-        (isApplicantExam && hasApplicantReviewAccess(req.rpUser!.role));
+        hasSg1Access(req.rpUser!.role, req.rpUser!.sgMemberships) ||
+        (isApplicantExam &&
+          hasApplicantReviewAccess(req.rpUser!.role, req.rpUser!.sgMemberships));
       if (!exam || (!exam.isActive && !canPreviewClosed)) {
         res.status(404).json({ error: 'Prüfung ist nicht verfügbar oder geschlossen.' });
         return;
@@ -8003,7 +8191,7 @@ async function startServer() {
 
       // Return candidate-safe summary (without leaking hidden MC scores before grading)
       res.status(201).json({
-        submission: hasSg1Access(req.rpUser!.role)
+        submission: hasSg1Access(req.rpUser!.role, req.rpUser!.sgMemberships)
           ? submission
           : {
               ...submission,
@@ -8032,7 +8220,7 @@ async function startServer() {
       );
       applicantExamIds.add(APPLICANT_EXAM_ID);
       applicantExamIds.add(APPLICANT_EXAM_RD_ID);
-      const canSeeKeys = hasSg1Access(req.rpUser!.role);
+      const canSeeKeys = hasSg1Access(req.rpUser!.role, req.rpUser!.sgMemberships);
       const own = submissions
         .filter((s) => {
           if (s.userId !== req.rpUser!.id) return false;
@@ -8072,7 +8260,7 @@ async function startServer() {
     async (req: AuthedRequest, res: Response) => {
       try {
         const [submissions, exams] = await Promise.all([loadExamSubmissions(), loadExams()]);
-        if (hasSg1Access(req.rpUser!.role)) {
+        if (hasSg1Access(req.rpUser!.role, req.rpUser!.sgMemberships)) {
           res.json({ submissions });
           return;
         }
@@ -8109,7 +8297,7 @@ async function startServer() {
         const exam = exams.find((e) => e.id === submission.examId);
         const isApplicantSub =
           isApplicantExamDef(exam) || isApplicantExamId(submission.examId);
-        if (!hasSg1Access(req.rpUser!.role) && !isApplicantSub) {
+        if (!hasSg1Access(req.rpUser!.role, req.rpUser!.sgMemberships) && !isApplicantSub) {
           res.status(403).json({
             error:
               'Reguläre Lehrgangsprüfungen dürfen nur von Administratoren und dem SG 1 BF ausgewertet werden.',
@@ -8256,7 +8444,7 @@ async function startServer() {
         const targetExam = exams.find((e) => e.id === targetSub.examId);
         const isApplicantSub =
           isApplicantExamDef(targetExam) || isApplicantExamId(targetSub.examId);
-        if (!hasSg1Access(req.rpUser!.role) && !isApplicantSub) {
+        if (!hasSg1Access(req.rpUser!.role, req.rpUser!.sgMemberships) && !isApplicantSub) {
           res.status(403).json({
             error:
               'Reguläre Lehrgangsprüfungen dürfen nur von Administratoren und dem SG 1 BF gelöscht werden.',

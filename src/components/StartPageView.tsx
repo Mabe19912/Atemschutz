@@ -17,6 +17,7 @@ import {
   Droplets,
   FileArchive,
   FileCheck2,
+  FileSignature,
   FolderOpen,
   FolderPlus,
   Gauge,
@@ -26,6 +27,7 @@ import {
   LogIn,
   LogOut,
   Map as MapIcon,
+  Medal,
   Megaphone,
   Network,
   Pencil,
@@ -152,6 +154,8 @@ interface StartPageViewProps {
       | 'sg2_temp_accounts'
       | 'befoerderungsurkunden'
       | 'verleihungsurkunden'
+      | 'verdienstabzeichen'
+      | 'zulassungen'
       | 'archive'
       | 'admin'
   ) => void;
@@ -1190,7 +1194,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </button>
 
-              {hasSg1Access(rpUser?.role) && (
+              {hasSg1Access(rpUser?.role, rpUser?.sgMemberships) && (
                 <>
                   <button
                     type="button"
@@ -1281,7 +1285,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 </button>
               )}
 
-              {hasApplicantReviewAccess(rpUser?.role) && (
+              {hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) && (
                 <>
                   <button
                     type="button"
@@ -1336,8 +1340,25 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 </>
               )}
 
-              {hasSg2Access(rpUser?.role) && (
+              {hasSg2Access(rpUser?.role, rpUser?.sgMemberships) && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('befoerderungsurkunden')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <BadgeCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Beförderungsurkunden (SG 2 BF)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Offizielle Beförderungsurkunden der Berufsfeuerwehr Köln als PDF &amp; PNG erstellen.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => onNavigate('verleihungsurkunden')}
@@ -1357,20 +1378,56 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onNavigate('befoerderungsurkunden')}
+                    onClick={() => onNavigate('verdienstabzeichen')}
                     className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
                   >
                     <div className="space-y-1.5">
                       <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                        <BadgeCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                        <span>Urkunden &amp; Zulassungen (SG 2 BF)</span>
+                        <Medal className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span>Verdienstabzeichen (SG 2 BF)</span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Beförderungsurkunden, Verdienstabzeichen &amp; Zulassungsbescheinigungen erstellen.
+                        Urkunden für Verdienstabzeichen (Bronze, Silber, Gold) direkt ausstellen.
                       </p>
                     </div>
                     <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('zulassungen')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <FileSignature className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>Zulassungen (SG 2 BF)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Zulassungsbescheinigungen und offizielle SG 2 Dokumente erstellen &amp; drucken.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  {!hasSg1Access(rpUser?.role, rpUser?.sgMemberships) && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('urkundengenerator')}
+                      className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                          <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                          <span>Urkundengenerator (SG 2 BF)</span>
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                          Lehrgangs- und allgemeine Urkunden ausfüllen und als PDF oder PNG exportieren.
+                        </p>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                    </button>
+                  )}
                 </>
               )}
 

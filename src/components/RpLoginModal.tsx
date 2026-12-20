@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import { DiscordButton } from './DiscordButton';
 
-import type { ApplicantTrack, UserRole } from '../types/sg1AndExams';
+import type { ApplicantTrack, SgMembership, UserRole } from '../types/sg1AndExams';
 
-export type { ApplicantTrack, UserRole };
+export type { ApplicantTrack, SgMembership, UserRole };
 export type UserOrg = 'bf' | 'ukk';
 
 export interface RpUser {
@@ -24,6 +24,7 @@ export interface RpUser {
   rank: string;
   station: string;
   role: UserRole;
+  sgMemberships?: SgMembership[];
   org?: UserOrg;
   isTemporary?: boolean;
   applicantTrack?: ApplicantTrack;

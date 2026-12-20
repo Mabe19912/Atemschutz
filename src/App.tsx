@@ -284,6 +284,7 @@ type NavItemDef<K extends string> = {
   superAdminOnly?: boolean;
   sg1Only?: boolean;
   sg2Only?: boolean;
+  sg1OrSg2Only?: boolean;
   applicantReviewOnly?: boolean;
 };
 
@@ -312,7 +313,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1 BF', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'sg1_ticker', label: 'Update-Ticker SG 1 BF', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
-  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1OrSg2Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verleihungsurkunden', label: 'Verleihungsurkunden', icon: Award, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -1828,7 +1829,7 @@ export default function App() {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
       void refreshWeeklyDuty(rpToken, true);
-      if (hasApplicantReviewAccess(rpUserRef.current?.role)) {
+      if (hasApplicantReviewAccess(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
         void refreshApplicantExamSummary(rpToken);
       }
       setAdminRefreshSignal((n) => n + 1);
@@ -1836,6 +1837,8 @@ export default function App() {
       void refreshVehicles(rpToken, true);
     } else if (eventType === 'firefighters:updated') {
       void refreshFirefighters(rpToken);
+      void refreshCurrentRpUser(rpToken);
+      setAdminRefreshSignal((n) => n + 1);
     } else if (eventType === 'dispatch:updated') {
       void refreshDispatchAlarms(rpToken, true);
     } else if (eventType === 'watch_roster:updated') {
@@ -1853,6 +1856,7 @@ export default function App() {
     } else if (eventType === 'organigramm:updated') {
       void refreshOrganigramm(rpToken, true);
       void refreshCurrentRpUser(rpToken);
+      void refreshRegisteredUsers(rpToken);
     } else if (eventType === 'ukk_organigramm:updated') {
       void refreshUkkOrganigramm(rpToken, true);
     } else if (eventType === 'duty_schedule:updated') {
@@ -1862,7 +1866,7 @@ export default function App() {
     } else if (eventType === 'sg1_files:updated') {
       setSg1FilesRefreshSignal((n) => n + 1);
     } else if (eventType === 'sg1_ticker:updated') {
-      if (hasSg1Access(rpUserRef.current?.role)) {
+      if (hasSg1Access(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
         void refreshSg1Ticker(rpToken);
       }
     } else if (eventType === 'sg_todos:updated') {
@@ -1870,7 +1874,7 @@ export default function App() {
     } else if (eventType === 'exams:updated') {
       setExamsRefreshSignal((n) => n + 1);
       setExamArchiveRefreshSignal((n) => n + 1);
-      if (hasApplicantReviewAccess(rpUserRef.current?.role)) {
+      if (hasApplicantReviewAccess(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
         void refreshApplicantExamSummary(rpToken);
       }
     } else if (eventType === 'exam_archive:updated') {
@@ -1878,8 +1882,10 @@ export default function App() {
     }
   };
 
+  const rpSgKey = (rpUser?.sgMemberships || []).join(',');
+
   useEffect(() => {
-    if (!rpToken || rpUser?.isTemporary || !hasSg1Access(rpUser?.role)) {
+    if (!rpToken || rpUser?.isTemporary || !hasSg1Access(rpUser?.role, rpUser?.sgMemberships)) {
       setSg1Ticker({ items: [], updatedAt: '' });
       return;
     }
@@ -1888,10 +1894,14 @@ export default function App() {
       void refreshSg1Ticker(rpToken);
     }, 15000);
     return () => window.clearInterval(id);
-  }, [rpToken, rpUser?.role, rpUser?.isTemporary]);
+  }, [rpToken, rpUser?.role, rpSgKey, rpUser?.isTemporary]);
 
   useEffect(() => {
-    if (!rpToken || rpUser?.isTemporary || !hasApplicantReviewAccess(rpUser?.role)) {
+    if (
+      !rpToken ||
+      rpUser?.isTemporary ||
+      !hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships)
+    ) {
       setApplicantExamSummary({ pendingCount: 0, totalSubmittedCount: 0, temporaryAccountsCount: 0 });
       return;
     }
@@ -1900,7 +1910,36 @@ export default function App() {
       void refreshApplicantExamSummary(rpToken);
     }, 15000);
     return () => window.clearInterval(id);
-  }, [rpToken, rpUser?.role, rpUser?.isTemporary]);
+  }, [rpToken, rpUser?.role, rpSgKey, rpUser?.isTemporary]);
+
+  const lastForegroundSyncRef = useRef<number>(0);
+  const triggerSilentLiveSync = (token: string, force = false) => {
+    const now = Date.now();
+    if (!force && now - lastForegroundSyncRef.current < 2500) return;
+    lastForegroundSyncRef.current = now;
+    void refreshCurrentRpUser(token);
+    if (rpUserRef.current?.isTemporary) return;
+    void refreshClockedInUsers(token);
+    void refreshRegisteredUsers(token);
+    void refreshVehicles(token, true);
+    void refreshFirefighters(token);
+    void refreshWeeklyDuty(token, true);
+    void refreshWatchRoster(token, true);
+    void refreshRdRoster(token, true);
+    void refreshBfRdRoster(token, true);
+    void refreshOrganigramm(token, true);
+    void refreshUkkOrganigramm(token, true);
+    void refreshUkkDocuments(token, true);
+    void refreshSharedAsuState(token, true);
+    setSgTodosRefreshSignal((n) => n + 1);
+    setExamsRefreshSignal((n) => n + 1);
+    if (hasSg1Access(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
+      void refreshSg1Ticker(token);
+    }
+    if (hasApplicantReviewAccess(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
+      void refreshApplicantExamSummary(token);
+    }
+  };
 
   useEffect(() => {
     if (!rpToken) return;
@@ -1937,6 +1976,9 @@ export default function App() {
       void refreshWatchRoster(rpToken, true);
       void refreshRdRoster(rpToken, true);
       void refreshBfRdRoster(rpToken, true);
+      void refreshOrganigramm(rpToken, true);
+      void refreshUkkOrganigramm(rpToken, true);
+      void refreshUkkDocuments(rpToken, true);
       void refreshSharedAsuState(rpToken, true);
     }, 15000);
     // Schneller 3-Sekunden-Backup-Abruf für FME-Alarme, falls WebSocket kurz unterbrochen ist
@@ -1947,12 +1989,119 @@ export default function App() {
     const asuPollId = window.setInterval(() => {
       void refreshSharedAsuState(rpToken, true);
     }, 5000);
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        triggerSilentLiveSync(rpToken);
+      }
+    };
+    const handleOnline = () => {
+      triggerSilentLiveSync(rpToken, true);
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('online', handleOnline);
     return () => {
       window.clearInterval(id);
       window.clearInterval(dispatchPollId);
       window.clearInterval(asuPollId);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleOnline);
     };
   }, [rpToken, rpUser?.isTemporary]);
+
+  // Automatische Hintergrund-Aktualisierung für Browser & installierte Download-App (PWA)
+  const bootedAppVersionRef = useRef<string | null>(null);
+  const pendingAppReloadRef = useRef<boolean>(false);
+  const activeTabRef = useRef<ActiveTab>(activeTab);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    let disposed = false;
+    let retryTimer: number | null = null;
+
+    const isSafeToAutoReload = (): boolean => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el) {
+        const tag = el.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) {
+          return false;
+        }
+      }
+      if (activeTabRef.current === 'pruefungen') return false;
+      return true;
+    };
+
+    const scheduleAutoReload = () => {
+      if (disposed || pendingAppReloadRef.current) return;
+      pendingAppReloadRef.current = true;
+      const tryReload = () => {
+        if (disposed) return;
+        if (!isSafeToAutoReload()) {
+          retryTimer = window.setTimeout(tryReload, 5000);
+          return;
+        }
+        window.location.reload();
+      };
+      retryTimer = window.setTimeout(tryReload, 800);
+    };
+
+    const checkAppVersion = async () => {
+      try {
+        const res = await fetch('/api/app-version', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as { version?: string };
+        const serverVer = typeof data.version === 'string' ? data.version.trim() : '';
+        if (!serverVer) return;
+        if (bootedAppVersionRef.current === null) {
+          bootedAppVersionRef.current = serverVer;
+        } else if (bootedAppVersionRef.current !== serverVer) {
+          scheduleAutoReload();
+        }
+      } catch {
+        // ignore transient offline errors
+      }
+    };
+
+    void checkAppVersion();
+    const versionPollId = window.setInterval(() => {
+      void checkAppVersion();
+    }, 45 * 1000);
+
+    const onForeground = () => {
+      if (document.visibilityState === 'visible') {
+        void checkAppVersion();
+      }
+    };
+    document.addEventListener('visibilitychange', onForeground);
+    window.addEventListener('focus', onForeground);
+    window.addEventListener('online', onForeground);
+
+    // In der installierten Download-App (PWA) regelmäßig im Hintergrund frisch nachladen (nur im Leerlauf, ohne Ausloggen)
+    const isStandaloneApp =
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(display-mode: standalone)').matches) ||
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+    const pwaPeriodicReloadId = isStandaloneApp
+      ? window.setInterval(() => {
+          if (isSafeToAutoReload()) {
+            window.location.reload();
+          }
+        }, 20 * 60 * 1000)
+      : null;
+
+    return () => {
+      disposed = true;
+      window.clearInterval(versionPollId);
+      if (pwaPeriodicReloadId !== null) window.clearInterval(pwaPeriodicReloadId);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', onForeground);
+      window.removeEventListener('focus', onForeground);
+      window.removeEventListener('online', onForeground);
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -2134,6 +2283,7 @@ export default function App() {
   const refreshCurrentRpUser = async (token: string) => {
     try {
       const res = await fetch('/api/auth/me', {
+        cache: 'no-store',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.status === 401) {
@@ -2310,10 +2460,10 @@ export default function App() {
     void refreshVehicles(token, false);
     void refreshFirefighters(token);
     void refreshWeeklyDuty(token, false);
-    if (hasSg1Access(nextRpUser.role)) {
+    if (hasSg1Access(nextRpUser.role, nextRpUser.sgMemberships)) {
       void refreshSg1Ticker(token);
     }
-    if (hasApplicantReviewAccess(nextRpUser.role)) {
+    if (hasApplicantReviewAccess(nextRpUser.role, nextRpUser.sgMemberships)) {
       void refreshApplicantExamSummary(token);
     }
   };
@@ -3762,9 +3912,15 @@ export default function App() {
     if (
       (tab === 'sg1_ablage' ||
         tab === 'sg1_ticker' ||
-        tab === 'urkundengenerator' ||
         tab === 'pruefungen_bearbeiten') &&
-      !hasSg1Access(rpUser?.role)
+      !hasSg1Access(rpUser?.role, rpUser?.sgMemberships)
+    ) {
+      return;
+    }
+    if (
+      tab === 'urkundengenerator' &&
+      !hasSg1Access(rpUser?.role, rpUser?.sgMemberships) &&
+      !hasSg2Access(rpUser?.role, rpUser?.sgMemberships)
     ) {
       return;
     }
@@ -3772,7 +3928,7 @@ export default function App() {
       (tab === 'einstellungstest_bearbeiten' ||
         tab === 'einstellungstest_bewerten' ||
         tab === 'sg2_temp_accounts') &&
-      !hasApplicantReviewAccess(rpUser?.role)
+      !hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships)
     ) {
       return;
     }
@@ -3781,7 +3937,7 @@ export default function App() {
         tab === 'verleihungsurkunden' ||
         tab === 'verdienstabzeichen' ||
         tab === 'zulassungen') &&
-      !hasSg2Access(rpUser?.role)
+      !hasSg2Access(rpUser?.role, rpUser?.sgMemberships)
     ) {
       return;
     }
@@ -3825,31 +3981,34 @@ export default function App() {
 
   useEffect(() => {
     const role = rpUser?.role;
+    const sgs = rpUser?.sgMemberships;
     if (!role) return;
     if (
       ((activeTab === 'admin' || activeTab === 'create_user') && !isAdminOrHigher(role)) ||
       (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role, rpUser?.rpName)) ||
       ((activeTab === 'sg1_ablage' ||
         activeTab === 'sg1_ticker' ||
-        activeTab === 'urkundengenerator' ||
         activeTab === 'pruefungen_bearbeiten') &&
-        !hasSg1Access(role)) ||
+        !hasSg1Access(role, sgs)) ||
+      (activeTab === 'urkundengenerator' &&
+        !hasSg1Access(role, sgs) &&
+        !hasSg2Access(role, sgs)) ||
       ((activeTab === 'einstellungstest_bearbeiten' ||
         activeTab === 'einstellungstest_bewerten' ||
         activeTab === 'sg2_temp_accounts') &&
-        !hasApplicantReviewAccess(role)) ||
+        !hasApplicantReviewAccess(role, sgs)) ||
       ((activeTab === 'befoerderungsurkunden' ||
         activeTab === 'verleihungsurkunden' ||
         activeTab === 'verdienstabzeichen' ||
         activeTab === 'zulassungen') &&
-        !hasSg2Access(role))
+        !hasSg2Access(role, sgs))
     ) {
       setActiveTab('home');
     }
     if (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) {
       setUkkTab('ukk_home');
     }
-  }, [rpUser?.role, rpUser?.rpName, activeTab, ukkTab]);
+  }, [rpUser?.role, rpUser?.rpName, rpSgKey, activeTab, ukkTab]);
 
   const togglePortal = () => {
     if (activePortal === 'bf') {
@@ -3896,7 +4055,7 @@ export default function App() {
       void refreshClockedInUsers(rpToken);
       void refreshWeeklyDuty(rpToken, true);
       void refreshCurrentRpUser(rpToken);
-      if (hasApplicantReviewAccess(rpUser?.role)) {
+      if (hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships)) {
         void refreshApplicantExamSummary(rpToken);
       }
     }
@@ -3910,18 +4069,27 @@ export default function App() {
     emerald: 'text-emerald-600 dark:text-emerald-400',
   };
 
-  const userHasSg1 = hasSg1Access(rpUser?.role);
+  const userHasSg1 = hasSg1Access(rpUser?.role, rpUser?.sgMemberships);
+  const userHasSg2 = hasSg2Access(rpUser?.role, rpUser?.sgMemberships);
+  const userHasApplicantReview = hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships);
 
   const visibleNavItems = NAV_ITEMS.filter(
     (item) =>
       (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
       (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role, rpUser?.rpName)) &&
       (!item.sg1Only || userHasSg1) &&
-      (!item.sg2Only || hasSg2Access(rpUser?.role)) &&
-      (!item.applicantReviewOnly || hasApplicantReviewAccess(rpUser?.role))
-  ).map((item) =>
-    item.key === 'pruefungen' && !userHasSg1 ? { ...item, group: undefined } : item
-  );
+      (!item.sg2Only || userHasSg2) &&
+      (!item.sg1OrSg2Only || userHasSg1 || userHasSg2) &&
+      (!item.applicantReviewOnly || userHasApplicantReview)
+  ).map((item) => {
+    if (item.key === 'pruefungen' && !userHasSg1) {
+      return { ...item, group: undefined };
+    }
+    if (item.key === 'urkundengenerator' && !userHasSg1 && userHasSg2) {
+      return { ...item, group: 'sg2' as NavGroupId };
+    }
+    return item;
+  });
   const visibleLeftNavItems = visibleNavItems.filter((item) => item.section === 'einsatz');
   const visibleRightNavItems = visibleNavItems.filter((item) => item.section === 'verwaltung');
 
@@ -5776,7 +5944,7 @@ export default function App() {
           )}
 
           {activeTab === 'sg1_ablage' &&
-            hasSg1Access(rpUser?.role) &&
+            hasSg1Access(rpUser?.role, rpUser?.sgMemberships) &&
             rpToken && (
               <Sg1FilesView
                 rpToken={rpToken}
@@ -5785,7 +5953,7 @@ export default function App() {
             )}
 
           {activeTab === 'sg1_ticker' &&
-            hasSg1Access(rpUser?.role) &&
+            hasSg1Access(rpUser?.role, rpUser?.sgMemberships) &&
             rpToken && (
               <Sg1UpdateTickerView
                 ticker={sg1Ticker}
@@ -5796,7 +5964,8 @@ export default function App() {
             )}
 
           {(activeTab === 'pruefungen' ||
-            (activeTab === 'pruefungen_bearbeiten' && hasSg1Access(rpUser?.role))) &&
+            (activeTab === 'pruefungen_bearbeiten' &&
+              hasSg1Access(rpUser?.role, rpUser?.sgMemberships))) &&
             (rpUser && rpToken ? (
               <ExamsView
                 rpToken={rpToken}
@@ -5807,7 +5976,7 @@ export default function App() {
                   activeTab === 'pruefungen_bearbeiten' ? 'manage' : 'take'
                 }
                 onSubmissionsChanged={() => {
-                  if (hasApplicantReviewAccess(rpUser.role)) {
+                  if (hasApplicantReviewAccess(rpUser.role, rpUser.sgMemberships)) {
                     void refreshApplicantExamSummary(rpToken);
                   }
                 }}
@@ -5834,7 +6003,7 @@ export default function App() {
 
           {(activeTab === 'einstellungstest_bearbeiten' ||
             activeTab === 'einstellungstest_bewerten') &&
-            hasApplicantReviewAccess(rpUser?.role) &&
+            hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) &&
             rpUser &&
             rpToken && (
               <ExamsView
@@ -5863,7 +6032,8 @@ export default function App() {
             )}
 
           {activeTab === 'urkundengenerator' &&
-            hasSg1Access(rpUser?.role) &&
+            (hasSg1Access(rpUser?.role, rpUser?.sgMemberships) ||
+              hasSg2Access(rpUser?.role, rpUser?.sgMemberships)) &&
             rpToken && (
               <CertificateGeneratorView
                 rpToken={rpToken}
@@ -5873,7 +6043,7 @@ export default function App() {
             )}
 
           {activeTab === 'sg2_temp_accounts' &&
-            hasApplicantReviewAccess(rpUser?.role) &&
+            hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) &&
             rpToken && (
               <Sg2TemporaryAccountsView
                 rpToken={rpToken}
@@ -5883,7 +6053,7 @@ export default function App() {
             )}
 
           {activeTab === 'befoerderungsurkunden' &&
-            hasSg2Access(rpUser?.role) &&
+            hasSg2Access(rpUser?.role, rpUser?.sgMemberships) &&
             rpToken && (
               <PromotionCertificateView
                 rpToken={rpToken}
@@ -5893,7 +6063,7 @@ export default function App() {
             )}
 
           {activeTab === 'verleihungsurkunden' &&
-            hasSg2Access(rpUser?.role) &&
+            hasSg2Access(rpUser?.role, rpUser?.sgMemberships) &&
             rpToken && (
               <AwardCertificateView
                 rpToken={rpToken}
@@ -5903,7 +6073,7 @@ export default function App() {
             )}
 
           {activeTab === 'verdienstabzeichen' &&
-            hasSg2Access(rpUser?.role) &&
+            hasSg2Access(rpUser?.role, rpUser?.sgMemberships) &&
             rpToken && (
               <MeritCertificateView
                 rpToken={rpToken}
@@ -5912,7 +6082,8 @@ export default function App() {
               />
             )}
 
-          {activeTab === 'zulassungen' && hasSg2Access(rpUser?.role) && (
+          {activeTab === 'zulassungen' &&
+            hasSg2Access(rpUser?.role, rpUser?.sgMemberships) && (
             <AdmissionCertificateView
               currentUserName={rpUser?.rpName}
               currentUserRank={rpUser?.rank}
@@ -6170,6 +6341,11 @@ export default function App() {
         soundEnabled={soundEnabled}
         onRealtimeEvent={handleRealtimeEvent}
         onFmeAlarm={handleIncomingFmeAlarm}
+        onConnected={() => {
+          if (rpToken) {
+            triggerSilentLiveSync(rpToken);
+          }
+        }}
       />
 
       <ClockInEasterEggOverlay

@@ -46,6 +46,7 @@ interface MiniChatWidgetProps {
       | 'exam_archive:updated'
   ) => void;
   onFmeAlarm?: (alarm: DispatchAlarm) => void;
+  onConnected?: () => void;
 }
 
 export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
@@ -55,6 +56,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   soundEnabled,
   onRealtimeEvent,
   onFmeAlarm,
+  onConnected,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -72,6 +74,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   const soundEnabledRef = useRef(soundEnabled);
   const onRealtimeEventRef = useRef(onRealtimeEvent);
   const onFmeAlarmRef = useRef(onFmeAlarm);
+  const onConnectedRef = useRef(onConnected);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
@@ -91,6 +94,10 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   useEffect(() => {
     onFmeAlarmRef.current = onFmeAlarm;
   }, [onFmeAlarm]);
+
+  useEffect(() => {
+    onConnectedRef.current = onConnected;
+  }, [onConnected]);
 
   useEffect(() => {
     if (isOpen && listEndRef.current) {
@@ -132,6 +139,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             setErrorMsg(null);
             seenIdsRef.current = new Set(payload.messages.map((m) => m.id));
             setMessages(payload.messages);
+            onConnectedRef.current?.();
           } else if (payload.type === 'chat:message' && payload.message) {
             const incoming = payload.message;
             if (seenIdsRef.current.has(incoming.id)) return;

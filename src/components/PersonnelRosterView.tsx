@@ -17,7 +17,12 @@ import {
   getDefaultLastRdTrainingDate,
 } from '../data/ukkQualifications';
 import type { Firefighter, FirefighterStatus, ScbaType } from '../types/asu';
-import { getUserRoleLabel, isAdminOrHigher } from '../types/sg1AndExams';
+import {
+  getSgMembershipLabel,
+  getUserRoleLabel,
+  isAdminOrHigher,
+  type SgMembership,
+} from '../types/sg1AndExams';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
 import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
@@ -100,6 +105,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
   const [name, setName] = useState('');
   const [rank, setRank] = useState('Brandmeister');
   const [station, setStation] = useState('Feuerwache 2');
+  const [sachgebiet, setSachgebiet] = useState<'' | SgMembership>('');
   const [g263ValidUntil, setG263ValidUntil] = useState('2027-12-31');
   const [lastDrillDate, setLastDrillDate] = useState('2026-10-01');
   const [defaultScbaType, setDefaultScbaType] = useState<ScbaType>('300_6L');
@@ -114,6 +120,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
   const [eOrg, setEOrg] = useState<UserOrg>('bf');
   const [eRank, setERank] = useState('');
   const [eStation, setEStation] = useState('');
+  const [eSachgebiet, setESachgebiet] = useState<'' | SgMembership>('');
   const [eG263, setEG263] = useState('2027-12-31');
   const [eDrill, setEDrill] = useState('2026-10-01');
   const [eScba, setEScba] = useState<ScbaType>('300_6L');
@@ -146,6 +153,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
         ownerId: firefighters[0]?.ownerId || 'shared',
         name: name.trim(),
         org,
+        sachgebiet: org === 'bf' ? sachgebiet : '',
         rank: rank.trim() || (org === 'ukk' ? rdPrimary || 'NotSan' : 'Feuerwehrmann'),
         station: station.trim() || (org === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
         g263ValidUntil: org === 'ukk' ? rdValidUntil : g263ValidUntil,
@@ -163,6 +171,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
       `„${name.trim()}“ wurde im ${org === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'BF Köln'} gespeichert.`
     );
     setName('');
+    setSachgebiet('');
     setShowAddForm(false);
   };
 
@@ -172,6 +181,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
     setEOrg(ff.org === 'ukk' ? 'ukk' : 'bf');
     setERank(ff.rank);
     setEStation(ff.station);
+    setESachgebiet(ff.sachgebiet || '');
     setEG263(ff.g263ValidUntil);
     setEDrill(ff.lastDrillDate);
     setEScba(ff.defaultScbaType);
@@ -190,6 +200,7 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
         ...editingFf,
         name: eName.trim(),
         org: eOrg,
+        sachgebiet: eOrg === 'bf' ? eSachgebiet : '',
         rank: eRank.trim() || (eOrg === 'ukk' ? eRdPrimary || 'NotSan' : 'Feuerwehrmann'),
         station: eStation.trim() || (eOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
         g263ValidUntil: eG263,
@@ -427,39 +438,56 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
           </div>
 
           {org === 'bf' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">G26.3 gültig bis</label>
-                <input
-                  type="date"
-                  required
-                  value={g263ValidUntil}
-                  onChange={(e) => setG263ValidUntil(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Letzte Belastungsübung</label>
-                <input
-                  type="date"
-                  value={lastDrillDate}
-                  onChange={(e) => setLastDrillDate(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Standard-Gerät</label>
+                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+                  Sachgebiet-Zuordnung (optional · erteilt automatisch SG-Berechtigungen in Echtzeit)
+                </label>
                 <select
-                  value={defaultScbaType}
-                  onChange={(e) => setDefaultScbaType(e.target.value as ScbaType)}
+                  value={sachgebiet}
+                  onChange={(e) => setSachgebiet(e.target.value as '' | SgMembership)}
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 >
-                  {Object.values(SCBA_SPECS).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.shortLabel}
-                    </option>
-                  ))}
+                  <option value="">Kein Sachgebiet (Standard)</option>
+                  <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
+                  <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
+                  <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
                 </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">G26.3 gültig bis</label>
+                  <input
+                    type="date"
+                    required
+                    value={g263ValidUntil}
+                    onChange={(e) => setG263ValidUntil(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Letzte Belastungsübung</label>
+                  <input
+                    type="date"
+                    value={lastDrillDate}
+                    onChange={(e) => setLastDrillDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Standard-Gerät</label>
+                  <select
+                    value={defaultScbaType}
+                    onChange={(e) => setDefaultScbaType(e.target.value as ScbaType)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    {Object.values(SCBA_SPECS).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
           ) : (
@@ -557,7 +585,16 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
               <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
                 {filtered.map((ff) => (
                   <tr key={ff.id} className="hover:bg-slate-200/40 dark:hover:bg-slate-800/40">
-                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-white">{ff.name}</td>
+                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-white">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{ff.name}</span>
+                        {ff.sachgebiet && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-500/35">
+                            {getSgMembershipLabel(ff.sachgebiet)}
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ff.rank}</td>
                     <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ff.station}</td>
                     <td className="py-3 px-4 font-mono tabular-nums text-slate-700 dark:text-slate-300">
@@ -887,6 +924,21 @@ export const PersonnelRosterView: React.FC<PersonnelRosterViewProps> = ({
 
               {eOrg === 'bf' ? (
                 <>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Sachgebiet-Zuordnung (erteilt automatisch SG-Berechtigungen in Echtzeit)
+                    </label>
+                    <select
+                      value={eSachgebiet}
+                      onChange={(e) => setESachgebiet(e.target.value as '' | SgMembership)}
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="">Kein Sachgebiet (Standard)</option>
+                      <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
+                      <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
+                      <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
+                    </select>
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">

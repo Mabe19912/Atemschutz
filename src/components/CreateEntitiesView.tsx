@@ -22,8 +22,10 @@ import { SCBA_SPECS } from '../utils/scbaPhysics';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
 import {
   getAssignableRoleOptions,
+  getSgMembershipLabel,
   isAdminOrHigher,
   normalizeUserRole,
+  type SgMembership,
   type UserRole,
 } from '../types/sg1AndExams';
 import type { DutyUser, RpUser, UserOrg } from './RpLoginModal';
@@ -115,6 +117,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const [pStation, setPStation] = useState(
     rpUser?.org === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'
   );
+  const [pSachgebiet, setPSachgebiet] = useState<'' | SgMembership>('');
   const [pG263, setPG263] = useState('2027-12-31');
   const [pLastDrill, setPLastDrill] = useState('2026-10-01');
   const [pScbaType, setPScbaType] = useState<ScbaType>('300_6L');
@@ -136,6 +139,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const [eFfOrg, setEFfOrg] = useState<UserOrg>('bf');
   const [eFfRank, setEFfRank] = useState('');
   const [eFfStation, setEFfStation] = useState('');
+  const [eFfSachgebiet, setEFfSachgebiet] = useState<'' | SgMembership>('');
   const [eFfG263, setEFfG263] = useState('2027-12-31');
   const [eFfLastDrill, setEFfLastDrill] = useState('2026-10-01');
   const [eFfScba, setEFfScba] = useState<ScbaType>('300_6L');
@@ -272,6 +276,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           ownerId: firefighters[0]?.ownerId || 'shared',
           name: trimmed,
           org: pOrg,
+          sachgebiet: pOrg === 'bf' ? pSachgebiet : '',
           rank: pRank.trim() || (pOrg === 'ukk' ? pRdPrimary || 'NotSan' : 'Feuerwehrmann'),
           station: pStation.trim() || (pOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
           g263ValidUntil: pOrg === 'ukk' ? pRdValidUntil : pG263 || '2027-12-31',
@@ -286,6 +291,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
         true
       );
       setPName('');
+      setPSachgebiet('');
       setPSuccess(
         `Mitarbeiter „${trimmed}“ (${pOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Berufsfeuerwehr Köln'}) wurde angelegt und steht sofort im Personalstamm bereit.`
       );
@@ -360,6 +366,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
     setEFfOrg(ff.org === 'ukk' ? 'ukk' : 'bf');
     setEFfRank(ff.rank || '');
     setEFfStation(ff.station || '');
+    setEFfSachgebiet(ff.sachgebiet || '');
     setEFfG263(ff.g263ValidUntil || '2027-12-31');
     setEFfLastDrill(ff.lastDrillDate || '2026-10-01');
     setEFfScba(ff.defaultScbaType || '300_6L');
@@ -378,6 +385,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
         ...editingFf,
         name: eFfName.trim(),
         org: eFfOrg,
+        sachgebiet: eFfOrg === 'bf' ? eFfSachgebiet : '',
         rank: eFfRank.trim() || (eFfOrg === 'ukk' ? eFfRdPrimary || 'NotSan' : 'Feuerwehrmann'),
         station:
           eFfStation.trim() ||
@@ -997,45 +1005,62 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             </div>
 
             {pOrg === 'bf' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    G26.3 gültig bis
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={pG263}
-                    onChange={(e) => setPG263(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Letzte Belastungsübung
-                  </label>
-                  <input
-                    type="date"
-                    value={pLastDrill}
-                    onChange={(e) => setPLastDrill(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Standard-Gerät
+                    Sachgebiet-Zuordnung (optional · erteilt automatisch SG-Berechtigungen in Echtzeit)
                   </label>
                   <select
-                    value={pScbaType}
-                    onChange={(e) => setPScbaType(e.target.value as ScbaType)}
+                    value={pSachgebiet}
+                    onChange={(e) => setPSachgebiet(e.target.value as '' | SgMembership)}
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    {Object.values(SCBA_SPECS).map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.shortLabel}
-                      </option>
-                    ))}
+                    <option value="">Kein Sachgebiet (Standard)</option>
+                    <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
+                    <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
+                    <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
                   </select>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      G26.3 gültig bis
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={pG263}
+                      onChange={(e) => setPG263(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Letzte Belastungsübung
+                    </label>
+                    <input
+                      type="date"
+                      value={pLastDrill}
+                      onChange={(e) => setPLastDrill(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Standard-Gerät
+                    </label>
+                    <select
+                      value={pScbaType}
+                      onChange={(e) => setPScbaType(e.target.value as ScbaType)}
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    >
+                      {Object.values(SCBA_SPECS).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -1093,6 +1118,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                           {isUkk ? 'UKK' : 'BF'}
                         </span>
                         <span className="font-medium text-slate-900 dark:text-slate-100 truncate">{ff.name}</span>
+                        {ff.sachgebiet && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-500/35">
+                            {getSgMembershipLabel(ff.sachgebiet)}
+                          </span>
+                        )}
                         <span className="text-slate-600 dark:text-slate-400 truncate">
                           · {ff.rank} / {ff.station}
                         </span>
@@ -1297,44 +1327,61 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               </div>
 
               {eFfOrg === 'bf' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      G26.3 gültig bis
-                    </label>
-                    <input
-                      type="date"
-                      value={eFfG263}
-                      onChange={(e) => setEFfG263(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Letzte Übung
-                    </label>
-                    <input
-                      type="date"
-                      value={eFfLastDrill}
-                      onChange={(e) => setEFfLastDrill(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Standard-Gerät
+                      Sachgebiet-Zuordnung (erteilt automatisch SG-Berechtigungen in Echtzeit)
                     </label>
                     <select
-                      value={eFfScba}
-                      onChange={(e) => setEFfScba(e.target.value as ScbaType)}
+                      value={eFfSachgebiet}
+                      onChange={(e) => setEFfSachgebiet(e.target.value as '' | SgMembership)}
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                     >
-                      {Object.values(SCBA_SPECS).map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.shortLabel}
-                        </option>
-                      ))}
+                      <option value="">Kein Sachgebiet (Standard)</option>
+                      <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
+                      <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
+                      <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
                     </select>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        G26.3 gültig bis
+                      </label>
+                      <input
+                        type="date"
+                        value={eFfG263}
+                        onChange={(e) => setEFfG263(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Letzte Übung
+                      </label>
+                      <input
+                        type="date"
+                        value={eFfLastDrill}
+                        onChange={(e) => setEFfLastDrill(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Standard-Gerät
+                      </label>
+                      <select
+                        value={eFfScba}
+                        onChange={(e) => setEFfScba(e.target.value as ScbaType)}
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                      >
+                        {Object.values(SCBA_SPECS).map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.shortLabel}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
               ) : (

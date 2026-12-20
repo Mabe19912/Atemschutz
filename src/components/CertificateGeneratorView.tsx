@@ -239,7 +239,7 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
         if (!res.ok) {
           throw new Error(
             res.status === 403 || res.status === 401
-              ? 'Zugriff auf die Urkundenvorlage nur für Administratoren und Mitarbeiter SG 1 BF.'
+              ? 'Zugriff auf die Urkundenvorlage nur für Administratoren sowie Mitarbeiter SG 1 BF und SG 2 BF.'
               : 'Blanko-Urkundenvorlage konnte nicht geladen werden.'
           );
         }
