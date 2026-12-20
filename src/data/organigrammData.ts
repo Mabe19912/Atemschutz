@@ -1,3 +1,9 @@
+export interface OrgCustomField {
+  id: string;
+  label: string;
+  value: string;
+}
+
 export interface OrgContactInfo {
   phone: string;
   radioCallsign: string;
@@ -5,6 +11,7 @@ export interface OrgContactInfo {
   email: string;
   office: string;
   note: string;
+  customFields?: OrgCustomField[];
 }
 
 export interface OrgSlot {
@@ -19,7 +26,7 @@ export interface OrgHierarchyLevel {
   id: string;
   title: string;
   subtitle?: string;
-  /** 'split' = zwei getrennte Spitzenkacheln nebeneinander (Direktor + Stv. Direktor) */
+  /** 'split' = getrennte Spitzenkacheln nebeneinander, 'single' = zentriert, 'pair' = mehrspaltige Kachel */
   layout: 'split' | 'single' | 'pair';
   slots: OrgSlot[];
 }
@@ -47,6 +54,7 @@ export const EMPTY_ORG_CONTACT: OrgContactInfo = {
   email: '',
   office: '',
   note: '',
+  customFields: [],
 };
 
 const slot = (
@@ -63,6 +71,7 @@ const slot = (
   contact: {
     ...EMPTY_ORG_CONTACT,
     ...(contact || {}),
+    customFields: Array.isArray(contact?.customFields) ? contact.customFields : [],
   },
 });
 
@@ -158,12 +167,16 @@ export function createDefaultOrganigrammState(): OrganigrammState {
 
 export function hasAnyContactData(contact: OrgContactInfo | undefined): boolean {
   if (!contact) return false;
+  const hasCustom = Array.isArray(contact.customFields)
+    ? contact.customFields.some((f) => Boolean(f.label?.trim() || f.value?.trim()))
+    : false;
   return Boolean(
-    contact.phone.trim() ||
-      contact.radioCallsign.trim() ||
-      contact.discord.trim() ||
-      contact.email.trim() ||
-      contact.office.trim() ||
-      contact.note.trim()
+    contact.phone?.trim() ||
+      contact.radioCallsign?.trim() ||
+      contact.discord?.trim() ||
+      contact.email?.trim() ||
+      contact.office?.trim() ||
+      contact.note?.trim() ||
+      hasCustom
   );
 }

@@ -38,6 +38,7 @@ import {
   PhoneCall,
   Plus,
   Radio,
+  RefreshCw,
   Settings,
   Shield,
   ShieldAlert,
@@ -1465,6 +1466,30 @@ export default function App() {
     }
   };
 
+  const handleSaveOrganigramm = async (
+    next: OrganigrammState
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!rpToken) return { ok: false, error: 'Nicht angemeldet.' };
+    try {
+      const res = await fetch('/api/organigramm', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(next),
+      });
+      const data = (await res.json()) as { organigramm?: OrganigrammState; error?: string };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Organigramm konnte nicht gespeichert werden.' };
+      }
+      if (data.organigramm) setOrganigramm(data.organigramm);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Netzwerkfehler beim Speichern.' };
+    }
+  };
+
   const handleResetOrganigramm = async (): Promise<{ ok: boolean; error?: string }> => {
     if (!rpToken) return { ok: false, error: 'Nicht angemeldet.' };
     try {
@@ -1522,6 +1547,30 @@ export default function App() {
       const data = (await res.json()) as { organigramm?: UkkOrganigrammState; error?: string };
       if (!res.ok) {
         return { ok: false, error: data.error || 'Änderungen konnten nicht gespeichert werden.' };
+      }
+      if (data.organigramm) setUkkOrganigramm(data.organigramm);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Netzwerkfehler beim Speichern.' };
+    }
+  };
+
+  const handleSaveUkkOrganigramm = async (
+    next: UkkOrganigrammState
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!rpToken) return { ok: false, error: 'Nicht angemeldet.' };
+    try {
+      const res = await fetch('/api/ukk-organigramm', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rpToken}`,
+        },
+        body: JSON.stringify(next),
+      });
+      const data = (await res.json()) as { organigramm?: UkkOrganigrammState; error?: string };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'UKK Organigramm konnte nicht gespeichert werden.' };
       }
       if (data.organigramm) setUkkOrganigramm(data.organigramm);
       return { ok: true };
@@ -4013,6 +4062,20 @@ export default function App() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallButton
+                compact
+                label="App herunterladen"
+                className="!border-sky-500/70 !bg-sky-600 hover:!bg-sky-500 !text-white"
+              />
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                title="Ansicht neu laden (bleibt eingeloggt)"
+                aria-label="Ansicht neu laden"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -4624,8 +4687,39 @@ export default function App() {
                   </span>
                 </button>
               )}
-              <span>{new Date(nowMs).toLocaleTimeString('de-DE')}</span>
-              <PWAInstallButton compact className="hidden md:inline-flex" />
+              <span className="hidden lg:inline">{new Date(nowMs).toLocaleTimeString('de-DE')}</span>
+              <PWAInstallButton
+                compact
+                label="App herunterladen"
+                className="!border-sky-500/70 !bg-sky-600 hover:!bg-sky-500 !text-white"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  activePortal === 'ukk'
+                    ? selectUkkTab('ukk_organigramm')
+                    : selectTab('organigramm')
+                }
+                title="Organigramm & Ansprechpartner direkt öffnen"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-sans font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  (activePortal === 'bf' && activeTab === 'organigramm') ||
+                  (activePortal === 'ukk' && ukkTab === 'ukk_organigramm')
+                    ? 'border-red-500/80 bg-red-600 text-white'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <Network className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Organigramm</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                title="Ansicht neu laden (bleibt eingeloggt)"
+                aria-label="Ansicht neu laden"
+                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-[11px] font-sans font-medium text-slate-700 dark:text-slate-200 transition-colors shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              </button>
               <button
                 type="button"
                 onClick={() => openManualAtChapter(null)}
@@ -4936,6 +5030,7 @@ export default function App() {
                   loading={ukkOrganigrammLoading}
                   rpUser={rpUser}
                   onUpdateSlot={handleUpdateUkkOrganigrammSlot}
+                  onSaveOrganigramm={handleSaveUkkOrganigramm}
                   onResetOrganigramm={
                     isAdminOrHigher(rpUser?.role) ? handleResetUkkOrganigramm : undefined
                   }
@@ -5673,6 +5768,7 @@ export default function App() {
               loading={organigrammLoading}
               rpUser={rpUser}
               onUpdateSlot={handleUpdateOrganigrammSlot}
+              onSaveOrganigramm={handleSaveOrganigramm}
               onResetOrganigramm={
                 isAdminOrHigher(rpUser?.role) ? handleResetOrganigramm : undefined
               }

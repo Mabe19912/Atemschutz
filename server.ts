@@ -5585,6 +5585,40 @@ async function startServer() {
       ? val.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen)
       : '';
 
+  const sanitizeOrgId = (val: unknown, prefix: string): string => {
+    const cleaned =
+      typeof val === 'string'
+        ? val.replace(/[^a-zA-Z0-9_-]/g, '').trim().slice(0, 64)
+        : '';
+    return cleaned || `${prefix}_${crypto.randomBytes(4).toString('hex')}`;
+  };
+
+  const sanitizeOrgContact = (raw: unknown, vacant: boolean): OrgContactInfo => {
+    if (vacant) return { ...EMPTY_ORG_CONTACT, customFields: [] };
+    const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const rawCustom = Array.isArray(obj.customFields) ? obj.customFields : [];
+    const customFields = rawCustom
+      .slice(0, 20)
+      .map((item) => {
+        const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        return {
+          id: sanitizeOrgId(rec.id, 'cf'),
+          label: sanitizeOrgText(rec.label, 64),
+          value: sanitizeOrgText(rec.value, 180),
+        };
+      })
+      .filter((f) => f.label.length > 0 || f.value.length > 0);
+    return {
+      phone: sanitizeOrgText(obj.phone, 48),
+      radioCallsign: sanitizeOrgText(obj.radioCallsign, 64),
+      discord: sanitizeOrgText(obj.discord, 64),
+      email: sanitizeOrgText(obj.email, 96),
+      office: sanitizeOrgText(obj.office, 96),
+      note: sanitizeOrgText(obj.note, 240),
+      customFields,
+    };
+  };
+
   app.get('/api/organigramm', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
       const organigramm = await loadOrganigramm();
@@ -5594,6 +5628,96 @@ async function startServer() {
       res.status(500).json({ error: 'Organigramm konnte nicht geladen werden.' });
     }
   });
+
+  app.put(
+    '/api/organigramm',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const current = await loadOrganigramm();
+
+        const organizationTitle =
+          sanitizeOrgText(body.organizationTitle, 120) || current.organizationTitle;
+
+        const rawLevels = Array.isArray(body.hierarchyLevels)
+          ? body.hierarchyLevels
+          : current.hierarchyLevels;
+        const rawDepts = Array.isArray(body.departments)
+          ? body.departments
+          : current.departments;
+
+        const sanitizeSlotList = (rawSlots: unknown): OrganigrammState['hierarchyLevels'][number]['slots'] => {
+          if (!Array.isArray(rawSlots)) return [];
+          return rawSlots.slice(0, 30).map((item) => {
+            const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+            const vacant = Boolean(rec.vacant);
+            const roleTitle = sanitizeOrgText(rec.roleTitle, 96) || 'Position';
+            const name = vacant ? 'Aktuell Unbesetzt' : sanitizeOrgText(rec.name, 96) || 'Aktuell Unbesetzt';
+            const effectiveVacant = vacant || name === 'Aktuell Unbesetzt';
+            return {
+              id: sanitizeOrgId(rec.id, 'slot'),
+              roleTitle,
+              name: effectiveVacant ? 'Aktuell Unbesetzt' : name,
+              vacant: effectiveVacant,
+              contact: sanitizeOrgContact(rec.contact, effectiveVacant),
+            };
+          });
+        };
+
+        const hierarchyLevels: OrganigrammState['hierarchyLevels'] = rawLevels
+          .slice(0, 30)
+          .map((item) => {
+            const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+            const rawLayout = rec.layout;
+            const layout: 'split' | 'single' | 'pair' =
+              rawLayout === 'split' || rawLayout === 'single' || rawLayout === 'pair'
+                ? rawLayout
+                : 'pair';
+            const subtitle = sanitizeOrgText(rec.subtitle, 140);
+            return {
+              id: sanitizeOrgId(rec.id, 'level'),
+              title: sanitizeOrgText(rec.title, 96) || 'Neue Ebene',
+              ...(subtitle ? { subtitle } : {}),
+              layout,
+              slots: sanitizeSlotList(rec.slots),
+            };
+          });
+
+        const departments: OrganigrammState['departments'] = rawDepts
+          .slice(0, 30)
+          .map((item) => {
+            const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+            const code = sanitizeOrgText(rec.code, 32) || 'SG';
+            return {
+              id: sanitizeOrgId(rec.id, 'dept'),
+              code,
+              title: sanitizeOrgText(rec.title, 120) || code,
+              description: sanitizeOrgText(rec.description, 220),
+              slots: sanitizeSlotList(rec.slots),
+            };
+          });
+
+        const updated: OrganigrammState = {
+          organizationTitle,
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+          hierarchyLevels,
+          departments,
+        };
+
+        const store = await ensureStore();
+        await store.setMeta('bf_organigramm', JSON.stringify(updated));
+        invalidateOrganigrammSg1Cache();
+        broadcastEvent({ type: 'organigramm:updated' });
+        res.json({ organigramm: updated });
+      } catch (error) {
+        console.error('Organigramm full update error:', error);
+        res.status(500).json({ error: 'Organigramm konnte nicht gespeichert werden.' });
+      }
+    }
+  );
 
   app.put(
     '/api/organigramm/slot/:id',
@@ -5608,11 +5732,6 @@ async function startServer() {
         }
 
         const body = (req.body || {}) as Record<string, unknown>;
-        const rawContact =
-          body.contact && typeof body.contact === 'object'
-            ? (body.contact as Record<string, unknown>)
-            : {};
-
         const vacant = Boolean(body.vacant);
         const nextName = vacant
           ? 'Aktuell Unbesetzt'
@@ -5627,16 +5746,7 @@ async function startServer() {
           return;
         }
 
-        const nextContact: OrgContactInfo = vacant
-          ? { ...EMPTY_ORG_CONTACT }
-          : {
-              phone: sanitizeOrgText(rawContact.phone, 48),
-              radioCallsign: sanitizeOrgText(rawContact.radioCallsign, 64),
-              discord: sanitizeOrgText(rawContact.discord, 64),
-              email: sanitizeOrgText(rawContact.email, 96),
-              office: sanitizeOrgText(rawContact.office, 96),
-              note: sanitizeOrgText(rawContact.note, 240),
-            };
+        const nextContact: OrgContactInfo = sanitizeOrgContact(body.contact, vacant);
 
         const current = await loadOrganigramm();
         let found = false;
@@ -5686,7 +5796,10 @@ async function startServer() {
                 return {
                   ...s,
                   name: nextName,
-                  contact: { ...nextContact },
+                  contact: {
+                    ...nextContact,
+                    customFields: nextContact.customFields ? [...nextContact.customFields] : [],
+                  },
                 };
               }
               return s;
@@ -5740,6 +5853,42 @@ async function startServer() {
 
   // --- UKK ORGANIGRAMM (UNFALLKLINIKEN KÖLN) ---
 
+  const VALID_UKK_ICONS = new Set([
+    'klinikleitung',
+    'verwaltung',
+    'aerztlich',
+    'rettungsdienst',
+    'personal',
+    'schulleitung',
+  ]);
+
+  const sanitizeUkkBlock = (raw: unknown, fallback: UkkOrgBlock): UkkOrgBlock => {
+    const rec = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const rawIcon = typeof rec.icon === 'string' && VALID_UKK_ICONS.has(rec.icon) ? rec.icon : fallback.icon;
+    const rawSlots = Array.isArray(rec.slots) ? rec.slots : fallback.slots;
+    const slots = rawSlots.slice(0, 30).map((item) => {
+      const s = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+      const vacant = Boolean(s.vacant);
+      const name = vacant ? 'Aktuell Unbesetzt' : sanitizeOrgText(s.name, 96) || 'Aktuell Unbesetzt';
+      const effectiveVacant = vacant || name === 'Aktuell Unbesetzt';
+      return {
+        id: sanitizeOrgId(s.id, 'ukk_slot'),
+        code: sanitizeOrgText(s.code, 12) || '—',
+        roleTitle: sanitizeOrgText(s.roleTitle, 96) || 'Position',
+        name: effectiveVacant ? 'Aktuell Unbesetzt' : name,
+        vacant: effectiveVacant,
+        contact: sanitizeOrgContact(s.contact, effectiveVacant),
+      };
+    });
+    return {
+      id: sanitizeOrgId(rec.id, 'ukk_block'),
+      title: sanitizeOrgText(rec.title, 96) || fallback.title,
+      subtitle: sanitizeOrgText(rec.subtitle, 160),
+      icon: rawIcon as UkkOrgBlock['icon'],
+      slots,
+    };
+  };
+
   app.get('/api/ukk-organigramm', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
       const organigramm = await loadUkkOrganigramm();
@@ -5749,6 +5898,51 @@ async function startServer() {
       res.status(500).json({ error: 'UKK Organigramm konnte nicht geladen werden.' });
     }
   });
+
+  app.put(
+    '/api/ukk-organigramm',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const current = await loadUkkOrganigramm();
+        const fallbackFb: UkkOrgBlock = {
+          id: 'ukk_block_new',
+          title: 'NEUER FACHBEREICH',
+          subtitle: '',
+          icon: 'aerztlich',
+          slots: [],
+        };
+
+        const rawFachbereiche = Array.isArray(body.fachbereiche)
+          ? body.fachbereiche
+          : current.fachbereiche;
+
+        const updated: UkkOrganigrammState = {
+          organizationTitle:
+            sanitizeOrgText(body.organizationTitle, 120) || current.organizationTitle,
+          tagline: sanitizeOrgText(body.tagline, 180) || current.tagline,
+          updatedAt: new Date().toISOString(),
+          updatedBy: req.rpUser!.rpName,
+          klinikleitung: sanitizeUkkBlock(body.klinikleitung, current.klinikleitung),
+          verwaltung: sanitizeUkkBlock(body.verwaltung, current.verwaltung),
+          fachbereiche: rawFachbereiche
+            .slice(0, 18)
+            .map((fb, idx) => sanitizeUkkBlock(fb, current.fachbereiche[idx] || fallbackFb)),
+          schulleitung: sanitizeUkkBlock(body.schulleitung, current.schulleitung),
+        };
+
+        const store = await ensureStore();
+        await store.setMeta('ukk_organigramm', JSON.stringify(updated));
+        broadcastEvent({ type: 'ukk_organigramm:updated' });
+        res.json({ organigramm: updated });
+      } catch (error) {
+        console.error('UKK Organigramm full update error:', error);
+        res.status(500).json({ error: 'UKK Organigramm konnte nicht gespeichert werden.' });
+      }
+    }
+  );
 
   app.put(
     '/api/ukk-organigramm/slot/:id',
@@ -5763,11 +5957,6 @@ async function startServer() {
         }
 
         const body = (req.body || {}) as Record<string, unknown>;
-        const rawContact =
-          body.contact && typeof body.contact === 'object'
-            ? (body.contact as Record<string, unknown>)
-            : {};
-
         const vacant = Boolean(body.vacant);
         const nextCode = sanitizeOrgText(body.code, 12);
         const nextName = vacant ? 'Aktuell Unbesetzt' : sanitizeOrgText(body.name, 96);
@@ -5780,16 +5969,7 @@ async function startServer() {
           return;
         }
 
-        const nextContact: OrgContactInfo = vacant
-          ? { ...EMPTY_ORG_CONTACT }
-          : {
-              phone: sanitizeOrgText(rawContact.phone, 48),
-              radioCallsign: sanitizeOrgText(rawContact.radioCallsign, 64),
-              discord: sanitizeOrgText(rawContact.discord, 64),
-              email: sanitizeOrgText(rawContact.email, 96),
-              office: sanitizeOrgText(rawContact.office, 96),
-              note: sanitizeOrgText(rawContact.note, 240),
-            };
+        const nextContact: OrgContactInfo = sanitizeOrgContact(body.contact, vacant);
 
         const current = await loadUkkOrganigramm();
         let found = false;
