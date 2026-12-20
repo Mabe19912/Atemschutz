@@ -72,7 +72,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   registeredUsers = [],
   refreshSignal = 0,
 }) => {
-  const canAccess = hasExamArchiveAccess(rpUser.role);
+  const canAccess = hasExamArchiveAccess(rpUser.role, rpUser.rpName);
 
   const [entries, setEntries] = useState<ExamArchiveEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -505,7 +505,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
         <FileArchive className="mx-auto mb-3 h-9 w-9 text-slate-600" />
         <h2 className="font-['Outfit'] text-lg font-bold text-white">Zugriff verweigert</h2>
         <p className="mt-1 text-xs text-slate-400">
-          Die Prüfungsablage ist ausschließlich für den Inhaber und Superadmins freigegeben.
+          Die Prüfungsablage ist ausschließlich für Inhaber, Superadmins und gesondert freigegebene Personen zugänglich.
         </p>
       </section>
     );
@@ -524,7 +524,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
               </h2>
             </div>
             <p className="mt-1 text-sm text-slate-400">
-              Zentrale Dokumentation aller abgelegten Prüfungen mit Namen und Ergebnis · Exklusiv für Inhaber & Superadmins
+              Zentrale Dokumentation aller abgelegten Prüfungen mit Namen und Ergebnis · Für Inhaber, Superadmins &amp; freigegebene Berechtigte
             </p>
           </div>
 

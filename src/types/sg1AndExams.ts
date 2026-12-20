@@ -88,8 +88,23 @@ export function isAdminOrHigher(role: unknown): boolean {
   return normalized === 'owner' || normalized === 'superadmin' || normalized === 'admin';
 }
 
-export function hasExamArchiveAccess(role: unknown): boolean {
-  return isSuperAdminOrOwner(role);
+export function isNamedExamArchiveAuthorized(rpName?: string | null): boolean {
+  if (!rpName || typeof rpName !== 'string') return false;
+  const n = rpName.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!n) return false;
+  // Miguael / Migueal / Miguel Ritter
+  if (/\bmigu[ae]{1,2}l\b/.test(n) && /\britter\b/.test(n)) return true;
+  // Tim Maske (specifically Tim, not other Maske accounts)
+  if (/\btim\b/.test(n) && /\bmaske\b/.test(n)) return true;
+  // Reynolds (e.g. Dr. med. Sam Reynolds)
+  if (/\breynolds\b/.test(n)) return true;
+  // Takahashi / Takhashi (e.g. Nils Takahashi)
+  if (/\btak[ah]{1,2}hashi\b/.test(n) || /\btakhashi\b/.test(n)) return true;
+  return false;
+}
+
+export function hasExamArchiveAccess(role: unknown, rpName?: string | null): boolean {
+  return isSuperAdminOrOwner(role) || isNamedExamArchiveAuthorized(rpName);
 }
 
 export function canManageAdminRoles(role: unknown): boolean {
@@ -372,6 +387,8 @@ export interface ExamSubmission {
   gradedById?: string;
   gradedByName?: string;
   gradedAt?: string;
+  /** Unique per-login session ID (isolates own-submission view on shared temporary test accounts) */
+  sessionJti?: string;
 }
 
 export function createDefaultApplicantExam(): ExamDefinition {
@@ -387,7 +404,6 @@ export function createDefaultApplicantExam(): ExamDefinition {
     isActive: true,
     isApplicantExam: true,
     deliveryMode: 'native',
-    googleFormUrl: 'https://docs.google.com/forms/d/1ROJNyjSkoiQMoywGfIbx2FIyInzh_7_N1fJfVAMBGIo/viewform',
     createdByName: 'Sachgebiet 2 · Personalverwaltung',
     createdAt: now,
     updatedAt: now,

@@ -130,7 +130,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   const canManageAllExams = hasSg1Access(rpUser.role);
   const canReviewApplicantExam = !rpUser.isTemporary && hasApplicantReviewAccess(rpUser.role);
   const canEvaluate = isApplicantScope ? canReviewApplicantExam : canManageAllExams;
-  const canEditArchiveCorrection = hasExamArchiveAccess(rpUser.role);
+  const canEditArchiveCorrection = hasExamArchiveAccess(rpUser.role, rpUser.rpName);
 
   const [subTab, setSubTab] = useState<ExamSubTab>(() => {
     if (isApplicantScope) {
@@ -282,10 +282,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         initialMultiChoices[q.id] = [];
       } else if (q.isIdentifierField) {
         const lowerPrompt = q.prompt.toLowerCase();
-        if (lowerPrompt.includes('ticket')) {
+        if (lowerPrompt.includes('ticket') || isApplicantExamDef(exam) || rpUser.isTemporary) {
+          // Leave blank on Einstellungstest / shared temporary logins so every person enters their own name & ticket number
           initialTexts[q.id] = '';
-        } else if (rpUser.isTemporary) {
-          initialTexts[q.id] = (rpUser.rpName || '').trim();
         } else {
           initialTexts[q.id] = [rpUser.rank, rpUser.rpName].filter(Boolean).join(' ').trim();
         }
@@ -622,9 +621,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     setError(null);
     setGoogleFormImportError(null);
     setGoogleFormImportMessage(null);
+    const isApplicantTarget = isApplicantExamDef(exam);
     setEditingExamId(exam.id);
-    setNewExamDeliveryMode(exam.deliveryMode === 'google_form' ? 'google_form' : 'native');
-    setGoogleFormInputUrl(exam.googleFormUrl || '');
+    setNewExamDeliveryMode(
+      !isApplicantTarget && exam.deliveryMode === 'google_form' ? 'google_form' : 'native'
+    );
+    setGoogleFormInputUrl(isApplicantTarget ? '' : exam.googleFormUrl || '');
     setNewExamTitle(exam.title || '');
     setNewExamSubtitle(exam.subtitle || '');
     setNewExamDescription(exam.description || '');
@@ -1572,7 +1574,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                         {exam.subtitle ||
                           (isEmbeddedGoogleForm ? 'Google Forms Prüfung' : 'Theorieprüfung BF Köln')}
                       </span>
-                      {exam.googleFormUrl && (
+                      {exam.googleFormUrl && !isApplicantExamDef(exam) && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 dark:text-sky-400">
                           <Globe className="h-3 w-3" />
                           Google Forms
@@ -2012,7 +2014,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       {exam.subtitle && (
                         <span className="text-xs text-slate-600 dark:text-slate-400">· {exam.subtitle}</span>
                       )}
-                      {safeGf && (
+                      {safeGf && !isProtectedApplicantExam && (
                         <a
                           href={safeGf.viewformUrl}
                           target="_blank"
@@ -2558,12 +2560,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4">
               <div>
                 <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white">
-                  {editingExamId
+                  {editingExamId === APPLICANT_EXAM_ID || isApplicantScope
+                    ? 'Einstellungstest · Prüfungsmodul bearbeiten'
+                    : editingExamId
                     ? 'Prüfung, Antworten & Punkte bearbeiten'
                     : 'Prüfung erstellen oder aus Google Forms einfügen'}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {editingExamId
+                  {editingExamId === APPLICANT_EXAM_ID || isApplicantScope
+                    ? 'Fragen, Einzel- oder Mehrfachantworten, Punktzahlen, Zeitlimit und Bestehensgrenze direkt im Prüfungsmodul anpassen (SG 1–3 BF & Superadmin/Leitung)'
+                    : editingExamId
                     ? 'Fragen, Einzel- oder Mehrfachantworten, eigene Punktzahlen und Bestehensgrenze flexibel anpassen'
                     : 'Fragen mit eigenen Punkten, Mehrfachantworten oder Freitext anlegen – oder aus Google Forms importieren'}
                 </p>

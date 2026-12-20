@@ -1259,7 +1259,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 </>
               )}
 
-              {hasExamArchiveAccess(rpUser?.role) && (
+              {hasExamArchiveAccess(rpUser?.role, rpUser?.rpName) && (
                 <button
                   type="button"
                   onClick={() => onNavigate('pruefungsablage')}

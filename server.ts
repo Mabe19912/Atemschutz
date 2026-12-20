@@ -136,6 +136,7 @@ interface AuthedRpUser {
 interface AuthedRequest extends Request {
   rpUser?: AuthedRpUser;
   rpToken?: string;
+  rpSessionJti?: string;
 }
 
 const ALLOWED_VEHICLE_STATUS = new Set<string>(['einsatzbereit', 'im_einsatz', 'ausser_dienst']);
@@ -953,6 +954,7 @@ function verifyPassword(password: string, stored: string): boolean {
 interface TokenPayload {
   uid: string;
   rpName: string;
+  jti?: string;
   iat?: number;
   exp: number;
 }
@@ -1148,8 +1150,11 @@ async function requireRpAuth(req: AuthedRequest, res: Response, next: NextFuncti
       });
       return;
     }
+    const secret = await getSessionSecret();
+    const verifiedPayload = verifyToken(token, secret);
     req.rpUser = rpUser;
     req.rpToken = token;
+    req.rpSessionJti = verifiedPayload?.jti || crypto.createHash('sha256').update(token).digest('hex').slice(0, 16);
     next();
   } catch (error) {
     console.error('Auth verification error:', error);
@@ -1166,9 +1171,13 @@ function requireRpAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
 }
 
 function requireRpSuperAdminOrOwner(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.rpUser || !hasExamArchiveAccess(req.rpUser.role)) {
+  if (
+    !req.rpUser ||
+    req.rpUser.isTemporary ||
+    !hasExamArchiveAccess(req.rpUser.role, req.rpUser.rpName)
+  ) {
     res.status(403).json({
-      error: 'Zugriff nur für den Inhaber und Superadmins.',
+      error: 'Zugriff nur für Inhaber, Superadmins und für die Prüfungsablage freigegebene Personen.',
     });
     return;
   }
@@ -1521,7 +1530,13 @@ async function startServer() {
       const secret = await getSessionSecret();
       const nowMs = Date.now();
       const token = signToken(
-        { uid: id, rpName, iat: nowMs, exp: nowMs + TOKEN_TTL_MS },
+        {
+          uid: id,
+          rpName,
+          jti: crypto.randomBytes(8).toString('hex'),
+          iat: nowMs,
+          exp: nowMs + TOKEN_TTL_MS,
+        },
         secret
       );
 
@@ -1558,7 +1573,7 @@ async function startServer() {
     try {
       const store = await ensureStore();
       const ip = req.ip || 'local';
-      if (!checkRateLimit(`login:${ip}`, 40)) {
+      if (!checkRateLimit(`login:${ip}`, 120)) {
         res.status(429).json({ error: 'Zu viele Anmeldeversuche. Bitte später erneut versuchen.' });
         return;
       }
@@ -1610,8 +1625,15 @@ async function startServer() {
       const secret = await getSessionSecret();
       const invalidBeforeMap = await loadUserInvalidBeforeMap();
       const issuedAt = Math.max(Date.now(), (invalidBeforeMap[row.id] || 0) + 1);
+      // Every login gets a unique jti so multiple people can safely stay logged into the same temporary/test account concurrently
       const token = signToken(
-        { uid: row.id, rpName: row.rpName, iat: issuedAt, exp: issuedAt + TOKEN_TTL_MS },
+        {
+          uid: row.id,
+          rpName: row.rpName,
+          jti: crypto.randomBytes(8).toString('hex'),
+          iat: issuedAt,
+          exp: issuedAt + TOKEN_TTL_MS,
+        },
         secret
       );
 
@@ -1691,7 +1713,7 @@ async function startServer() {
       if (req.rpToken) {
         revokedTokens.add(req.rpToken);
       }
-      if (req.rpUser) {
+      if (req.rpUser && !req.rpUser.isTemporary) {
         const vehChanged = await removeUserFromAllVehicles(req.rpUser.id, req.rpUser.rpName);
         if (vehChanged) {
           broadcastEvent({ type: 'vehicles:updated' });
@@ -6600,6 +6622,21 @@ async function startServer() {
   // Prüfungen & Auswertung (Abnahme für alle, Auswertung nur Admin & SG 1)
   // ============================================================
 
+  let examsWriteQueue: Promise<void> = Promise.resolve();
+  const withExamsLock = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const prev = examsWriteQueue;
+    let release!: () => void;
+    examsWriteQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
   const loadExams = async (): Promise<ExamDefinition[]> => {
     const store = await ensureStore();
     const raw = await store.getMeta(EXAMS_DEF_META_KEY);
@@ -6609,9 +6646,17 @@ async function startServer() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           let changed = false;
           const normalized = parsed.map((ex) => {
-            if (ex.id === APPLICANT_EXAM_ID && !ex.isApplicantExam) {
-              changed = true;
-              return { ...ex, isApplicantExam: true };
+            if (isApplicantExamDef(ex)) {
+              const needsCleanup =
+                !ex.isApplicantExam ||
+                ex.deliveryMode !== 'native' ||
+                Boolean(ex.googleFormUrl);
+              if (needsCleanup) {
+                changed = true;
+                const { googleFormUrl: _removedUrl, ...rest } = ex;
+                void _removedUrl;
+                return { ...rest, isApplicantExam: true, deliveryMode: 'native' as const };
+              }
             }
             return ex;
           });
@@ -7221,9 +7266,10 @@ async function startServer() {
           const sanitized = sanitizeExamQuestions(body.questions);
           if (sanitized.length > 0) exam.questions = sanitized;
         }
-        if (exam.id === APPLICANT_EXAM_ID) {
+        if (isApplicantExamDef(exam)) {
           exam.isApplicantExam = true;
           exam.deliveryMode = 'native';
+          delete exam.googleFormUrl;
         }
         exam.updatedAt = new Date().toISOString();
         await saveExams(exams);
@@ -7424,12 +7470,15 @@ async function startServer() {
         percentage: maxPoints > 0 ? Math.round((autoPoints / maxPoints) * 1000) / 10 : 0,
         passPercentage: exam.passPercentage,
         graderComment: '',
+        sessionJti: req.rpSessionJti,
       };
 
-      const submissions = await loadExamSubmissions();
-      submissions.unshift(submission);
-      await saveExamSubmissions(submissions);
-      await syncSubmissionToExamArchive(submission, exam);
+      await withExamsLock(async () => {
+        const submissions = await loadExamSubmissions();
+        submissions.unshift(submission);
+        await saveExamSubmissions(submissions);
+        await syncSubmissionToExamArchive(submission, exam);
+      });
 
       // Return candidate-safe summary (without leaking hidden MC scores before grading)
       res.status(201).json({
@@ -7465,7 +7514,11 @@ async function startServer() {
       const own = submissions
         .filter((s) => {
           if (s.userId !== req.rpUser!.id) return false;
-          if (req.rpUser!.isTemporary && !applicantExamIds.has(s.examId)) return false;
+          if (req.rpUser!.isTemporary) {
+            if (!applicantExamIds.has(s.examId)) return false;
+            // Isolate submissions per browser session so multiple applicants sharing one test login never see each other's data
+            return Boolean(req.rpSessionJti && s.sessionJti === req.rpSessionJti);
+          }
           return true;
         })
         .map((s) => {
@@ -7542,10 +7595,10 @@ async function startServer() {
         }
         const alreadyFinalized =
           submission.status === 'passed' || submission.status === 'failed';
-        if (alreadyFinalized && !hasExamArchiveAccess(req.rpUser!.role)) {
+        if (alreadyFinalized && !hasExamArchiveAccess(req.rpUser!.role, req.rpUser!.rpName)) {
           res.status(403).json({
             error:
-              'Abgeschlossene Korrekturen dürfen ausschließlich vom Inhaber oder Superadmin in der Prüfungsablage bearbeitet werden.',
+              'Abgeschlossene Korrekturen dürfen ausschließlich von berechtigten Personen in der Prüfungsablage bearbeitet werden.',
           });
           return;
         }
@@ -7644,8 +7697,17 @@ async function startServer() {
         submission.gradedByName = req.rpUser!.rpName;
         submission.gradedAt = new Date().toISOString();
 
-        await saveExamSubmissions(submissions);
-        await syncSubmissionToExamArchive(submission, exam);
+        await withExamsLock(async () => {
+          const latestSubs = await loadExamSubmissions();
+          const latestIdx = latestSubs.findIndex((s) => s.id === submission.id);
+          if (latestIdx >= 0) {
+            latestSubs[latestIdx] = submission;
+          } else {
+            latestSubs.unshift(submission);
+          }
+          await saveExamSubmissions(latestSubs);
+          await syncSubmissionToExamArchive(submission, exam);
+        });
         res.json({ submission });
       } catch (error) {
         console.error('Grade submission error:', error);
@@ -7680,16 +7742,22 @@ async function startServer() {
         }
         if (
           (targetSub.status === 'passed' || targetSub.status === 'failed') &&
-          !hasExamArchiveAccess(req.rpUser!.role)
+          !hasExamArchiveAccess(req.rpUser!.role, req.rpUser!.rpName)
         ) {
           res.status(403).json({
             error:
-              'Abgeschlossene Prüfungen dürfen ausschließlich vom Inhaber oder Superadmin gelöscht werden.',
+              'Abgeschlossene Prüfungen dürfen ausschließlich von Inhaber, Superadmins oder für die Prüfungsablage freigegebenen Personen gelöscht werden.',
           });
           return;
         }
-        submissions.splice(idx, 1);
-        await saveExamSubmissions(submissions);
+        await withExamsLock(async () => {
+          const latestSubs = await loadExamSubmissions();
+          const latestIdx = latestSubs.findIndex((s) => s.id === subId);
+          if (latestIdx >= 0) {
+            latestSubs.splice(latestIdx, 1);
+            await saveExamSubmissions(latestSubs);
+          }
+        });
         res.json({ ok: true });
       } catch (error) {
         console.error('Delete submission error:', error);

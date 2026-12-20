@@ -3613,7 +3613,7 @@ export default function App() {
     ) {
       return;
     }
-    if (tab === 'pruefungsablage' && !hasExamArchiveAccess(rpUser?.role)) {
+    if (tab === 'pruefungsablage' && !hasExamArchiveAccess(rpUser?.role, rpUser?.rpName)) {
       return;
     }
     if (
@@ -3685,7 +3685,7 @@ export default function App() {
     if (!role) return;
     if (
       ((activeTab === 'admin' || activeTab === 'create_user') && !isAdminOrHigher(role)) ||
-      (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role)) ||
+      (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role, rpUser?.rpName)) ||
       ((activeTab === 'sg1_ablage' ||
         activeTab === 'sg1_ticker' ||
         activeTab === 'urkundengenerator' ||
@@ -3706,7 +3706,7 @@ export default function App() {
     if (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) {
       setUkkTab('ukk_home');
     }
-  }, [rpUser?.role, activeTab, ukkTab]);
+  }, [rpUser?.role, rpUser?.rpName, activeTab, ukkTab]);
 
   const togglePortal = () => {
     if (activePortal === 'bf') {
@@ -3772,7 +3772,7 @@ export default function App() {
   const visibleNavItems = NAV_ITEMS.filter(
     (item) =>
       (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
-      (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role)) &&
+      (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role, rpUser?.rpName)) &&
       (!item.sg1Only || userHasSg1) &&
       (!item.sg2Only || hasSg2Access(rpUser?.role)) &&
       (!item.applicantReviewOnly || hasApplicantReviewAccess(rpUser?.role))
@@ -3917,10 +3917,10 @@ export default function App() {
           <div className="rounded-xl border border-sky-300 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35 px-4 py-3.5 flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="text-xs font-semibold text-sky-900 dark:text-sky-200">
-                Eingeschränkter Bewerberzugang für den Einstellungstest
+                Testzugang · Einstellungstest (Prüfungsmodul)
               </div>
               <p className="text-xs text-sky-800 dark:text-sky-300 leading-relaxed max-w-3xl">
-                Mit diesem temporären Konto kannst du den Einstellungstest der Berufsfeuerwehr Köln ablegen und dein Ergebnis einsehen. Nach erfolgreichem Abschluss schalten die Sachgebiete 1–3 BF bzw. die Leitung dein Konto mit einer Dienstnummer vollwertig frei.
+                Hier absolvierst du den Einstellungstest der Berufsfeuerwehr Köln direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> sowie deine <strong>Ticketnummer</strong> ein.
               </p>
             </div>
             <button
@@ -5605,7 +5605,7 @@ export default function App() {
             )}
 
           {activeTab === 'pruefungsablage' &&
-            hasExamArchiveAccess(rpUser?.role) &&
+            hasExamArchiveAccess(rpUser?.role, rpUser?.rpName) &&
             rpUser &&
             rpToken && (
               <ExamArchiveView
