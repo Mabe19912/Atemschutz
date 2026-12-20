@@ -468,10 +468,10 @@ function normalizeRole(raw: string | undefined | null): UserRole {
   return normalizeUserRole(raw);
 }
 
-let organigrammSg1NamesCache: Set<string> | null = null;
+let organigrammSgRolesCache: Map<string, 'sg1' | 'sg2' | 'sg3'> | null = null;
 
 function invalidateOrganigrammSg1Cache(): void {
-  organigrammSg1NamesCache = null;
+  organigrammSgRolesCache = null;
 }
 
 function normalizeOrgPersonName(name: string): string {
@@ -651,40 +651,54 @@ async function loadDutySchedule(org: DutyOrg, defaultWeekLabel = ''): Promise<Du
   return defaults;
 }
 
-async function isUserInOrganigrammSg1(rpName: string): Promise<boolean> {
+async function resolveOrganigrammSgRole(
+  rpName: string
+): Promise<'sg1' | 'sg2' | 'sg3' | null> {
   const normalizedTarget = normalizeOrgPersonName(rpName);
-  if (normalizedTarget.length < 2) return false;
-  if (!organigrammSg1NamesCache) {
+  if (normalizedTarget.length < 2) return null;
+  if (!organigrammSgRolesCache) {
     const org = await loadOrganigramm();
-    const names = new Set<string>();
+    const roleMap = new Map<string, 'sg1' | 'sg2' | 'sg3'>();
+    const sgPriority: Record<'sg1' | 'sg2' | 'sg3', number> = { sg1: 3, sg2: 2, sg3: 1 };
     for (const dept of org.departments) {
       const codeNorm = (dept.code || '').replace(/\s+/g, '').toUpperCase();
-      if (dept.id !== 'sg_1' && codeNorm !== 'SG1' && codeNorm !== 'SG1BF') continue;
+      let deptRole: 'sg1' | 'sg2' | 'sg3' | null = null;
+      if (dept.id === 'sg_1' || codeNorm === 'SG1' || codeNorm === 'SG1BF') {
+        deptRole = 'sg1';
+      } else if (dept.id === 'sg_2' || codeNorm === 'SG2' || codeNorm === 'SG2BF') {
+        deptRole = 'sg2';
+      } else if (dept.id === 'sg_3' || codeNorm === 'SG3' || codeNorm === 'SG3BF') {
+        deptRole = 'sg3';
+      }
+      if (!deptRole) continue;
       for (const s of dept.slots || []) {
         if (s.vacant) continue;
         const n = normalizeOrgPersonName(s.name);
         if (n.length >= 2 && n !== 'aktuell unbesetzt') {
-          names.add(n);
+          const prev = roleMap.get(n);
+          if (!prev || sgPriority[deptRole] > sgPriority[prev]) {
+            roleMap.set(n, deptRole);
+          }
         }
       }
     }
-    organigrammSg1NamesCache = names;
+    organigrammSgRolesCache = roleMap;
   }
-  return organigrammSg1NamesCache.has(normalizedTarget);
+  return organigrammSgRolesCache.get(normalizedTarget) ?? null;
 }
 
 /**
  * Resolves effective role for runtime permissions.
  * - Preserves higher/specific roles (owner, superadmin, admin, sg1, sg2, sg3).
- * - Grants effective 'sg1' access if a standard 'user' is listed in an active SG 1 slot
- *   of the admin-managed Organigramm (never escalates to admin/superadmin/owner and never
- *   grants Prüfungsablage access).
+ * - Grants effective 'sg1' / 'sg2' / 'sg3' access if a standard 'user' is listed in an active
+ *   SG 1–3 BF slot of the admin-managed Organigramm (never escalates to admin/superadmin/owner
+ *   and never grants Prüfungsablage access).
  */
 async function resolveEffectiveUserRole(rpName: string, storedRole: UserRole): Promise<UserRole> {
   const baseRole = resolveDesignatedRole(rpName, normalizeRole(storedRole));
   if (baseRole !== 'user') return baseRole;
-  const inSg1 = await isUserInOrganigrammSg1(rpName);
-  return inSg1 ? 'sg1' : 'user';
+  const orgSgRole = await resolveOrganigrammSgRole(rpName);
+  return orgSgRole ?? 'user';
 }
 
 async function countActiveSuperAdmins(store: AppStore, excludeUserId?: string): Promise<number> {

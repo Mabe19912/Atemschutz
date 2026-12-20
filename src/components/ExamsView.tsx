@@ -1697,7 +1697,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       </div>
                       {isGraded && sub.graderComment && (
                         <p className="mt-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
-                          Prüfer-Rückmeldung ({sub.gradedByName || 'SG 1'}): {sub.graderComment}
+                          Prüfer-Rückmeldung ({sub.gradedByName || (sub.examId === APPLICANT_EXAM_ID ? 'SG 1–3 BF' : 'SG 1 BF')}): {sub.graderComment}
                         </p>
                       )}
                     </div>

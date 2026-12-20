@@ -507,7 +507,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
           Bewerber-Zugang ohne Dienstnummer
         </h2>
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-          Für den Einstellungstest benötigst du noch keine Dienstnummer. Dein temporäres Konto schaltet ausschließlich die Online-Prüfungen frei – nach bestandener Einstellung wandelt das <strong>SG 2 BF</strong> dein Konto in ein vollwertiges Mitarbeiter-Konto um.
+          Für den Einstellungstest benötigst du noch keine Dienstnummer. Dein temporäres Konto schaltet ausschließlich den <strong>Einstellungstest</strong> frei – nach bestandener Prüfung schalten <strong>SG 1–3 BF</strong> bzw. die Leitung dein Konto als vollwertiges Mitarbeiter-Konto mit Dienstnummer frei.
         </p>
       </div>
 

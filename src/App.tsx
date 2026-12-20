@@ -239,7 +239,6 @@ type NavGroupId =
   | 'bf_wache'
   | 'ukk_rd'
   | 'ukk_gefahr'
-  | 'einstellungstest'
   | 'sg1'
   | 'sg2'
   | 'sg3'
@@ -260,7 +259,6 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
   bf_wache: { id: 'bf_wache', label: 'Wache & Fahrzeuge' },
   ukk_rd: { id: 'ukk_rd', label: 'Rettungsdienst' },
   ukk_gefahr: { id: 'ukk_gefahr', label: 'Gefahrstoffe' },
-  einstellungstest: { id: 'einstellungstest', label: 'Einstellungstest', sgTag: 'SG 1–3' },
   sg1: { id: 'sg1', label: 'Feuerwehrschule', sgTag: 'SG 1 BF' },
   sg2: { id: 'sg2', label: 'Personal & Urkunden', sgTag: 'SG 2 BF' },
   sg3: { id: 'sg3', label: 'Rettungsdienst', sgTag: 'SG 3 BF' },
@@ -271,7 +269,7 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
 };
 
 const BF_LEFT_GROUP_ORDER: NavGroupId[] = ['bf_leitstelle', 'bf_lage', 'bf_wache'];
-const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['einstellungstest', 'sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
+const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
 const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ukk_rd', 'ukk_gefahr'];
 const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['ukk_bereiche', 'ukk_docs', 'personal_dienst', 'administration'];
 
@@ -304,10 +302,10 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz', group: 'bf_wache' },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz', group: 'bf_wache' },
 
-  // Rechte Taskleiste: Verwaltung (Einstellungstest & Sachgebiete)
-  { key: 'einstellungstest_bearbeiten', label: 'Einstellungstest bearbeiten', icon: Pencil, section: 'verwaltung', group: 'einstellungstest', applicantReviewOnly: true },
-  { key: 'einstellungstest_bewerten', label: 'Einstellungstest bewerten', icon: ClipboardCheck, section: 'verwaltung', group: 'einstellungstest', applicantReviewOnly: true },
-  { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', group: 'einstellungstest', applicantReviewOnly: true },
+  // Rechte Taskleiste: Verwaltung (Einstellungstest immer sichtbar als Extra-Punkte + Sachgebiete)
+  { key: 'einstellungstest_bearbeiten', label: 'Einstellungstest bearbeiten', icon: Pencil, section: 'verwaltung', applicantReviewOnly: true },
+  { key: 'einstellungstest_bewerten', label: 'Einstellungstest bewerten', icon: ClipboardCheck, section: 'verwaltung', applicantReviewOnly: true },
+  { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', applicantReviewOnly: true },
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
   { key: 'pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
@@ -394,7 +392,6 @@ export default function App() {
     }
   });
   const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({
-    einstellungstest: true,
     sg1: true,
   });
   const [applicantExamSummary, setApplicantExamSummary] = useState<{
@@ -2176,6 +2173,9 @@ export default function App() {
     if (hasSg1Access(nextRpUser.role)) {
       void refreshSg1Ticker(token);
     }
+    if (hasApplicantReviewAccess(nextRpUser.role)) {
+      void refreshApplicantExamSummary(token);
+    }
   };
 
   const openServiceNumberModal = () => {
@@ -3716,7 +3716,7 @@ export default function App() {
     } else {
       setActivePortal('bf');
       setActiveTab('home');
-      setOpenNavGroups({ einstellungstest: true, sg1: true });
+      setOpenNavGroups({ sg1: true });
     }
     setMobileMenuOpen(false);
   };
@@ -3950,20 +3950,27 @@ export default function App() {
     portalVariant: 'bf' | 'ukk'
   ) => {
     const pinnedItems = items.filter((item) => !item.group);
+    const pinnedApplicantItems = pinnedItems.filter((item) => item.applicantReviewOnly);
+    const pinnedRegularItems = pinnedItems.filter((item) => !item.applicantReviewOnly);
     const renderItemButton = (item: NavItemDef<K>, nested: boolean) => {
       const Icon = item.icon;
       const isActive = currentKey === item.key;
+      const isEvalItem = item.key === 'einstellungstest_bewerten';
       const activeClasses =
         portalVariant === 'bf'
           ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-950 dark:text-white'
           : 'bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800/60 text-rose-950 dark:text-white';
       const activeIconColor = item.superAdminOnly
         ? 'text-violet-600 dark:text-violet-400'
+        : item.applicantReviewOnly
+        ? 'text-emerald-600 dark:text-emerald-400'
         : portalVariant === 'bf'
         ? 'text-amber-600 dark:text-amber-400'
         : 'text-rose-600 dark:text-rose-400';
       const inactiveIconColor = item.superAdminOnly
         ? 'text-violet-500 dark:text-violet-400/80'
+        : item.applicantReviewOnly
+        ? 'text-emerald-600/85 dark:text-emerald-400/85'
         : 'text-slate-500 dark:text-slate-500';
 
       return (
@@ -3971,17 +3978,32 @@ export default function App() {
           key={item.key}
           type="button"
           onClick={() => onSelect(item.key)}
-          className={`w-full flex items-center justify-between gap-2.5 ${
-            nested ? 'px-3 py-2 text-[13px]' : 'px-3.5 py-2.5 text-sm'
+          className={`w-full flex items-center justify-between gap-2 ${
+            nested ? 'px-2.5 py-2 text-[13px]' : 'px-3 py-2 text-[13px]'
           } rounded-lg font-medium transition-colors text-left ${
             isActive
               ? activeClasses
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'
+              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-950 dark:hover:text-white'
           }`}
         >
           <span className="flex items-center gap-2.5 min-w-0">
             <Icon className={`w-4 h-4 shrink-0 ${isActive ? activeIconColor : inactiveIconColor}`} />
-            <span className="truncate">{item.label}</span>
+            <span className="min-w-0 flex flex-col">
+              <span className="truncate leading-tight">{item.label}</span>
+              {isEvalItem && (
+                <span
+                  className={`text-[10px] font-mono tabular-nums leading-tight mt-0.5 truncate ${
+                    applicantExamSummary.pendingCount > 0
+                      ? 'text-amber-700 dark:text-amber-300 font-semibold'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {applicantExamSummary.pendingCount > 0
+                    ? `${applicantExamSummary.totalSubmittedCount} abgegeben · ${applicantExamSummary.pendingCount} offen`
+                    : `${applicantExamSummary.totalSubmittedCount} aktuell abgegeben`}
+                </span>
+              )}
+            </span>
           </span>
           {item.key === 'monitor' && (openIncidents.length > 0 || activeSquads.length > 0) && (
             <span className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
@@ -3994,18 +4016,16 @@ export default function App() {
                 {sg1Ticker.items.filter((t) => t.isActive).length}
               </span>
             )}
-          {item.key === 'einstellungstest_bewerten' && (
+          {isEvalItem && (
             <span
               title={`Aktuell abgegeben: ${applicantExamSummary.totalSubmittedCount} (davon ${applicantExamSummary.pendingCount} offen zur Bewertung)`}
               className={`font-mono text-[11px] font-bold px-1.5 py-0.5 rounded tabular-nums shrink-0 ${
                 applicantExamSummary.pendingCount > 0
                   ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
-                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30'
               }`}
             >
-              {applicantExamSummary.pendingCount > 0
-                ? `${applicantExamSummary.pendingCount}/${applicantExamSummary.totalSubmittedCount}`
-                : applicantExamSummary.totalSubmittedCount}
+              {applicantExamSummary.totalSubmittedCount}
             </span>
           )}
           {item.key === 'sg2_temp_accounts' &&
@@ -4023,7 +4043,31 @@ export default function App() {
 
     return (
       <div className="flex flex-col gap-1.5">
-        {pinnedItems.map((item) => renderItemButton(item, false))}
+        {pinnedRegularItems.map((item) => renderItemButton(item, false))}
+
+        {pinnedApplicantItems.length > 0 && (
+          <div className="rounded-lg border border-emerald-500/35 bg-emerald-50/50 dark:bg-emerald-950/20 p-1.5 flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-1.5 px-1.5 pt-0.5 pb-1 border-b border-emerald-500/20">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight whitespace-nowrap bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  SG 1–3
+                </span>
+                <span className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
+                  Einstellungstest
+                </span>
+              </span>
+              <span
+                title={`Aktuell abgegeben: ${applicantExamSummary.totalSubmittedCount} (${applicantExamSummary.pendingCount} offen)`}
+                className="font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0"
+              >
+                {applicantExamSummary.totalSubmittedCount} abg.
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {pinnedApplicantItems.map((item) => renderItemButton(item, true))}
+            </div>
+          </div>
+        )}
 
         {groupOrder.map((groupId) => {
           const groupItems = items.filter((item) => item.group === groupId);
@@ -4034,7 +4078,6 @@ export default function App() {
           const hasMonitorCount =
             groupItems.some((item) => item.key === 'monitor') &&
             (openIncidents.length > 0 || activeSquads.length > 0);
-          const isApplicantGroup = groupId === 'einstellungstest';
 
           return (
             <div
@@ -4062,9 +4105,7 @@ export default function App() {
                   {meta.sgTag && (
                     <span
                       className={`shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight whitespace-nowrap ${
-                        meta.sgTag === 'SG 1–3'
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                          : meta.sgTag.startsWith('SG 1')
+                        meta.sgTag.startsWith('SG 1')
                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                           : meta.sgTag.startsWith('SG 2')
                           ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30'
@@ -4088,20 +4129,6 @@ export default function App() {
                   {hasMonitorCount && !isOpen && (
                     <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
                       {activeSquads.length > 0 ? activeSquads.length : openIncidents.length}
-                    </span>
-                  )}
-                  {isApplicantGroup && !isOpen && applicantExamSummary.totalSubmittedCount > 0 && (
-                    <span
-                      title={`Aktuell abgegeben: ${applicantExamSummary.totalSubmittedCount} (${applicantExamSummary.pendingCount} offen)`}
-                      className={`font-mono text-[10px] font-bold px-1 py-0.5 rounded tabular-nums ${
-                        applicantExamSummary.pendingCount > 0
-                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {applicantExamSummary.pendingCount > 0
-                        ? `${applicantExamSummary.pendingCount}/${applicantExamSummary.totalSubmittedCount}`
-                        : applicantExamSummary.totalSubmittedCount}
                     </span>
                   )}
                   {hasActiveItem && !isOpen && (
