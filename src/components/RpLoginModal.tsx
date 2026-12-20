@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import { DiscordButton } from './DiscordButton';
 
-import type { UserRole } from '../types/sg1AndExams';
+import type { ApplicantTrack, UserRole } from '../types/sg1AndExams';
 
-export type { UserRole };
+export type { ApplicantTrack, UserRole };
 export type UserOrg = 'bf' | 'ukk';
 
 export interface RpUser {
@@ -26,6 +26,7 @@ export interface RpUser {
   role: UserRole;
   org?: UserOrg;
   isTemporary?: boolean;
+  applicantTrack?: ApplicantTrack;
   clockedIn?: boolean;
   clockedInAt?: string;
   rdPrimaryQualification?: string;
@@ -78,7 +79,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
 
   // Unterer Bereich: Temporärer Zugang (Einstellungstest / Bewerber)
   const [tempMode, setTempMode] = useState<'register' | 'login'>('register');
-  const [tempOrg, setTempOrg] = useState<UserOrg>('bf');
+  const [tempTrack, setTempTrack] = useState<ApplicantTrack>('dual');
   const [tempRpName, setTempRpName] = useState('');
   const [tempPassword, setTempPassword] = useState('');
   const [tempConfirmPassword, setTempConfirmPassword] = useState('');
@@ -174,11 +175,16 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
       const endpoint = tempMode === 'login' ? '/api/auth/login' : '/api/auth/register';
       const payload =
         tempMode === 'login'
-          ? { rpName: tempRpName.trim(), password: tempPassword }
+          ? {
+              rpName: tempRpName.trim(),
+              password: tempPassword,
+              applicantTrack: tempTrack,
+            }
           : {
               accountType: 'temporary',
               isTemporary: true,
-              org: tempOrg,
+              applicantTrack: tempTrack,
+              org: tempTrack === 'rettungsdienst' ? 'ukk' : 'bf',
               rpName: tempRpName.trim(),
               password: tempPassword,
             };
@@ -507,7 +513,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
           Bewerber-Zugang ohne Dienstnummer
         </h2>
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-          Für den Einstellungstest benötigst du noch keine Dienstnummer. Dein temporärer Zugang öffnet ausschließlich das interne <strong>Einstellungstest-Prüfungsmodul</strong> – mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden und jeweils unter ihrem eigenen Namen &amp; ihrer Ticketnummer abgeben. Nach bestandener Prüfung schalten <strong>SG 1–3 BF</strong> bzw. die Leitung ein eigenes Konto mit Dienstnummer frei.
+          Wähle aus, ob du dich als <strong>Dualer Mitarbeiter</strong> (Test Berufsfeuerwehr) oder <strong>Rettungsdienst Mitarbeiter</strong> (Test Rettungsdienst) bewirbst. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden und jeweils den passenden Test unter ihrem eigenen Namen abgeben.
         </p>
       </div>
 
@@ -549,39 +555,47 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
       )}
 
       <form onSubmit={handleTemporarySubmit} className="space-y-3">
-        {tempMode === 'register' && (
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Bewerbung für
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setTempOrg('bf')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                  tempOrg === 'bf'
-                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100'
-                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                <span>BF Köln</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTempOrg('ukk')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                  tempOrg === 'ukk'
-                    ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-100'
-                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                <HeartPulse className="w-3.5 h-3.5" />
-                <span>UKK Köln</span>
-              </button>
-            </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            Bereich / Einstellungstest <span className="text-red-600 dark:text-red-400">*</span>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setTempTrack('dual')}
+              className={`flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors ${
+                tempTrack === 'dual'
+                  ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100 ring-1 ring-sky-500/60'
+                  : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Dualer Mitarbeiter</span>
+              </span>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
+                Test Berufsfeuerwehr
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTempTrack('rettungsdienst')}
+              className={`flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors ${
+                tempTrack === 'rettungsdienst'
+                  ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-100 ring-1 ring-rose-500/60'
+                  : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                <HeartPulse className="w-3.5 h-3.5 shrink-0" />
+                <span>Rettungsdienst Mitarbeiter</span>
+              </span>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
+                Test Rettungsdienst
+              </span>
+            </button>
           </div>
-        )}
+        </div>
 
         <div>
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -652,8 +666,12 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
             {tempLoading
               ? 'Bitte warten...'
               : tempMode === 'register'
-              ? 'Temporären Zugang für Einstellungstest erstellen'
-              : 'Zum Einstellungstest anmelden'}
+              ? tempTrack === 'rettungsdienst'
+                ? 'Temporären Zugang (Test Rettungsdienst) erstellen'
+                : 'Temporären Zugang (Test Berufsfeuerwehr) erstellen'
+              : tempTrack === 'rettungsdienst'
+              ? 'Zum Test Rettungsdienst anmelden'
+              : 'Zum Test Berufsfeuerwehr anmelden'}
           </span>
         </button>
       </form>

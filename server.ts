@@ -46,10 +46,13 @@ import type {
 } from './src/types/asu.ts';
 import {
   APPLICANT_EXAM_ID,
+  APPLICANT_EXAM_RD_ID,
   canManageAdminRoles,
   createDefaultApplicantExam,
+  createDefaultApplicantRdExam,
   createDefaultExams,
   createDefaultSg1Repository,
+  getApplicantExamTrack,
   getRoleTier,
   hasApplicantReviewAccess,
   hasExamArchiveAccess,
@@ -57,8 +60,10 @@ import {
   hasSg2Access,
   isAdminOrHigher,
   isApplicantExamDef,
+  isApplicantExamId,
   MAX_SUPERADMINS,
   normalizeUserRole,
+  type ApplicantTrack,
   type ExamAnswerRecord,
   type ExamArchiveEntry,
   type ExamArchiveQuestionResult,
@@ -85,6 +90,7 @@ const SG1_TICKER_META_KEY = 'sg1_ticker_state';
 const EXAMS_DEF_META_KEY = 'bf_exams_definitions';
 const EXAMS_SUBMISSIONS_META_KEY = 'bf_exams_submissions';
 const EXAM_ARCHIVE_META_KEY = 'bf_exam_archive_entries';
+const SG_TODOS_META_KEY = 'bf_sg_todos_v1';
 
 type UserOrg = 'bf' | 'ukk';
 type VehicleStatus = 'einsatzbereit' | 'im_einsatz' | 'ausser_dienst';
@@ -129,6 +135,7 @@ interface AuthedRpUser {
   role: UserRole;
   org: UserOrg;
   isTemporary: boolean;
+  applicantTrack?: ApplicantTrack;
   clockedIn: boolean;
   clockedInAt: string;
 }
@@ -163,6 +170,7 @@ const FIREFIGHTER_RD_PROFILES_META_KEY = 'firefighter_rd_profiles';
 const USER_TOKEN_INVALID_BEFORE_META_KEY = 'user_token_invalid_before';
 const USER_SERVICE_NUMBERS_META_KEY = 'user_service_numbers';
 const USER_TEMPORARY_ACCOUNTS_META_KEY = 'user_temporary_accounts';
+const USER_APPLICANT_TRACKS_META_KEY = 'user_applicant_tracks';
 let userInvalidBeforeCache: Record<string, number> | null = null;
 
 interface StoredRdProfile {
@@ -245,6 +253,42 @@ async function setUserTemporaryFlag(userId: string, isTemporary: boolean): Promi
     delete current[userId];
   }
   await store.setMeta(USER_TEMPORARY_ACCOUNTS_META_KEY, JSON.stringify(current));
+}
+
+function parseApplicantTrack(raw: unknown): ApplicantTrack | null {
+  return raw === 'dual' || raw === 'rettungsdienst' ? raw : null;
+}
+
+async function loadApplicantTracksMap(): Promise<Record<string, ApplicantTrack>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(USER_APPLICANT_TRACKS_META_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, ApplicantTrack> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const t = parseApplicantTrack(v);
+      if (t) out[k] = t;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function saveUserApplicantTrack(
+  userId: string,
+  track: ApplicantTrack | null
+): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadApplicantTracksMap();
+  if (track) {
+    current[userId] = track;
+  } else {
+    delete current[userId];
+  }
+  await store.setMeta(USER_APPLICANT_TRACKS_META_KEY, JSON.stringify(current));
 }
 
 function isTemporaryAllowedApiRequest(method: string, pathStr: string): boolean {
@@ -955,6 +999,7 @@ interface TokenPayload {
   uid: string;
   rpName: string;
   jti?: string;
+  track?: ApplicantTrack;
   iat?: number;
   exp: number;
 }
@@ -1011,12 +1056,19 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       await store.updateUser(row.id, { role: enforcedRole });
       storedRole = enforcedRole;
     }
-    const [userOrgs, serviceNumbers, tempMap] = await Promise.all([
+    const [userOrgs, serviceNumbers, tempMap, trackMap] = await Promise.all([
       loadUserOrgs(),
       loadUserServiceNumbers(),
       loadTemporaryAccountsMap(),
+      loadApplicantTracksMap(),
     ]);
     const isTemporary = Boolean(tempMap[row.id]);
+    const userOrg = normalizeUserOrg(userOrgs[row.id]);
+    const applicantTrack: ApplicantTrack | undefined = isTemporary
+      ? parseApplicantTrack(rpPayload.track) ||
+        trackMap[row.id] ||
+        (userOrg === 'ukk' ? 'rettungsdienst' : 'dual')
+      : undefined;
     const effectiveRole: UserRole = isTemporary
       ? 'user'
       : await resolveEffectiveUserRole(row.rpName, storedRole);
@@ -1028,8 +1080,9 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       rank: row.rank,
       station: row.station,
       role: effectiveRole,
-      org: normalizeUserOrg(userOrgs[row.id]),
+      org: userOrg,
       isTemporary,
+      ...(applicantTrack ? { applicantTrack } : {}),
       clockedIn: Boolean(row.clockedIn),
       clockedInAt: row.clockedInAt || '',
     };
@@ -1443,12 +1496,18 @@ async function startServer() {
 
       const body = (req.body || {}) as Record<string, unknown>;
       const isTemporary = body.accountType === 'temporary' || body.isTemporary === true;
+      const requestedTrack = parseApplicantTrack(body.applicantTrack);
       const rpName =
         typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       const serviceNumber = isTemporary ? '' : sanitizeServiceNumber(body.serviceNumber);
+      const applicantTrack: ApplicantTrack | undefined = isTemporary
+        ? requestedTrack || (body.org === 'ukk' ? 'rettungsdienst' : 'dual')
+        : undefined;
       const rank = isTemporary
-        ? 'Bewerber (Einstellungstest)'
+        ? applicantTrack === 'rettungsdienst'
+          ? 'Bewerber (Rettungsdienst)'
+          : 'Bewerber (Dualer Mitarbeiter)'
         : typeof body.rank === 'string'
         ? body.rank.trim().slice(0, 48)
         : '';
@@ -1457,7 +1516,11 @@ async function startServer() {
         : typeof body.station === 'string'
         ? body.station.trim().slice(0, 64)
         : '';
-      const org = parseStrictUserOrg(body.org) || (isTemporary ? 'bf' : null);
+      const org = isTemporary
+        ? applicantTrack === 'rettungsdienst'
+          ? 'ukk'
+          : 'bf'
+        : parseStrictUserOrg(body.org);
 
       if (!org) {
         res.status(400).json({
@@ -1521,6 +1584,9 @@ async function startServer() {
       await saveUserOrg(id, org);
       if (isTemporary) {
         await setUserTemporaryFlag(id, true);
+        if (applicantTrack) {
+          await saveUserApplicantTrack(id, applicantTrack);
+        }
       } else if (serviceNumber) {
         await saveUserServiceNumber(id, serviceNumber);
       }
@@ -1534,6 +1600,7 @@ async function startServer() {
           uid: id,
           rpName,
           jti: crypto.randomBytes(8).toString('hex'),
+          ...(applicantTrack ? { track: applicantTrack } : {}),
           iat: nowMs,
           exp: nowMs + TOKEN_TTL_MS,
         },
@@ -1555,6 +1622,7 @@ async function startServer() {
           role: effectiveRole,
           org,
           isTemporary,
+          ...(applicantTrack ? { applicantTrack } : {}),
           clockedIn: false,
           clockedInAt: '',
         },
@@ -1603,12 +1671,21 @@ async function startServer() {
         return;
       }
 
-      const [userOrgs, serviceNumbers, tempMap] = await Promise.all([
+      const [userOrgs, serviceNumbers, tempMap, trackMap] = await Promise.all([
         loadUserOrgs(),
         loadUserServiceNumbers(),
         loadTemporaryAccountsMap(),
+        loadApplicantTracksMap(),
       ]);
       const isTemporary = Boolean(tempMap[row.id]);
+      const userOrg = normalizeUserOrg(userOrgs[row.id]);
+      const requestedTrack = parseApplicantTrack(body.applicantTrack);
+      // On shared temporary logins, each person's chosen track (Dualer Mitarbeiter vs. Rettungsdienst Mitarbeiter) is stored in their own session JWT
+      const applicantTrack: ApplicantTrack | undefined = isTemporary
+        ? requestedTrack ||
+          trackMap[row.id] ||
+          (userOrg === 'ukk' ? 'rettungsdienst' : 'dual')
+        : undefined;
 
       let storedRole = normalizeRole(row.role);
       if (!isTemporary) {
@@ -1625,12 +1702,13 @@ async function startServer() {
       const secret = await getSessionSecret();
       const invalidBeforeMap = await loadUserInvalidBeforeMap();
       const issuedAt = Math.max(Date.now(), (invalidBeforeMap[row.id] || 0) + 1);
-      // Every login gets a unique jti so multiple people can safely stay logged into the same temporary/test account concurrently
+      // Every login gets a unique jti & track so multiple people can safely stay logged into the same temporary/test account concurrently
       const token = signToken(
         {
           uid: row.id,
           rpName: row.rpName,
           jti: crypto.randomBytes(8).toString('hex'),
+          ...(applicantTrack ? { track: applicantTrack } : {}),
           iat: issuedAt,
           exp: issuedAt + TOKEN_TTL_MS,
         },
@@ -1646,8 +1724,9 @@ async function startServer() {
           rank: row.rank,
           station: row.station,
           role: effectiveRole,
-          org: normalizeUserOrg(userOrgs[row.id]),
+          org: userOrg,
           isTemporary,
+          ...(applicantTrack ? { applicantTrack } : {}),
           clockedIn: Boolean(row.clockedIn),
           clockedInAt: row.clockedInAt || '',
         },
@@ -2818,24 +2897,33 @@ async function startServer() {
     async (_req: AuthedRequest, res: Response) => {
       try {
         const store = await ensureStore();
-        const [rows, userOrgs, serviceNumbers, tempMap] = await Promise.all([
+        const [rows, userOrgs, serviceNumbers, tempMap, trackMap] = await Promise.all([
           store.listAllUsersOrderedByCreated(),
           loadUserOrgs(),
           loadUserServiceNumbers(),
           loadTemporaryAccountsMap(),
+          loadApplicantTracksMap(),
         ]);
         const activeRows = rows.filter((r) => !r.deletedAt);
-        const mapped = activeRows.map((r) => ({
-          id: r.id,
-          rpName: r.rpName,
-          serviceNumber: serviceNumbers[r.id] || '',
-          rank: r.rank,
-          station: r.station,
-          role: tempMap[r.id] ? ('user' as UserRole) : normalizeRole(r.role),
-          org: normalizeUserOrg(userOrgs[r.id]),
-          isTemporary: Boolean(tempMap[r.id]),
-          createdAt: r.createdAt,
-        }));
+        const mapped = activeRows.map((r) => {
+          const isTemp = Boolean(tempMap[r.id]);
+          const uOrg = normalizeUserOrg(userOrgs[r.id]);
+          const applicantTrack: ApplicantTrack | undefined = isTemp
+            ? trackMap[r.id] || (uOrg === 'ukk' ? 'rettungsdienst' : 'dual')
+            : undefined;
+          return {
+            id: r.id,
+            rpName: r.rpName,
+            serviceNumber: serviceNumbers[r.id] || '',
+            rank: r.rank,
+            station: r.station,
+            role: isTemp ? ('user' as UserRole) : normalizeRole(r.role),
+            org: uOrg,
+            isTemporary: isTemp,
+            ...(applicantTrack ? { applicantTrack } : {}),
+            createdAt: r.createdAt,
+          };
+        });
         res.json({
           temporaryAccounts: mapped.filter((u) => u.isTemporary),
           regularAccounts: mapped.filter((u) => !u.isTemporary),
@@ -2885,7 +2973,7 @@ async function startServer() {
         const nextRank =
           typeof body.rank === 'string'
             ? body.rank.trim().slice(0, 48)
-            : target.rank === 'Bewerber (Einstellungstest)'
+            : target.rank.startsWith('Bewerber (')
             ? ''
             : target.rank;
         const nextStation =
@@ -2903,6 +2991,7 @@ async function startServer() {
         await saveUserOrg(targetId, nextOrg);
         await saveUserServiceNumber(targetId, serviceNumber);
         await setUserTemporaryFlag(targetId, false);
+        await saveUserApplicantTrack(targetId, null);
 
         broadcastEvent({ type: 'users:updated' });
 
@@ -6619,6 +6708,223 @@ async function startServer() {
   );
 
   // ============================================================
+  // Gemeinsame ToDo-Liste für Sachgebiet 1, 2 & 3
+  // ============================================================
+
+  type TodoDepartment = 'sg1' | 'sg2' | 'sg3';
+  interface SgTodoItem {
+    id: string;
+    department: TodoDepartment;
+    title: string;
+    priority: 'normal' | 'high';
+    done: boolean;
+    createdById: string;
+    createdByName: string;
+    createdAt: string;
+    completedByName?: string;
+    completedAt?: string;
+  }
+
+  const parseTodoDepartment = (raw: unknown): TodoDepartment | null =>
+    raw === 'sg1' || raw === 'sg2' || raw === 'sg3' ? raw : null;
+
+  const canManageTodoDepartment = (role: UserRole, dept: TodoDepartment): boolean => {
+    if (isAdminOrHigher(role)) return true;
+    return role === dept;
+  };
+
+  let sgTodosWriteQueue: Promise<void> = Promise.resolve();
+  const withSgTodosLock = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const prev = sgTodosWriteQueue;
+    let release!: () => void;
+    sgTodosWriteQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
+  const loadSgTodos = async (): Promise<SgTodoItem[]> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(SG_TODOS_META_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((it): it is SgTodoItem => {
+          if (!it || typeof it !== 'object') return false;
+          const obj = it as Record<string, unknown>;
+          return (
+            typeof obj.id === 'string' &&
+            parseTodoDepartment(obj.department) !== null &&
+            typeof obj.title === 'string' &&
+            obj.title.trim().length > 0
+          );
+        })
+        .slice(0, 300);
+    } catch {
+      return [];
+    }
+  };
+
+  const saveSgTodos = async (items: SgTodoItem[]) => {
+    const store = await ensureStore();
+    await store.setMeta(SG_TODOS_META_KEY, JSON.stringify(items.slice(0, 300)));
+    broadcastEvent({ type: 'sg_todos:updated' });
+  };
+
+  app.get('/api/sg-todos', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const items = await loadSgTodos();
+      res.json({ items });
+    } catch (error) {
+      console.error('SG todos load error:', error);
+      res.status(500).json({ error: 'ToDo-Liste konnte nicht geladen werden.' });
+    }
+  });
+
+  app.post('/api/sg-todos', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const department = parseTodoDepartment(body.department);
+      if (!department) {
+        res.status(400).json({ error: 'Ungültiges Sachgebiet (erlaubt: sg1, sg2, sg3).' });
+        return;
+      }
+      if (!canManageTodoDepartment(req.rpUser!.role, department)) {
+        res.status(403).json({
+          error: `Nur Mitarbeiter von ${department.toUpperCase()} sowie Administratoren/Leitung können hier Aufgaben anlegen.`,
+        });
+        return;
+      }
+      const title =
+        typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+      if (title.length < 2) {
+        res.status(400).json({ error: 'Bitte einen kurzen Aufgabentitel eingeben.' });
+        return;
+      }
+      const priority = body.priority === 'high' ? 'high' : 'normal';
+      const entry: SgTodoItem = {
+        id: `todo_${crypto.randomBytes(6).toString('hex')}`,
+        department,
+        title,
+        priority,
+        done: false,
+        createdById: req.rpUser!.id,
+        createdByName: req.rpUser!.rpName,
+        createdAt: new Date().toISOString(),
+      };
+      const items = await withSgTodosLock(async () => {
+        const current = await loadSgTodos();
+        current.unshift(entry);
+        await saveSgTodos(current);
+        return current;
+      });
+      res.status(201).json({ item: entry, items });
+    } catch (error) {
+      console.error('SG todos create error:', error);
+      res.status(500).json({ error: 'Aufgabe konnte nicht angelegt werden.' });
+    }
+  });
+
+  app.patch('/api/sg-todos/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const todoId = String(req.params.id || '').trim();
+      const body = (req.body || {}) as Record<string, unknown>;
+      let notFound = false;
+      let forbiddenDept: TodoDepartment | null = null;
+      const items = await withSgTodosLock(async () => {
+        const current = await loadSgTodos();
+        const item = current.find((it) => it.id === todoId);
+        if (!item) {
+          notFound = true;
+          return current;
+        }
+        if (!canManageTodoDepartment(req.rpUser!.role, item.department)) {
+          forbiddenDept = item.department;
+          return current;
+        }
+        if (typeof body.done === 'boolean') {
+          item.done = body.done;
+          if (body.done) {
+            item.completedByName = req.rpUser!.rpName;
+            item.completedAt = new Date().toISOString();
+          } else {
+            delete item.completedByName;
+            delete item.completedAt;
+          }
+        }
+        if (typeof body.title === 'string') {
+          const nextTitle = body.title.replace(/\s+/g, ' ').trim().slice(0, 180);
+          if (nextTitle.length >= 2) item.title = nextTitle;
+        }
+        if (body.priority === 'normal' || body.priority === 'high') {
+          item.priority = body.priority;
+        }
+        await saveSgTodos(current);
+        return current;
+      });
+      if (notFound) {
+        res.status(404).json({ error: 'Aufgabe nicht gefunden.' });
+        return;
+      }
+      if (forbiddenDept) {
+        res.status(403).json({
+          error: `Nur Mitarbeiter von ${String(forbiddenDept).toUpperCase()} sowie Administratoren/Leitung können diese Aufgabe bearbeiten.`,
+        });
+        return;
+      }
+      res.json({ items });
+    } catch (error) {
+      console.error('SG todos update error:', error);
+      res.status(500).json({ error: 'Aufgabe konnte nicht aktualisiert werden.' });
+    }
+  });
+
+  app.delete('/api/sg-todos/:id', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const todoId = String(req.params.id || '').trim();
+      let notFound = false;
+      let forbiddenDept: TodoDepartment | null = null;
+      const items = await withSgTodosLock(async () => {
+        const current = await loadSgTodos();
+        const idx = current.findIndex((it) => it.id === todoId);
+        if (idx === -1) {
+          notFound = true;
+          return current;
+        }
+        const target = current[idx];
+        if (!canManageTodoDepartment(req.rpUser!.role, target.department)) {
+          forbiddenDept = target.department;
+          return current;
+        }
+        current.splice(idx, 1);
+        await saveSgTodos(current);
+        return current;
+      });
+      if (notFound) {
+        res.status(404).json({ error: 'Aufgabe nicht gefunden.' });
+        return;
+      }
+      if (forbiddenDept) {
+        res.status(403).json({
+          error: `Nur Mitarbeiter von ${String(forbiddenDept).toUpperCase()} sowie Administratoren/Leitung können diese Aufgabe löschen.`,
+        });
+        return;
+      }
+      res.json({ ok: true, items });
+    } catch (error) {
+      console.error('SG todos delete error:', error);
+      res.status(500).json({ error: 'Aufgabe konnte nicht gelöscht werden.' });
+    }
+  });
+
+  // ============================================================
   // Prüfungen & Auswertung (Abnahme für alle, Auswertung nur Admin & SG 1)
   // ============================================================
 
@@ -6647,21 +6953,39 @@ async function startServer() {
           let changed = false;
           const normalized = parsed.map((ex) => {
             if (isApplicantExamDef(ex)) {
+              const expectedTrack = getApplicantExamTrack(ex) || 'dual';
               const needsCleanup =
                 !ex.isApplicantExam ||
                 ex.deliveryMode !== 'native' ||
+                ex.applicantTrack !== expectedTrack ||
                 Boolean(ex.googleFormUrl);
               if (needsCleanup) {
                 changed = true;
                 const { googleFormUrl: _removedUrl, ...rest } = ex;
                 void _removedUrl;
-                return { ...rest, isApplicantExam: true, deliveryMode: 'native' as const };
+                return {
+                  ...rest,
+                  isApplicantExam: true,
+                  applicantTrack: expectedTrack,
+                  deliveryMode: 'native' as const,
+                };
               }
             }
             return ex;
           });
-          if (!normalized.some((ex) => isApplicantExamDef(ex))) {
+          if (!normalized.some((ex) => ex.id === APPLICANT_EXAM_ID || getApplicantExamTrack(ex) === 'dual')) {
             normalized.unshift(createDefaultApplicantExam());
+            changed = true;
+          }
+          if (!normalized.some((ex) => ex.id === APPLICANT_EXAM_RD_ID || getApplicantExamTrack(ex) === 'rettungsdienst')) {
+            const bfIdx = normalized.findIndex(
+              (ex) => ex.id === APPLICANT_EXAM_ID || getApplicantExamTrack(ex) === 'dual'
+            );
+            if (bfIdx >= 0) {
+              normalized.splice(bfIdx + 1, 0, createDefaultApplicantRdExam());
+            } else {
+              normalized.unshift(createDefaultApplicantRdExam());
+            }
             changed = true;
           }
           if (changed) {
@@ -7085,8 +7409,15 @@ async function startServer() {
     rpUser: AuthedRpUser
   ): ExamDefinition[] => {
     if (rpUser.isTemporary) {
+      const userTrack: ApplicantTrack =
+        rpUser.applicantTrack || (rpUser.org === 'ukk' ? 'rettungsdienst' : 'dual');
       return exams
-        .filter((e) => e.isActive && isApplicantExamDef(e))
+        .filter(
+          (e) =>
+            e.isActive &&
+            isApplicantExamDef(e) &&
+            getApplicantExamTrack(e) === userTrack
+        )
         .map(stripAnswerKeys);
     }
     if (hasSg1Access(rpUser.role)) {
@@ -7117,6 +7448,7 @@ async function startServer() {
           exams.filter((e) => isApplicantExamDef(e)).map((e) => e.id)
         );
         applicantExamIds.add(APPLICANT_EXAM_ID);
+        applicantExamIds.add(APPLICANT_EXAM_RD_ID);
         const applicantSubs = submissions.filter((s) => applicantExamIds.has(s.examId));
         const pendingCount = applicantSubs.filter((s) => s.status === 'submitted').length;
         const totalSubmittedCount = applicantSubs.length;
@@ -7268,6 +7600,7 @@ async function startServer() {
         }
         if (isApplicantExamDef(exam)) {
           exam.isApplicantExam = true;
+          exam.applicantTrack = getApplicantExamTrack(exam) || 'dual';
           exam.deliveryMode = 'native';
           delete exam.googleFormUrl;
         }
@@ -7318,11 +7651,19 @@ async function startServer() {
       const exams = await loadExams();
       const exam = exams.find((e) => e.id === examId);
       const isApplicantExam = isApplicantExamDef(exam);
-      if (req.rpUser!.isTemporary && !isApplicantExam) {
-        res.status(403).json({
-          error: 'Temporäre Bewerber-Konten können ausschließlich den Einstellungstest ablegen.',
-        });
-        return;
+      if (req.rpUser!.isTemporary) {
+        const userTrack: ApplicantTrack =
+          req.rpUser!.applicantTrack ||
+          (req.rpUser!.org === 'ukk' ? 'rettungsdienst' : 'dual');
+        if (!isApplicantExam || getApplicantExamTrack(exam) !== userTrack) {
+          res.status(403).json({
+            error:
+              userTrack === 'rettungsdienst'
+                ? 'Dieser temporäre Zugang ist ausschließlich für den Einstellungstest Rettungsdienst freigeschaltet.'
+                : 'Dieser temporäre Zugang ist ausschließlich für den Einstellungstest Berufsfeuerwehr Köln freigeschaltet.',
+          });
+          return;
+        }
       }
       const canPreviewClosed =
         hasSg1Access(req.rpUser!.role) ||
@@ -7510,6 +7851,7 @@ async function startServer() {
         exams.filter((e) => isApplicantExamDef(e)).map((e) => e.id)
       );
       applicantExamIds.add(APPLICANT_EXAM_ID);
+      applicantExamIds.add(APPLICANT_EXAM_RD_ID);
       const canSeeKeys = hasSg1Access(req.rpUser!.role);
       const own = submissions
         .filter((s) => {
@@ -7558,6 +7900,7 @@ async function startServer() {
           exams.filter((e) => isApplicantExamDef(e)).map((e) => e.id)
         );
         applicantExamIds.add(APPLICANT_EXAM_ID);
+        applicantExamIds.add(APPLICANT_EXAM_RD_ID);
         res.json({
           submissions: submissions.filter((s) => applicantExamIds.has(s.examId)),
         });
@@ -7585,7 +7928,7 @@ async function startServer() {
         const exams = await loadExams();
         const exam = exams.find((e) => e.id === submission.examId);
         const isApplicantSub =
-          isApplicantExamDef(exam) || submission.examId === APPLICANT_EXAM_ID;
+          isApplicantExamDef(exam) || isApplicantExamId(submission.examId);
         if (!hasSg1Access(req.rpUser!.role) && !isApplicantSub) {
           res.status(403).json({
             error:
@@ -7732,7 +8075,7 @@ async function startServer() {
         const targetSub = submissions[idx];
         const targetExam = exams.find((e) => e.id === targetSub.examId);
         const isApplicantSub =
-          isApplicantExamDef(targetExam) || targetSub.examId === APPLICANT_EXAM_ID;
+          isApplicantExamDef(targetExam) || isApplicantExamId(targetSub.examId);
         if (!hasSg1Access(req.rpUser!.role) && !isApplicantSub) {
           res.status(403).json({
             error:

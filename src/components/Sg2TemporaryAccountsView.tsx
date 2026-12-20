@@ -12,7 +12,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import type { UserOrg } from './RpLoginModal';
+import type { ApplicantTrack, UserOrg } from './RpLoginModal';
 
 interface Sg2AccountRow {
   id: string;
@@ -23,6 +23,7 @@ interface Sg2AccountRow {
   role: string;
   org: UserOrg;
   isTemporary: boolean;
+  applicantTrack?: ApplicantTrack;
   createdAt: string;
 }
 
@@ -121,16 +122,17 @@ export const Sg2TemporaryAccountsView: React.FC<Sg2TemporaryAccountsViewProps> =
     setConvertingId(acc.id);
     setConfirmRemoveId(null);
     setConvServiceNumber('');
-    setConvOrg(acc.org === 'ukk' ? 'ukk' : 'bf');
+    const isRd = acc.applicantTrack === 'rettungsdienst' || acc.org === 'ukk';
+    setConvOrg(isRd ? 'ukk' : 'bf');
     setConvRank(
-      acc.rank && acc.rank !== 'Bewerber (Einstellungstest)'
+      acc.rank && !acc.rank.startsWith('Bewerber (')
         ? acc.rank
-        : acc.org === 'ukk'
+        : isRd
         ? 'Rettungssanitäter'
         : 'Brandmeisteranwärter'
     );
     setConvStation(
-      acc.org === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'
+      isRd ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'
     );
     setError(null);
     setNotice(null);
@@ -364,7 +366,9 @@ export const Sg2TemporaryAccountsView: React.FC<Sg2TemporaryAccountsViewProps> =
                 const isConverting = convertingId === acc.id;
                 const isConfirmingRemove = confirmRemoveId === acc.id;
                 const isBusy = busyId === acc.id;
-                const isUkk = acc.org === 'ukk';
+                const isRdTrack =
+                  acc.applicantTrack === 'rettungsdienst' ||
+                  (!acc.applicantTrack && acc.org === 'ukk');
 
                 return (
                   <div key={acc.id} className="p-5 space-y-4">
@@ -379,17 +383,21 @@ export const Sg2TemporaryAccountsView: React.FC<Sg2TemporaryAccountsViewProps> =
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-medium ${
-                              isUkk
+                              isRdTrack
                                 ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
                                 : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
                             }`}
                           >
-                            {isUkk ? (
+                            {isRdTrack ? (
                               <HeartPulse className="w-3 h-3" />
                             ) : (
                               <Building2 className="w-3 h-3" />
                             )}
-                            <span>{isUkk ? 'UKK Köln' : 'BF Köln'}</span>
+                            <span>
+                              {isRdTrack
+                                ? 'Rettungsdienst Mitarbeiter'
+                                : 'Dualer Mitarbeiter'}
+                            </span>
                           </span>
                         </div>
                         <div className="text-xs text-slate-500">

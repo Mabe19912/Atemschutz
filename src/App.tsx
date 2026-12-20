@@ -78,7 +78,6 @@ import { FmePagerModal } from './components/FmePagerModal';
 import { HazmatDatabaseView } from './components/HazmatDatabaseView';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
-import { LiveEinsatzTickerBox } from './components/LiveEinsatzTickerBox';
 import { MiniChatWidget } from './components/MiniChatWidget';
 import { NewIncidentModal } from './components/NewIncidentModal';
 import { NotrufabfrageView, type TriageTransferPayload } from './components/NotrufabfrageView';
@@ -88,6 +87,7 @@ import { PressureCheckModal } from './components/PressureCheckModal';
 import { Sg1FilesView } from './components/Sg1FilesView';
 import { Sg1UpdateTickerBar, Sg1UpdateTickerView } from './components/Sg1UpdateTicker';
 import { Sg2TemporaryAccountsView } from './components/Sg2TemporaryAccountsView';
+import { SgTodoBoard } from './components/SgTodoBoard';
 import { SquadCard } from './components/SquadCard';
 import { StartPageView } from './components/StartPageView';
 import { TacticalMapView, createEmptyTacticalMap } from './components/TacticalMapView';
@@ -101,7 +101,6 @@ import {
   type VehicleStatus,
 } from './components/VehiclesView';
 import { WacheinteilungView } from './components/WacheinteilungView';
-import { WeltNewsBox } from './components/WeltNewsBox';
 import {
   UkkDepartmentScaffoldView,
   type UkkDepartmentKey,
@@ -508,6 +507,7 @@ export default function App() {
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [sg1FilesRefreshSignal, setSg1FilesRefreshSignal] = useState(0);
   const [sg1Ticker, setSg1Ticker] = useState<Sg1TickerState>({ items: [], updatedAt: '' });
+  const [sgTodosRefreshSignal, setSgTodosRefreshSignal] = useState(0);
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
@@ -1694,6 +1694,7 @@ export default function App() {
       | 'asu_state:updated'
       | 'sg1_files:updated'
       | 'sg1_ticker:updated'
+      | 'sg_todos:updated'
       | 'exams:updated'
       | 'exam_archive:updated'
   ) => {
@@ -1740,6 +1741,8 @@ export default function App() {
       if (hasSg1Access(rpUserRef.current?.role)) {
         void refreshSg1Ticker(rpToken);
       }
+    } else if (eventType === 'sg_todos:updated') {
+      setSgTodosRefreshSignal((n) => n + 1);
     } else if (eventType === 'exams:updated') {
       setExamsRefreshSignal((n) => n + 1);
       setExamArchiveRefreshSignal((n) => n + 1);
@@ -3871,18 +3874,41 @@ export default function App() {
   }
 
   if (rpUser?.isTemporary && rpToken) {
+    const isRdApplicant =
+      rpUser.applicantTrack === 'rettungsdienst' ||
+      (!rpUser.applicantTrack && rpUser.org === 'ukk');
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
         <FestiveTickerBanner />
         <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 z-30">
           <div className="max-w-5xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/35 flex items-center justify-center shrink-0">
-                <GraduationCap className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+              <div
+                className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                  isRdApplicant
+                    ? 'bg-rose-500/15 border-rose-500/35'
+                    : 'bg-sky-500/15 border-sky-500/35'
+                }`}
+              >
+                <GraduationCap
+                  className={`w-5 h-5 ${
+                    isRdApplicant
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-sky-600 dark:text-sky-400'
+                  }`}
+                />
               </div>
               <div className="min-w-0">
-                <div className="text-[11px] font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400">
-                  Temporärer Zugang · Einstellungstest
+                <div
+                  className={`text-[11px] font-mono uppercase tracking-wider ${
+                    isRdApplicant
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-sky-600 dark:text-sky-400'
+                  }`}
+                >
+                  {isRdApplicant
+                    ? 'Temporärer Zugang · Rettungsdienst Mitarbeiter'
+                    : 'Temporärer Zugang · Dualer Mitarbeiter'}
                 </div>
                 <div className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                   {rpUser.rpName}
@@ -3914,19 +3940,51 @@ export default function App() {
           </div>
         </header>
         <main className="flex-1 max-w-5xl w-full mx-auto px-5 py-6 space-y-5">
-          <div className="rounded-xl border border-sky-300 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35 px-4 py-3.5 flex flex-wrap items-start justify-between gap-3">
+          <div
+            className={`rounded-xl border px-4 py-3.5 flex flex-wrap items-start justify-between gap-3 ${
+              isRdApplicant
+                ? 'border-rose-300 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/35'
+                : 'border-sky-300 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35'
+            }`}
+          >
             <div className="space-y-1">
-              <div className="text-xs font-semibold text-sky-900 dark:text-sky-200">
-                Testzugang · Einstellungstest (Prüfungsmodul)
+              <div
+                className={`text-xs font-semibold ${
+                  isRdApplicant
+                    ? 'text-rose-900 dark:text-rose-200'
+                    : 'text-sky-900 dark:text-sky-200'
+                }`}
+              >
+                {isRdApplicant
+                  ? 'Rettungsdienst Mitarbeiter · Einstellungstest Rettungsdienst'
+                  : 'Dualer Mitarbeiter · Einstellungstest Berufsfeuerwehr Köln'}
               </div>
-              <p className="text-xs text-sky-800 dark:text-sky-300 leading-relaxed max-w-3xl">
-                Hier absolvierst du den Einstellungstest der Berufsfeuerwehr Köln direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> sowie deine <strong>Ticketnummer</strong> ein.
+              <p
+                className={`text-xs leading-relaxed max-w-3xl ${
+                  isRdApplicant
+                    ? 'text-rose-800 dark:text-rose-300'
+                    : 'text-sky-800 dark:text-sky-300'
+                }`}
+              >
+                {isRdApplicant ? (
+                  <>
+                    Hier absolvierst du den <strong>Einstellungstest Rettungsdienst</strong> direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> ein.
+                  </>
+                ) : (
+                  <>
+                    Hier absolvierst du den <strong>Einstellungstest der Berufsfeuerwehr Köln</strong> direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> sowie deine <strong>Ticketnummer</strong> ein.
+                  </>
+                )}
               </p>
             </div>
             <button
               type="button"
               onClick={() => void refreshCurrentRpUser(rpToken)}
-              className="px-3 py-1.5 rounded-lg border border-sky-400/60 bg-white dark:bg-slate-900 hover:bg-sky-100 dark:hover:bg-sky-900/40 text-xs font-medium text-sky-800 dark:text-sky-200 transition-colors shrink-0"
+              className={`px-3 py-1.5 rounded-lg border bg-white dark:bg-slate-900 text-xs font-medium transition-colors shrink-0 ${
+                isRdApplicant
+                  ? 'border-rose-400/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-800 dark:text-rose-200'
+                  : 'border-sky-400/60 hover:bg-sky-100 dark:hover:bg-sky-900/40 text-sky-800 dark:text-sky-200'
+              }`}
             >
               Freischaltung prüfen
             </button>
@@ -4574,26 +4632,19 @@ export default function App() {
             </div>
           )}
 
-          {/* Live-Ticker & Nachrichten bewusst nur auf den Startseiten, damit Arbeitsansichten ruhig bleiben */}
-          {activePortal === 'bf' && activeTab === 'home' && (
-            <div className="max-w-[1200px] w-full mx-auto px-6 grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
-              <LiveEinsatzTickerBox
-                dispatchAlarms={dispatchAlarms}
-                activeIncident={incident}
-                archive={archive}
-                activeSquadCount={activeSquads.length}
-                hasMayday={maydaySquads.length > 0}
-                onOpenLeitstelle={() => selectTab('dispatch')}
-                onOpenMonitor={() => selectTab('monitor')}
-              />
-              <WeltNewsBox />
-            </div>
-          )}
-          {activePortal === 'ukk' && ukkTab === 'ukk_home' && (
-            <div className="max-w-[1200px] w-full mx-auto px-6">
-              <WeltNewsBox />
-            </div>
-          )}
+          {/* Gemeinsame ToDo-Liste für Sachgebiet 1, 2 & 3 auf den Startseiten (ersetzt Welt-Nachrichten & Einsatzticker) */}
+          {rpToken &&
+            rpUser &&
+            ((activePortal === 'bf' && activeTab === 'home') ||
+              (activePortal === 'ukk' && ukkTab === 'ukk_home')) && (
+              <div className="max-w-[1200px] w-full mx-auto px-6">
+                <SgTodoBoard
+                  rpToken={rpToken}
+                  rpUser={rpUser}
+                  refreshSignal={sgTodosRefreshSignal}
+                />
+              </div>
+            )}
         </div>
 
         {/* Main Content Viewport */}

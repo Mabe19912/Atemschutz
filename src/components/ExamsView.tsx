@@ -25,11 +25,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  APPLICANT_EXAM_ID,
+  getApplicantExamTrack,
   hasApplicantReviewAccess,
   hasExamArchiveAccess,
   hasSg1Access,
   isApplicantExamDef,
+  isApplicantExamId,
   type ExamDefinition,
   type ExamDeliveryMode,
   type ExamQuestion,
@@ -813,8 +814,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       const q = cleanedQuestions[i];
       if (q.type === 'single_choice' || q.type === 'multiple_choice') {
         const nonEmptyOpts = q.options || [];
-        if (nonEmptyOpts.length < 2) {
-          setError(`Frage ${i + 1} benötigt mindestens 2 ausgefüllte Antwortoptionen.`);
+        const minOpts = q.maxPoints === 0 ? 1 : 2;
+        if (nonEmptyOpts.length < minOpts) {
+          setError(
+            minOpts === 1
+              ? `Frage ${i + 1} benötigt mindestens 1 ausgefüllte Antwortoption.`
+              : `Frage ${i + 1} benötigt mindestens 2 ausgefüllte Antwortoptionen.`
+          );
           return;
         }
         if (q.type === 'multiple_choice' && (!q.correctOptionIndices || q.correctOptionIndices.length === 0)) {
@@ -887,7 +893,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       isApplicantScope
         ? allSubmissions.filter(
             (s) =>
-              s.examId === APPLICANT_EXAM_ID ||
+              isApplicantExamId(s.examId) ||
               isApplicantExamDef(exams.find((e) => e.id === s.examId))
           )
         : allSubmissions,
@@ -1699,7 +1705,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       </div>
                       {isGraded && sub.graderComment && (
                         <p className="mt-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
-                          Prüfer-Rückmeldung ({sub.gradedByName || (sub.examId === APPLICANT_EXAM_ID ? 'SG 1–3 BF' : 'SG 1 BF')}): {sub.graderComment}
+                          Prüfer-Rückmeldung ({sub.gradedByName || (isApplicantExamId(sub.examId) ? 'SG 1–3 BF' : 'SG 1 BF')}): {sub.graderComment}
                         </p>
                       )}
                     </div>
@@ -2007,8 +2013,16 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-slate-900 dark:text-white">{exam.title}</span>
                       {isProtectedApplicantExam && (
-                        <span className="rounded border border-sky-400/50 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800 dark:text-sky-200">
-                          BEWERBER · TEMPORÄRER ZUGANG
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                            getApplicantExamTrack(exam) === 'rettungsdienst'
+                              ? 'border-rose-400/50 bg-rose-500/15 text-rose-800 dark:text-rose-200'
+                              : 'border-sky-400/50 bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                          }`}
+                        >
+                          {getApplicantExamTrack(exam) === 'rettungsdienst'
+                            ? 'RETTUNGSDIENST MITARBEITER · TEMPORÄR'
+                            : 'DUALER MITARBEITER · TEMPORÄR'}
                         </span>
                       )}
                       {exam.subtitle && (
@@ -2560,14 +2574,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4">
               <div>
                 <h3 className="font-['Outfit'] text-lg font-bold text-slate-900 dark:text-white">
-                  {editingExamId === APPLICANT_EXAM_ID || isApplicantScope
+                  {isApplicantExamId(editingExamId) || isApplicantScope
                     ? 'Einstellungstest · Prüfungsmodul bearbeiten'
                     : editingExamId
                     ? 'Prüfung, Antworten & Punkte bearbeiten'
                     : 'Prüfung erstellen oder aus Google Forms einfügen'}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {editingExamId === APPLICANT_EXAM_ID || isApplicantScope
+                  {isApplicantExamId(editingExamId) || isApplicantScope
                     ? 'Fragen, Einzel- oder Mehrfachantworten, Punktzahlen, Zeitlimit und Bestehensgrenze direkt im Prüfungsmodul anpassen (SG 1–3 BF & Superadmin/Leitung)'
                     : editingExamId
                     ? 'Fragen, Einzel- oder Mehrfachantworten, eigene Punktzahlen und Bestehensgrenze flexibel anpassen'
@@ -2591,7 +2605,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               className="flex-1 overflow-y-auto px-6 py-5 space-y-5"
             >
               {/* Google Forms Import-Bereich (nur für SG 1 / Admin bei regulären Prüfungen) */}
-              {canManageAllExams && !isApplicantScope && editingExamId !== APPLICANT_EXAM_ID && (
+              {canManageAllExams && !isApplicantScope && !isApplicantExamId(editingExamId) && (
                 <div className="rounded-xl border border-sky-300 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/25 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-semibold text-sky-800 dark:text-sky-200">

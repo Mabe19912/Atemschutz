@@ -325,7 +325,14 @@ export interface ExamQuestion {
 
 export type ExamDeliveryMode = 'native' | 'google_form';
 
+export type ApplicantTrack = 'dual' | 'rettungsdienst';
+
 export const APPLICANT_EXAM_ID = 'exam_einstellungstest_bf_koeln';
+export const APPLICANT_EXAM_RD_ID = 'exam_einstellungstest_rd_koeln';
+
+export function isApplicantExamId(examId?: string | null): boolean {
+  return examId === APPLICANT_EXAM_ID || examId === APPLICANT_EXAM_RD_ID;
+}
 
 export interface ExamDefinition {
   id: string;
@@ -335,8 +342,10 @@ export interface ExamDefinition {
   durationMinutes: number;
   passPercentage: number;
   isActive: boolean;
-  /** Marks the dedicated applicant entrance test (sole exam visible to temporary accounts, editable/gradable by SG 1-3 + Admin/Superadmin) */
+  /** Marks the dedicated applicant entrance tests (sole exams visible to temporary accounts, editable/gradable by SG 1-3 + Admin/Superadmin) */
   isApplicantExam?: boolean;
+  /** Distinguishes temporary applicant track: Dualer Mitarbeiter (BF) vs. Rettungsdienst Mitarbeiter (RD) */
+  applicantTrack?: ApplicantTrack;
   deliveryMode?: ExamDeliveryMode;
   googleFormUrl?: string;
   questions: ExamQuestion[];
@@ -347,7 +356,15 @@ export interface ExamDefinition {
 
 export function isApplicantExamDef(exam?: Partial<ExamDefinition> | null): boolean {
   if (!exam) return false;
-  return Boolean(exam.isApplicantExam || exam.id === APPLICANT_EXAM_ID);
+  return Boolean(exam.isApplicantExam || isApplicantExamId(exam.id));
+}
+
+export function getApplicantExamTrack(exam?: Partial<ExamDefinition> | null): ApplicantTrack | null {
+  if (!exam || !isApplicantExamDef(exam)) return null;
+  if (exam.applicantTrack === 'rettungsdienst' || exam.id === APPLICANT_EXAM_RD_ID) {
+    return 'rettungsdienst';
+  }
+  return 'dual';
 }
 
 export interface ExamAnswerRecord {
@@ -396,13 +413,14 @@ export function createDefaultApplicantExam(): ExamDefinition {
   return {
     id: APPLICANT_EXAM_ID,
     title: 'Einstellungstest Berufsfeuerwehr Köln',
-    subtitle: 'Sachgebiet 2 · Personalverwaltung (Bewerber-Einstellungstest)',
+    subtitle: 'Dualer Mitarbeiter · Berufsfeuerwehr Köln',
     description:
-      'Für die Teilnahme sind keine Vorkenntnisse erforderlich. 15 Fragen · 20 Punkte · Bestanden ab 16 Punkten (80 %). Nach der Abgabe wird dein Test durch SG 1–3 BF bzw. die Leitung ausgewertet und im Anschluss dein Konto freigeschaltet.',
+      'Für Duale Mitarbeiter (Feuerwehr & Rettungsdienst). Keine Vorkenntnisse erforderlich. 15 Fragen · 20 Punkte · Bestanden ab 16 Punkten (80 %). Nach der Abgabe wird dein Test durch SG 1–3 BF bzw. die Leitung ausgewertet und im Anschluss dein Konto freigeschaltet.',
     durationMinutes: 30,
     passPercentage: 80,
     isActive: true,
     isApplicantExam: true,
+    applicantTrack: 'dual',
     deliveryMode: 'native',
     createdByName: 'Sachgebiet 2 · Personalverwaltung',
     createdAt: now,
@@ -656,10 +674,273 @@ export function createDefaultApplicantExam(): ExamDefinition {
   };
 }
 
+export function createDefaultApplicantRdExam(): ExamDefinition {
+  const now = new Date().toISOString();
+  return {
+    id: APPLICANT_EXAM_RD_ID,
+    title: 'Einstellungstest Rettungsdienst',
+    subtitle: 'Rettungsdienst Mitarbeiter · Rettungsdienst Köln',
+    description:
+      'Einstellungstest für Rettungsdienst Mitarbeiter. Bitte beantworte alle Fragen eigenständig und gewissenhaft. Nach der Abgabe wird dein Test durch SG 1–3 BF bzw. die Leitung ausgewertet und im Anschluss dein Konto freigeschaltet.',
+    durationMinutes: 45,
+    passPercentage: 75,
+    isActive: true,
+    isApplicantExam: true,
+    applicantTrack: 'rettungsdienst',
+    deliveryMode: 'native',
+    createdByName: 'Sachgebiet 2 · Personalverwaltung',
+    createdAt: now,
+    updatedAt: now,
+    questions: [
+      {
+        id: 'rd_id_name',
+        prompt: 'Vor und Nachname',
+        type: 'short_text',
+        required: true,
+        maxPoints: 0,
+        isIdentifierField: true,
+      },
+      {
+        id: 'rd_q1',
+        prompt: 'Was bedeutet das C im XABCDE-Schema?',
+        type: 'short_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer:
+          'Circulation / Kreislauf (Kreislaufbeurteilung, Puls, Blutdruck, Rekapillarisierungszeit, Schockzeichen)',
+      },
+      {
+        id: 'rd_q2',
+        prompt: 'Was bedeutet RTW ausgeschrieben?',
+        type: 'short_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer: 'Rettungswagen (auch Rettungstransportwagen)',
+      },
+      {
+        id: 'rd_q3',
+        prompt: 'Nenne mir alle 5 Exitus Regeln',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 5,
+        options: [
+          'Großer Durchschuss im Kopf',
+          'Großer Steckschuss im Kopf',
+          'Großes Ballistisches Trauma am Kopf',
+          'Große Quetschverletzung am Kopf',
+          'Große Fraktur am Kopf',
+          'Jegliche Avulsion am Kopf',
+          'Großer Durchschuss im Brustkorb',
+          '3 oder mehr Avulsionen am Körper',
+          'Reanimationsmaßnahmen über 10min ohne Lebenszeichen',
+        ],
+        correctOptionIndices: [0, 5, 6, 7, 8],
+        sampleAnswer:
+          'Standard-Vorbelegung (5 Exitus-Regeln) – bitte ggf. in „Einstellungstest bearbeiten“ an die aktuelle RD-SOP Köln anpassen.',
+      },
+      {
+        id: 'rd_q4',
+        prompt: 'Mit welchem Medizinischen Gerät kann man die Herzaktivitäten prüfen?',
+        type: 'long_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer: 'EKG (Elektrokardiogramm / EKG-Monitor)',
+      },
+      {
+        id: 'rd_q5',
+        prompt: 'Welche Maßnahme wird zuerst Priorisiert?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['Wundversorgung', 'Zugang', 'EKG Kleben'],
+        correctOptionIndex: 0,
+        sampleAnswer: 'Wundversorgung',
+      },
+      {
+        id: 'rd_q6',
+        prompt: 'Was ist ein Defibrillator?',
+        type: 'long_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer:
+          'Medizinisches Gerät zur Abgabe kontrollierter Stromstöße bei lebensbedrohlichen Herzrhythmusstörungen (z. B. Kammerflimmern).',
+      },
+      {
+        id: 'rd_q7',
+        prompt: 'Warum sollte man im Rettungsdienst einmal Handschuhe tragen?',
+        type: 'long_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer:
+          'Zum Eigen- und Patientenschutz (Hygiene, Infektionsschutz, Schutz vor Kontakt mit Blut, Körperflüssigkeiten und Keimen).',
+      },
+      {
+        id: 'rd_q8',
+        prompt: 'Was bedeutet Asystolie?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['Keine Herzaktivität', 'Normale Herzaktivität', 'Erhöhte Herzaktivität'],
+        correctOptionIndex: 0,
+        sampleAnswer: 'Keine Herzaktivität',
+      },
+      {
+        id: 'rd_q9',
+        prompt: 'Was bedeutet das „A“ im ABCDE-Schema?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['Atmung', 'Atemweg', 'Allgemeinzustand'],
+        correctOptionIndices: [1],
+        sampleAnswer: 'Atemweg (Airway)',
+      },
+      {
+        id: 'rd_q10',
+        prompt: 'Was bedeutet HLW?',
+        type: 'short_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer: 'Herz-Lungen-Wiederbelebung',
+      },
+      {
+        id: 'rd_q11',
+        prompt: 'Was ist die wichtigste Regel bei einem Rettungseinsatz?',
+        type: 'short_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer: 'Eigenschutz geht immer vor!',
+      },
+      {
+        id: 'rd_q12',
+        prompt: 'Was ist bei Verdacht auf eine Wirbelsäulenverletzung sinnvoll?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Person unnötig bewegen',
+          'Die Person möglichst ruhig halten',
+          'Die Person zum Aufstehen auffordern',
+        ],
+        correctOptionIndices: [1],
+        sampleAnswer: 'Die Person möglichst ruhig halten',
+      },
+      {
+        id: 'rd_q13',
+        prompt:
+          'Ein Patient ist stark alkoholisiert und wird ihnen gegenüber aggressiv. Was reagieren Sie?',
+        type: 'long_text',
+        required: true,
+        maxPoints: 2,
+        sampleAnswer:
+          'Eigenschutz wahren, Abstand halten, ruhig und deeskalierend kommunizieren, ggf. Rückzug und Polizei über die Leitstelle nachfordern.',
+      },
+      {
+        id: 'rd_q14',
+        prompt: 'Wofür kann die Schmerzskala von 0 bis 10 verwendet werden?',
+        type: 'long_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer:
+          'Zur Einschätzung und Dokumentation der subjektiven Schmerzstärke (0 = keine Schmerzen, 10 = stärkste vorstellbare Schmerzen) sowie zur Verlaufskontrolle.',
+      },
+      {
+        id: 'rd_q15',
+        prompt: 'Was sollte bei einer Patientenübergabe weitergegeben werden?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Beobachtungen, Beschwerden und wichtige Veränderungen',
+          'Ausschließlich die eigene Vermutung zur Diagnose',
+          'Nur der Name der betroffenen Person',
+        ],
+        correctOptionIndices: [0],
+        sampleAnswer: 'Beobachtungen, Beschwerden und wichtige Veränderungen',
+      },
+      {
+        id: 'rd_q16',
+        prompt: 'Für was steht der Statuscode 2?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Über Funk Einsatz Bereit',
+          'Auf Einsatz Anfahrt',
+          'Über Wache Einsatz Bereit',
+        ],
+        correctOptionIndex: 2,
+        sampleAnswer: 'Über Wache Einsatz Bereit',
+      },
+      {
+        id: 'rd_q17',
+        prompt: 'Für was steht der Statuscode 4?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['Auf Einsatzfahrt', 'An Einsatzstelle angekommen', 'Sprechwunsch'],
+        correctOptionIndex: 1,
+        sampleAnswer: 'An Einsatzstelle angekommen',
+      },
+      {
+        id: 'rd_q18',
+        prompt: 'Für was steht der Statuscode 6?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Patient aufgenommen zum UKK',
+          'Sprechwunsch',
+          'Nicht Einsatz Bereit',
+        ],
+        correctOptionIndex: 2,
+        sampleAnswer: 'Nicht Einsatz Bereit',
+      },
+      {
+        id: 'rd_q19',
+        prompt: 'Nenne mir den Optimal Entlassungs Blutdruck wert in Köln',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['105/70', '120/80', '90/60', '110/70'],
+        correctOptionIndex: 1,
+        sampleAnswer: '120/80',
+      },
+      {
+        id: 'rd_q20',
+        prompt: 'Was tust du, wenn du bei einer Maßnahme unsicher bist?',
+        type: 'long_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer:
+          'Keine riskanten Maßnahmen eigenmächtig durchführen, Rücksprache mit Kollegen, Vorgesetzten oder Notarzt/Klinik halten und ggf. Unterstützung anfordern.',
+      },
+      {
+        id: 'rd_q21',
+        prompt: 'Was bedeutet „Atemnot“?',
+        type: 'long_text',
+        required: true,
+        maxPoints: 1,
+        sampleAnswer:
+          'Subjektives Gefühl, nicht genügend Luft zu bekommen / erschwerte Atmung (Dyspnoe).',
+      },
+      {
+        id: 'rd_q22',
+        prompt: 'Bist du Sicher das du Abgeben möchtest?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 0,
+        options: ['Ja'],
+        correctOptionIndex: 0,
+      },
+    ],
+  };
+}
+
 export function createDefaultExams(): ExamDefinition[] {
   const now = new Date().toISOString();
   return [
     createDefaultApplicantExam(),
+    createDefaultApplicantRdExam(),
     {
       id: 'exam_bf_b4_zugfuehrer',
       title: 'Prüfung Zugführer',
