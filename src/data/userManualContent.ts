@@ -102,7 +102,7 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
     highlights: [
       'Alle Rechte eines Mitarbeiters',
       'Temporäre Einstellungstest-Konten in vollwertige Mitarbeiterkonten umwandeln & Dienstnummern pflegen',
-      'Beförderungsurkunden erstellen & als PDF/PNG exportieren',
+      'Beförderungs- & Verleihungsurkunden (besondere Leistungen) erstellen & als PDF/PNG exportieren',
       'Verdienstabzeichen (Bronze, Silber, Gold) ausstellen',
       'Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) mit Unterschrift erstellen',
     ],
@@ -571,18 +571,18 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
       },
       {
         id: 'sg2-generatoren',
-        title: 'Beförderungsurkunden, Verdienstabzeichen & Zulassungen (SG 2 BF)',
+        title: 'Beförderungs-, Verleihungsurkunden, Verdienstabzeichen & Zulassungen (SG 2 BF)',
         whereToFind: 'Rechte Seitenleiste (BF) → SG 2 BF',
         whoCanUse: 'Inhaber, Superadmin, Admin & Mitarbeiter SG 2 BF',
         summary:
-          'Drei spezialisierte Urkunden-Generatoren für Beförderungen, Verdienstkreuze (Bronze/Silber/Gold) und Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) inkl. Unterschriftsfeld.',
+          'Vier spezialisierte Urkunden-Generatoren für Beförderungen, Verleihungsurkunden (besondere Leistungen), Verdienstkreuze (Bronze/Silber/Gold) und Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) inkl. Unterschriftsfeld.',
         steps: [
           'Öffne den gewünschten Generator unter SG 2 BF.',
-          'Wähle einen Mitarbeiter aus der Schnellauswahl oder trage Name, Dienstgrad und Datum frei ein.',
+          'Wähle einen Mitarbeiter aus der Schnellauswahl oder trage Name, Auszeichnung/Dienstgrad und Datum frei ein.',
           'Lade die fertige Urkunde mit einem Klick als DIN-A4-PDF oder PNG herunter.',
         ],
         accessCheck: 'sg2',
-        jumpTarget: { portal: 'bf', tab: 'befoerderungsurkunden', label: 'Beförderungsurkunden öffnen' },
+        jumpTarget: { portal: 'bf', tab: 'verleihungsurkunden', label: 'Verleihungsurkunden öffnen' },
       },
     ],
   },
@@ -709,6 +709,10 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
   },
   befoerderungsurkunden: {
     summary: 'SG 2 BF Generator für offizielle Beförderungsurkunden inkl. PDF- & PNG-Download.',
+    manualChapterId: 'sg2-personal',
+  },
+  verleihungsurkunden: {
+    summary: 'SG 2 BF Generator für Verleihungsurkunden (Auszeichnung für besondere Leistungen) inkl. PDF- & PNG-Download.',
     manualChapterId: 'sg2-personal',
   },
   verdienstabzeichen: {

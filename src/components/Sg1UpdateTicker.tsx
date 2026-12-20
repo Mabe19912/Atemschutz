@@ -63,6 +63,14 @@ const CATEGORY_META: Record<Sg1TickerCategory, CategoryMeta> = {
   },
 };
 
+const MAX_LIVE_SG1_TICKER_ITEMS = 4;
+
+function shortenSg1Message(text: string, maxLen = 110): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 function formatTickerDateTime(iso: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return '—';
@@ -92,7 +100,7 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
   onOpenManager,
 }) => {
   const activeItems = useMemo(
-    () => ticker.items.filter((it) => it.isActive),
+    () => ticker.items.filter((it) => it.isActive).slice(0, MAX_LIVE_SG1_TICKER_ITEMS),
     [ticker.items]
   );
 
@@ -218,10 +226,10 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
               >
                 {currentItem.title && (
                   <strong className="font-semibold text-slate-950 dark:text-white mr-1.5">
-                    {currentItem.title}:
+                    {shortenSg1Message(currentItem.title, 42)}:
                   </strong>
                 )}
-                <span>{currentItem.message}</span>
+                <span>{shortenSg1Message(currentItem.message, 110)}</span>
                 <span className="ml-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
                   · {currentItem.authorName} ({formatTickerDateTime(currentItem.createdAt)})
                 </span>
@@ -415,9 +423,11 @@ export const Sg1UpdateTickerBar: React.FC<Sg1UpdateTickerBarProps> = ({
                         <Pin className="inline w-3 h-3 text-amber-500 mr-1 -mt-0.5" />
                       )}
                       {item.title && (
-                        <strong className="font-semibold mr-1.5">{item.title}:</strong>
+                        <strong className="font-semibold mr-1.5">
+                          {shortenSg1Message(item.title, 48)}:
+                        </strong>
                       )}
-                      <span>{item.message}</span>
+                      <span>{shortenSg1Message(item.message, 140)}</span>
                     </div>
                     <div className="mt-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400">
                       {item.authorRank ? `${item.authorRank} ` : ''}

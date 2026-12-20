@@ -18,6 +18,14 @@ interface WeltNewsPayload {
   items: WeltNewsItem[];
 }
 
+const MAX_NEWS_MESSAGES = 4;
+
+function shortenHeadline(title: string, maxLen = 72): string {
+  const clean = title.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 function formatNewsTime(iso: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return '';
@@ -63,7 +71,8 @@ export const WeltNewsBox: React.FC<{ className?: string }> = ({ className = '' }
     return () => window.clearInterval(intervalId);
   }, [loadNews]);
 
-  const visibleItems = news ? news.items.slice(0, expanded ? 10 : 2) : [];
+  const cappedItems = news ? news.items.slice(0, MAX_NEWS_MESSAGES) : [];
+  const visibleItems = cappedItems.slice(0, expanded ? MAX_NEWS_MESSAGES : 2);
 
   return (
     <aside
@@ -94,19 +103,21 @@ export const WeltNewsBox: React.FC<{ className?: string }> = ({ className = '' }
           >
             <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            title={expanded ? 'Weniger Meldungen anzeigen' : 'Alle Meldungen anzeigen'}
-            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:text-sky-100 hover:text-slate-950 dark:hover:text-white hover:bg-white/10 transition-colors"
-          >
-            <span>{expanded ? 'Weniger' : 'Mehr'}</span>
-            {expanded ? (
-              <ChevronUp className="w-3 h-3" />
-            ) : (
-              <ChevronDown className="w-3 h-3" />
-            )}
-          </button>
+          {cappedItems.length > 2 && (
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              title={expanded ? 'Weniger Meldungen anzeigen' : 'Alle 4 Kurzmeldungen anzeigen'}
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:text-sky-100 hover:text-slate-950 dark:hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <span>{expanded ? 'Weniger' : `Mehr (${cappedItems.length})`}</span>
+              {expanded ? (
+                <ChevronUp className="w-3 h-3" />
+              ) : (
+                <ChevronDown className="w-3 h-3" />
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -160,8 +171,11 @@ export const WeltNewsBox: React.FC<{ className?: string }> = ({ className = '' }
                         </span>
                       )}
                     </div>
-                    <p className="text-xs font-medium text-slate-900 dark:text-slate-100 group-hover:text-sky-300 leading-snug truncate transition-colors">
-                      {item.title}
+                    <p
+                      className="text-xs font-medium text-slate-900 dark:text-slate-100 group-hover:text-sky-300 leading-snug truncate transition-colors"
+                      title={item.title}
+                    >
+                      {shortenHeadline(item.title, 72)}
                     </p>
                   </div>
                   <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-sky-300 shrink-0 mt-1 transition-colors" />

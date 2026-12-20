@@ -35,6 +35,14 @@ interface TickerEntry {
   targetTab: 'dispatch' | 'monitor';
 }
 
+const MAX_TICKER_MESSAGES = 4;
+
+function shortenTickerText(text: string, maxLen: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 function formatTickerTime(iso: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return '--:--';
@@ -149,7 +157,7 @@ export const LiveEinsatzTickerBox: React.FC<LiveEinsatzTickerBoxProps> = ({
       });
     }
 
-    return list;
+    return list.slice(0, MAX_TICKER_MESSAGES);
   }, [dispatchAlarms, activeIncident, archive, activeSquadCount, hasMayday]);
 
   const activeCount = useMemo(
@@ -160,7 +168,7 @@ export const LiveEinsatzTickerBox: React.FC<LiveEinsatzTickerBoxProps> = ({
     [entries]
   );
 
-  const visibleEntries = entries.slice(0, expanded ? 8 : 2);
+  const visibleEntries = entries.slice(0, expanded ? MAX_TICKER_MESSAGES : 2);
 
   return (
     <aside
@@ -291,7 +299,7 @@ export const LiveEinsatzTickerBox: React.FC<LiveEinsatzTickerBoxProps> = ({
                   </div>
                   <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 group-hover:text-amber-300 truncate max-w-[45%] shrink-0">
                     <Truck className="w-2.5 h-2.5 shrink-0" />
-                    <span className="truncate">{entry.vehiclesLabel}</span>
+                    <span className="truncate">{shortenTickerText(entry.vehiclesLabel, 34)}</span>
                   </span>
                 </div>
 
@@ -302,12 +310,13 @@ export const LiveEinsatzTickerBox: React.FC<LiveEinsatzTickerBoxProps> = ({
                         ? 'text-slate-900 dark:text-white group-hover:text-amber-300'
                         : 'text-slate-600 dark:text-slate-400 group-hover:text-slate-200'
                     }`}
+                    title={entry.keyword}
                   >
-                    {entry.keyword}
+                    {shortenTickerText(entry.keyword, 52)}
                   </p>
                   <span className="inline-flex items-center gap-1 text-[10px] text-slate-600 dark:text-slate-400 truncate max-w-[44%] shrink-0">
                     <MapPin className="w-2.5 h-2.5 shrink-0 text-slate-500" />
-                    <span className="truncate">{entry.location}</span>
+                    <span className="truncate">{shortenTickerText(entry.location, 32)}</span>
                   </span>
                 </div>
               </button>

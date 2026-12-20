@@ -19,8 +19,9 @@ interface CertificateGeneratorViewProps {
 }
 
 const ADMIN_TEMPLATE_ENDPOINT = '/api/admin/certificate-template';
-const CANVAS_WIDTH = 1700;
-const CANVAS_HEIGHT = 2200;
+// Exact 3x resolution of the 552 x 781 new SG 1 ZERTIFIKAT blanko template (DIN A4 aspect ratio)
+const CANVAS_WIDTH = 1656;
+const CANVAS_HEIGHT = 2343;
 
 const COURSE_PRESETS = [
   'B1 - Grundausbildung BF',
@@ -70,15 +71,15 @@ function sanitizeFilePart(value: string, fallback: string): string {
 
 /**
  * Builds a valid single-page PDF 1.4 binary embedding a JPEG image at exact
- * 612 x 792 pt (matching the 1700 x 2200 aspect ratio of the original PDF).
+ * 595 x 842 pt (DIN A4 portrait, matching the 552 x 781 aspect ratio of the template).
  */
 function buildSinglePageJpegPdf(
   jpegBytes: Uint8Array<ArrayBuffer>,
   imgWidth: number,
   imgHeight: number
 ): Blob {
-  const pageWidthPt = 612;
-  const pageHeightPt = 792;
+  const pageWidthPt = 595;
+  const pageHeightPt = 842;
   const encoder = new TextEncoder();
 
   const chunks: Uint8Array<ArrayBuffer>[] = [];
@@ -320,7 +321,7 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
 
-      // 1. Teilnehmername (zwischen "BESTÄTIGEN WIR" y=1123 und oberer Goldlinie y=1235)
+      // 1. Teilnehmername (zwischen "BESTÄTIGEN WIR" y=1206 und oberer Goldlinie y=1329)
       const trimmedName = participantName.trim();
       if (trimmedName) {
         ctx.fillStyle = '#111111';
@@ -328,19 +329,19 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
           ctx,
           trimmedName,
           centerX,
-          1197,
+          1300,
           1040,
           (size) => `700 ${size}px "Outfit", "Public Sans", sans-serif`,
-          Math.round(62 * scaleFactor),
-          32
+          Math.round(60 * scaleFactor),
+          30
         );
       } else if (showPlaceholders) {
         ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
-        ctx.font = 'italic 500 42px "Public Sans", sans-serif';
-        ctx.fillText('Name des Teilnehmers', centerX, 1193);
+        ctx.font = 'italic 500 40px "Public Sans", sans-serif';
+        ctx.fillText('Name des Teilnehmers', centerX, 1296);
       }
 
-      // 2. Lehrgangsname (zwischen "DIE ERFOLGREICHE TEILNAHME AM" y=1290 und unterer Goldlinie y=1386)
+      // 2. Lehrgangsname (zwischen "DIE ERFOLGREICHE TEILNAHME AM" y=1386 und unterer Goldlinie y=1491)
       const trimmedCourse = courseName.trim();
       if (trimmedCourse) {
         ctx.fillStyle = '#111111';
@@ -349,42 +350,42 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
             ctx,
             trimmedCourse,
             centerX,
-            1356,
+            1464,
             1020,
             (size) => `700 ${size}px "Playfair Display", Georgia, serif`,
-            Math.round(54 * scaleFactor),
-            30
+            Math.round(52 * scaleFactor),
+            28
           );
         } else if (courseFontStyle === 'italic') {
           drawFittedText(
             ctx,
             trimmedCourse,
             centerX,
-            1356,
+            1464,
             1020,
             (size) => `italic 700 ${size}px "Playfair Display", Georgia, serif`,
-            Math.round(54 * scaleFactor),
-            30
+            Math.round(52 * scaleFactor),
+            28
           );
         } else {
           drawFittedText(
             ctx,
             trimmedCourse,
             centerX,
-            1356,
+            1464,
             1020,
             (size) => `700 ${size}px "Outfit", "Public Sans", sans-serif`,
-            Math.round(52 * scaleFactor),
-            28
+            Math.round(50 * scaleFactor),
+            26
           );
         }
       } else if (showPlaceholders) {
         ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
-        ctx.font = 'italic 500 38px "Public Sans", sans-serif';
-        ctx.fillText('Lehrgangsname', centerX, 1354);
+        ctx.font = 'italic 500 36px "Public Sans", sans-serif';
+        ctx.fillText('Lehrgangsname', centerX, 1460);
       }
 
-      // 3. Datum (über der goldenen Linie bei y=1703 unterhalb von "Lehrgang beendet am:")
+      // 3. Datum (über der goldenen Punktlinie bei y=1833 unterhalb von "Lehrgang beendet am:")
       const formattedDate = formatGermanDate(completionDateIso);
       if (formattedDate) {
         ctx.fillStyle = '#18181b';
@@ -392,7 +393,7 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
           ctx,
           formattedDate,
           centerX,
-          1692,
+          1820,
           420,
           (size) => `600 ${size}px "Public Sans", sans-serif`,
           36,
@@ -401,7 +402,7 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
       } else if (showPlaceholders) {
         ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
         ctx.font = 'italic 500 28px "Public Sans", sans-serif';
-        ctx.fillText('TT.MM.JJJJ', centerX, 1690);
+        ctx.fillText('TT.MM.JJJJ', centerX, 1818);
       }
     },
     [templateImg, participantName, courseName, completionDateIso, courseFontStyle, textScale]
@@ -754,7 +755,7 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
       {/* Live-Vorschau der Blanko-Urkunde direkt unter den Eingabefeldern */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-          <span>Live-Vorschau · Druckauflösung 1700 × 2200 px</span>
+          <span>Live-Vorschau · Druckauflösung 1656 × 2343 px (DIN A4)</span>
           <span className="font-mono tabular-nums text-slate-500">
             {downloadFilenameBase}.pdf
           </span>
@@ -772,7 +773,7 @@ export const CertificateGeneratorView: React.FC<CertificateGeneratorViewProps> =
           ) : (
             <div className="relative w-full max-w-[780px] overflow-hidden rounded-lg border border-slate-700/80 bg-white shadow-2xl shadow-black/60">
               {!templateImg && (
-                <div className="flex aspect-[1700/2200] w-full items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-400">
+                <div className="flex aspect-[1656/2343] w-full items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-400">
                   Blanko-Urkunde wird geladen…
                 </div>
               )}

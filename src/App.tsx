@@ -56,6 +56,7 @@ import { AdminUsersView } from './components/AdminUsersView';
 import { ArchiveAndCalculatorView } from './components/ArchiveAndCalculatorView';
 import { CertificateGeneratorView } from './components/CertificateGeneratorView';
 import { PromotionCertificateView } from './components/PromotionCertificateView';
+import { AwardCertificateView } from './components/AwardCertificateView';
 import { MeritCertificateView } from './components/MeritCertificateView';
 import { AdmissionCertificateView } from './components/AdmissionCertificateView';
 import { CreateEntitiesView } from './components/CreateEntitiesView';
@@ -209,6 +210,7 @@ type ActiveTab =
   | 'urkundengenerator'
   | 'sg2_temp_accounts'
   | 'befoerderungsurkunden'
+  | 'verleihungsurkunden'
   | 'verdienstabzeichen'
   | 'zulassungen'
   | 'vehicles'
@@ -304,6 +306,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
+  { key: 'verleihungsurkunden', label: 'Verleihungsurkunden', icon: Award, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'zulassungen', label: 'Zulassungen', icon: FileSignature, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'notrufabfrage_rd', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'verwaltung', group: 'sg3' },
@@ -3564,6 +3567,7 @@ export default function App() {
     if (
       (tab === 'sg2_temp_accounts' ||
         tab === 'befoerderungsurkunden' ||
+        tab === 'verleihungsurkunden' ||
         tab === 'verdienstabzeichen' ||
         tab === 'zulassungen') &&
       !hasSg2Access(rpUser?.role)
@@ -3621,6 +3625,7 @@ export default function App() {
         !hasSg1Access(role)) ||
       ((activeTab === 'sg2_temp_accounts' ||
         activeTab === 'befoerderungsurkunden' ||
+        activeTab === 'verleihungsurkunden' ||
         activeTab === 'verdienstabzeichen' ||
         activeTab === 'zulassungen') &&
         !hasSg2Access(role))
@@ -5470,6 +5475,16 @@ export default function App() {
             hasSg2Access(rpUser?.role) &&
             rpToken && (
               <PromotionCertificateView
+                rpToken={rpToken}
+                registeredUsers={registeredUsers}
+                firefighters={firefighters}
+              />
+            )}
+
+          {activeTab === 'verleihungsurkunden' &&
+            hasSg2Access(rpUser?.role) &&
+            rpToken && (
+              <AwardCertificateView
                 rpToken={rpToken}
                 registeredUsers={registeredUsers}
                 firefighters={firefighters}
