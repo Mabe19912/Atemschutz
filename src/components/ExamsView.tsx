@@ -25,8 +25,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  APPLICANT_EXAM_ID,
+  hasApplicantReviewAccess,
   hasExamArchiveAccess,
   hasSg1Access,
+  isApplicantExamDef,
   type ExamDefinition,
   type ExamDeliveryMode,
   type ExamQuestion,
@@ -43,6 +46,8 @@ interface ExamsViewProps {
   registeredUsers?: DutyUser[];
   refreshSignal?: number;
   initialSubTab?: ExamSubTab;
+  scopeMode?: 'all' | 'applicant_only';
+  onSubmissionsChanged?: () => void;
 }
 
 export type ExamSubTab = 'take' | 'my_results' | 'evaluate' | 'manage';
@@ -118,17 +123,30 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   registeredUsers = [],
   refreshSignal = 0,
   initialSubTab = 'take',
+  scopeMode = 'all',
+  onSubmissionsChanged,
 }) => {
-  const canEvaluate = hasSg1Access(rpUser.role);
+  const isApplicantScope = scopeMode === 'applicant_only';
+  const canManageAllExams = hasSg1Access(rpUser.role);
+  const canReviewApplicantExam = !rpUser.isTemporary && hasApplicantReviewAccess(rpUser.role);
+  const canEvaluate = isApplicantScope ? canReviewApplicantExam : canManageAllExams;
   const canEditArchiveCorrection = hasExamArchiveAccess(rpUser.role);
 
-  const [subTab, setSubTab] = useState<ExamSubTab>(() =>
-    !canEvaluate && (initialSubTab === 'evaluate' || initialSubTab === 'manage')
+  const [subTab, setSubTab] = useState<ExamSubTab>(() => {
+    if (isApplicantScope) {
+      return initialSubTab === 'manage' ? 'manage' : 'evaluate';
+    }
+    return !canEvaluate && (initialSubTab === 'evaluate' || initialSubTab === 'manage')
       ? 'take'
-      : initialSubTab
-  );
+      : initialSubTab;
+  });
 
   useEffect(() => {
+    if (isApplicantScope) {
+      setSubTab(initialSubTab === 'manage' ? 'manage' : 'evaluate');
+      setActiveExam(null);
+      return;
+    }
     if (!canEvaluate && (initialSubTab === 'evaluate' || initialSubTab === 'manage')) {
       setSubTab('take');
     } else {
@@ -137,7 +155,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         setActiveExam(null);
       }
     }
-  }, [initialSubTab, canEvaluate]);
+  }, [initialSubTab, canEvaluate, isApplicantScope]);
   const [exams, setExams] = useState<ExamDefinition[]>([]);
   const [mySubmissions, setMySubmissions] = useState<ExamSubmission[]>([]);
   const [allSubmissions, setAllSubmissions] = useState<ExamSubmission[]>([]);
@@ -263,7 +281,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       } else if (q.type === 'multiple_choice') {
         initialMultiChoices[q.id] = [];
       } else if (q.isIdentifierField) {
-        initialTexts[q.id] = [rpUser.rank, rpUser.rpName].filter(Boolean).join(' ').trim();
+        const lowerPrompt = q.prompt.toLowerCase();
+        if (lowerPrompt.includes('ticket')) {
+          initialTexts[q.id] = '';
+        } else if (rpUser.isTemporary) {
+          initialTexts[q.id] = (rpUser.rpName || '').trim();
+        } else {
+          initialTexts[q.id] = [rpUser.rank, rpUser.rpName].filter(Boolean).join(' ').trim();
+        }
       } else {
         initialTexts[q.id] = '';
       }
@@ -285,8 +310,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       if (!activeExam || submittingExam) return;
       setError(null);
 
+      const isActiveApplicantExam = isApplicantExamDef(activeExam);
       const trimmedInstructor = instructorName.replace(/\s+/g, ' ').trim();
-      if (trimmedInstructor.length < 2) {
+      if (!isActiveApplicantExam && trimmedInstructor.length < 2) {
         setError(
           isAutoExpire
             ? 'Die Prüfungszeit ist abgelaufen – bitte trage noch den Ausbilder (Pflichtfeld) ein, bevor die Prüfung abgegeben werden kann.'
@@ -359,6 +385,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         setActiveExam(null);
         setInstructorName('');
         await loadAllData(true);
+        onSubmissionsChanged?.();
         setSubTab('my_results');
       } catch {
         setError('Netzwerkfehler bei der Prüfungsabgabe.');
@@ -376,6 +403,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       examStartedAtMs,
       rpToken,
       loadAllData,
+      onSubmissionsChanged,
     ]
   );
 
@@ -513,6 +541,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       );
       window.setTimeout(() => setNotice(null), 3500);
       void loadAllData(true);
+      onSubmissionsChanged?.();
     } catch {
       setError('Netzwerkfehler beim Speichern der Auswertung.');
     } finally {
@@ -536,6 +565,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       if (gradingSubmission?.id === subId) setGradingSubmission(null);
       setConfirmDeleteSubId(null);
       void loadAllData(true);
+      onSubmissionsChanged?.();
     } catch {
       setError('Netzwerkfehler beim Löschen der Abgabe.');
     }
@@ -845,14 +875,41 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     }
   };
 
+  const displayedExams = useMemo(
+    () => (isApplicantScope ? exams.filter((e) => isApplicantExamDef(e)) : exams),
+    [exams, isApplicantScope]
+  );
+
+  const displayedSubmissions = useMemo(
+    () =>
+      isApplicantScope
+        ? allSubmissions.filter(
+            (s) =>
+              s.examId === APPLICANT_EXAM_ID ||
+              isApplicantExamDef(exams.find((e) => e.id === s.examId))
+          )
+        : allSubmissions,
+    [allSubmissions, exams, isApplicantScope]
+  );
+
   const pendingEvalCount = useMemo(
-    () => allSubmissions.filter((s) => s.status === 'submitted').length,
-    [allSubmissions]
+    () => displayedSubmissions.filter((s) => s.status === 'submitted').length,
+    [displayedSubmissions]
+  );
+
+  const totalSubmittedCount = displayedSubmissions.length;
+  const passedSubmittedCount = useMemo(
+    () => displayedSubmissions.filter((s) => s.status === 'passed').length,
+    [displayedSubmissions]
+  );
+  const failedSubmittedCount = useMemo(
+    () => displayedSubmissions.filter((s) => s.status === 'failed').length,
+    [displayedSubmissions]
   );
 
   const filteredAllSubmissions = useMemo(() => {
     const q = evalSearch.trim().toLowerCase();
-    return allSubmissions.filter((s) => {
+    return displayedSubmissions.filter((s) => {
       if (evalStatusFilter !== 'all' && s.status !== evalStatusFilter) return false;
       if (!q) return true;
       return (
@@ -863,9 +920,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         s.rank.toLowerCase().includes(q)
       );
     });
-  }, [allSubmissions, evalSearch, evalStatusFilter]);
+  }, [displayedSubmissions, evalSearch, evalStatusFilter]);
 
-  const activeExamsList = useMemo(() => exams.filter((e) => e.isActive), [exams]);
+  const activeExamsList = useMemo(
+    () => displayedExams.filter((e) => e.isActive),
+    [displayedExams]
+  );
 
   // ============================================================
   // AKTIVER PRÜFUNGSBOGEN (Vollansicht während Prüfung läuft)
@@ -944,9 +1004,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     }
 
     const totalPointsPossible = activeExam.questions.reduce((acc, q) => acc + q.maxPoints, 0);
+    const isActiveApplicantExam = isApplicantExamDef(activeExam);
     const isLowTime = remainingSeconds <= 5 * 60;
     const isWarnTime = remainingSeconds <= 10 * 60 && !isLowTime;
-    const hasValidInstructor = instructorName.replace(/\s+/g, ' ').trim().length >= 2;
+    const hasValidInstructor =
+      isActiveApplicantExam || instructorName.replace(/\s+/g, ' ').trim().length >= 2;
 
     return (
       <div className="space-y-5">
@@ -1028,10 +1090,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           )}
         </section>
 
-        {/* Pflichtfeld: Zuständiger Ausbilder */}
+        {/* Ausbilder / Ansprechpartner (Pflichtfeld bei regulären Prüfungen, optional beim Einstellungstest) */}
         <section
           className={`rounded-xl border p-5 space-y-2.5 transition-colors ${
-            hasValidInstructor
+            isActiveApplicantExam
+              ? 'border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85'
+              : hasValidInstructor
               ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/20'
               : 'border-amber-400 dark:border-amber-600/70 bg-amber-50/50 dark:bg-amber-950/25'
           }`}
@@ -1039,39 +1103,48 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs">
               <span className="font-mono font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wide">
-                Ausbilder
+                {isActiveApplicantExam ? 'Ansprechpartner / Prüfer' : 'Ausbilder'}
               </span>
               <span aria-hidden="true" className="text-slate-400">·</span>
-              <span className="font-semibold text-red-600 dark:text-red-400">Pflichtfeld</span>
+              {isActiveApplicantExam ? (
+                <span className="font-medium text-slate-500 dark:text-slate-400">Optional</span>
+              ) : (
+                <span className="font-semibold text-red-600 dark:text-red-400">Pflichtfeld</span>
+              )}
             </div>
-            {hasValidInstructor ? (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Eingetragen
-              </span>
-            ) : (
-              <span className="text-xs font-medium text-red-600 dark:text-red-400">
-                Vor Abgabe zwingend ausfüllen
-              </span>
-            )}
+            {!isActiveApplicantExam &&
+              (hasValidInstructor ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Eingetragen
+                </span>
+              ) : (
+                <span className="text-xs font-medium text-red-600 dark:text-red-400">
+                  Vor Abgabe zwingend ausfüllen
+                </span>
+              ))}
           </div>
           <div>
             <label
               htmlFor="exam-instructor-input"
               className="block text-sm font-semibold text-slate-900 dark:text-white sm:text-base"
             >
-              Name des zuständigen Ausbilders
+              {isActiveApplicantExam
+                ? 'Name deines Ansprechpartners / Prüfers (falls bekannt)'
+                : 'Name des zuständigen Ausbilders'}
             </label>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-              Wird zusammen mit deiner Prüfung gespeichert und automatisch in der Prüfungsablage dokumentiert.
+              {isActiveApplicantExam
+                ? 'Kann leer gelassen werden – deine Abgabe wird automatisch an SG 1–3 BF & Leitung übermittelt und in der Prüfungsablage hinterlegt.'
+                : 'Wird zusammen mit deiner Prüfung gespeichert und automatisch in der Prüfungsablage dokumentiert.'}
             </p>
           </div>
           <input
             id="exam-instructor-input"
             ref={instructorInputRef}
             type="text"
-            required
-            minLength={2}
+            required={!isActiveApplicantExam}
+            minLength={isActiveApplicantExam ? undefined : 2}
             maxLength={100}
             list="exam-instructor-users-list"
             value={instructorName}
@@ -1079,7 +1152,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               setInstructorName(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="z. B. Florian Schuhmann"
+            placeholder={isActiveApplicantExam ? 'Optional – z. B. Name im Ticket' : 'z. B. Florian Schuhmann'}
             className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
           />
           <datalist id="exam-instructor-users-list">
@@ -1203,7 +1276,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   }
                   placeholder={
                     q.isIdentifierField
-                      ? 'z. B. 1042 · Max Mustermann'
+                      ? q.prompt.toLowerCase().includes('ticket')
+                        ? 'z. B. #1234'
+                        : isActiveApplicantExam
+                        ? 'Vor- und Nachname'
+                        : 'z. B. 1042 · Max Mustermann'
                       : 'Deine Antwort…'
                   }
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
@@ -1216,13 +1293,21 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         {/* Untere Abgabe-Leiste */}
         <div className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-xs text-slate-600 dark:text-slate-400">
-            {hasValidInstructor ? (
+            {isActiveApplicantExam ? (
+              <>
+                Nach der Abgabe wird dein Einstellungstest automatisch an{' '}
+                <span className="font-semibold text-slate-900 dark:text-slate-200">
+                  SG 1–3 BF &amp; Leitung
+                </span>{' '}
+                übermittelt und in der Prüfungsablage hinterlegt.
+              </>
+            ) : hasValidInstructor ? (
               <>
                 Nach der Abgabe wird deine Prüfung (Ausbilder:{' '}
                 <span className="font-semibold text-slate-900 dark:text-slate-200">
                   {instructorName.trim()}
                 </span>
-                ) automatisch an die Prüfer (Admins & Sachgebiet 1) übermittelt.
+                ) automatisch an die Prüfer (Admins &amp; Sachgebiet 1) übermittelt.
               </>
             ) : (
               <span className="font-medium text-red-600 dark:text-red-400">
@@ -1261,11 +1346,19 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             <div className="flex items-center gap-2.5">
               <GraduationCap className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
               <h2 className="font-['Outfit'] text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
-                Prüfungen · Feuerwehrschule Köln
+                {isApplicantScope
+                  ? 'Einstellungstest · Berufsfeuerwehr Köln'
+                  : rpUser.isTemporary
+                  ? 'Einstellungstest · Berufsfeuerwehr Köln'
+                  : 'Prüfungen · Feuerwehrschule Köln'}
               </h2>
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Theorieprüfungen online ablegen · Zentrale Auswertung durch Administratoren und Sachgebiet 1
+              {isApplicantScope
+                ? 'Einstellungstest bearbeiten, kontrollieren & bewerten (SG 1–3 BF & Leitung) · Ergebnisse werden automatisch in der Prüfungsablage gesichert'
+                : rpUser.isTemporary
+                ? 'Online-Einstellungstest für Bewerber · Auswertung durch SG 1–3 BF & Leitung'
+                : 'Theorieprüfungen online ablegen · Zentrale Auswertung durch Administratoren und Sachgebiet 1'}
             </p>
           </div>
 
@@ -1279,7 +1372,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               Aktualisieren
             </button>
 
-            {canEvaluate && (
+            {canEvaluate && !isApplicantScope && (
               <>
                 <button
                   type="button"
@@ -1302,33 +1395,80 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           </div>
         </div>
 
+        {isApplicantScope && canEvaluate && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 px-3.5 py-2.5">
+              <div className="text-[11px] text-slate-600 dark:text-slate-400">Aktuell abgegeben</div>
+              <div className="mt-0.5 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                {totalSubmittedCount}
+              </div>
+            </div>
+            <div
+              className={`rounded-lg border px-3.5 py-2.5 ${
+                pendingEvalCount > 0
+                  ? 'border-amber-400/70 bg-amber-50/70 dark:bg-amber-950/30'
+                  : 'border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70'
+              }`}
+            >
+              <div className="text-[11px] text-slate-600 dark:text-slate-400">Offen zur Bewertung</div>
+              <div
+                className={`mt-0.5 font-mono text-xl font-bold tabular-nums ${
+                  pendingEvalCount > 0
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {pendingEvalCount}
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 px-3.5 py-2.5">
+              <div className="text-[11px] text-slate-600 dark:text-slate-400">Bestanden</div>
+              <div className="mt-0.5 font-mono text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                {passedSubmittedCount}
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 px-3.5 py-2.5">
+              <div className="text-[11px] text-slate-600 dark:text-slate-400">Nicht bestanden</div>
+              <div className="mt-0.5 font-mono text-xl font-bold tabular-nums text-red-600 dark:text-red-400">
+                {failedSubmittedCount}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Sub-Navigation */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200 dark:border-slate-800 pt-4">
-          <button
-            type="button"
-            onClick={() => setSubTab('take')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              subTab === 'take'
-                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
-                : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
-            }`}
-          >
-            <Play className="h-3.5 w-3.5" />
-            Prüfungen ablegen ({activeExamsList.length})
-          </button>
+          {!isApplicantScope && (
+            <>
+              <button
+                type="button"
+                onClick={() => setSubTab('take')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  subTab === 'take'
+                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
+                    : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <Play className="h-3.5 w-3.5" />
+                {rpUser.isTemporary
+                  ? `Einstellungstest (${activeExamsList.length})`
+                  : `Prüfungen ablegen (${activeExamsList.length})`}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setSubTab('my_results')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              subTab === 'my_results'
-                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
-                : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
-            }`}
-          >
-            <FileCheck2 className="h-3.5 w-3.5" />
-            Meine Abgaben ({mySubmissions.length})
-          </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('my_results')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  subTab === 'my_results'
+                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
+                    : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <FileCheck2 className="h-3.5 w-3.5" />
+                Meine Abgaben ({mySubmissions.length})
+              </button>
+            </>
+          )}
 
           {canEvaluate && (
             <>
@@ -1342,7 +1482,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 }`}
               >
                 <ClipboardCheck className="h-3.5 w-3.5" />
-                Auswertung SG 1 BF / Admin ({pendingEvalCount} offen)
+                {isApplicantScope
+                  ? `Einstellungstest bewerten (${pendingEvalCount} offen · ${totalSubmittedCount} abgegeben)`
+                  : `Auswertung SG 1 BF / Admin (${pendingEvalCount} offen)`}
               </button>
 
               <button
@@ -1355,7 +1497,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 }`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Prüfungen verwalten ({exams.length})
+                {isApplicantScope
+                  ? 'Einstellungstest bearbeiten'
+                  : `Prüfungen verwalten (${displayedExams.length})`}
               </button>
             </>
           )}
@@ -1379,7 +1523,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 Prüfung „{justSubmittedExamTitle}“ erfolgreich eingereicht!
               </div>
               <p className="mt-0.5 text-emerald-800 dark:text-emerald-200/80">
-                Deine Antworten liegen nun den Prüfern (Admins & Sachgebiet 1) vor. Sobald die Korrektur abgeschlossen ist, erscheint dein Ergebnis unten in der Übersicht.
+                {rpUser.isTemporary
+                  ? 'Deine Antworten liegen nun SG 1–3 BF & der Leitung zur Bewertung vor. Sobald die Auswertung abgeschlossen ist, erscheint dein Ergebnis unten in der Übersicht.'
+                  : 'Deine Antworten liegen nun den Prüfern (Admins & Sachgebiet 1) vor. Sobald die Korrektur abgeschlossen ist, erscheint dein Ergebnis unten in der Übersicht.'}
               </p>
             </div>
           </div>
@@ -1387,7 +1533,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       </section>
 
       {/* TAB 1: Prüfungen ablegen */}
-      {subTab === 'take' && (
+      {subTab === 'take' && !isApplicantScope && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {loading ? (
             <div className="col-span-full py-10 text-center text-sm text-slate-600 dark:text-slate-400">
@@ -1397,10 +1543,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             <div className="col-span-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 p-10 text-center">
               <GraduationCap className="mx-auto mb-3 h-9 w-9 text-slate-600" />
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                Aktuell sind keine Prüfungen freigeschaltet
+                {rpUser.isTemporary
+                  ? 'Der Einstellungstest ist aktuell nicht freigeschaltet'
+                  : 'Aktuell sind keine Prüfungen freigeschaltet'}
               </p>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                Das Sachgebiet 1 schaltet die nächsten Prüfungstermine hier frei.
+                {rpUser.isTemporary
+                  ? 'Bitte wende dich an die Sachgebiete 1–3 BF oder die Leitung.'
+                  : 'Das Sachgebiet 1 schaltet die nächsten Prüfungstermine hier frei.'}
               </p>
             </div>
           ) : (
@@ -1588,16 +1738,20 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         </section>
       )}
 
-      {/* TAB 3: Auswertung & Korrektur (STRICTLY Admin & Mitarbeiter SG 1) */}
+      {/* TAB 3: Auswertung & Korrektur */}
       {subTab === 'evaluate' && canEvaluate && (
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 p-5 space-y-5">
           <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
-                Prüfungsauswertung (Admins & Sachgebiet 1)
+                {isApplicantScope
+                  ? `Einstellungstest bewerten (${totalSubmittedCount} abgegeben · ${pendingEvalCount} offen)`
+                  : 'Prüfungsauswertung (Admins & Sachgebiet 1)'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Multiple-Choice-Fragen sind automatisch vorgepunktet · Freitextfragen manuell bewerten und abschließen
+                {isApplicantScope
+                  ? 'Antworten kontrollieren, Punkte prüfen & bewerten (SG 1–3 BF & Leitung) · Abgeschlossene Bewertungen erscheinen automatisch in der Prüfungsablage'
+                  : 'Multiple-Choice-Fragen sind automatisch vorgepunktet · Freitextfragen manuell bewerten und abschließen'}
               </p>
             </div>
 
@@ -1800,43 +1954,48 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
         </section>
       )}
 
-      {/* TAB 4: Prüfungen verwalten (STRICTLY Admin & Mitarbeiter SG 1) */}
+      {/* TAB 4: Prüfungen verwalten */}
       {subTab === 'manage' && canEvaluate && (
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 p-5 space-y-4">
           <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-['Outfit'] text-base font-semibold text-slate-900 dark:text-white">
-                Prüfungsbögen verwalten
+                {isApplicantScope ? 'Einstellungstest bearbeiten' : 'Prüfungsbögen verwalten'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Prüfungen freischalten, sperren, aus Google Forms einfügen oder neu erstellen
+                {isApplicantScope
+                  ? 'Fragen, Antwortmöglichkeiten, richtige Lösungen, Punkte, Zeitlimit und Bestehensgrenze des Einstellungstests für Bewerber anpassen'
+                  : 'Prüfungen freischalten, sperren, aus Google Forms einfügen oder neu erstellen'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => openCreateExamModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/70 whitespace-nowrap shrink-0"
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                Aus Google Forms einfügen
-              </button>
-              <button
-                type="button"
-                onClick={() => openCreateExamModal(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Neue Prüfung
-              </button>
-            </div>
+            {!isApplicantScope && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openCreateExamModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/60 px-3.5 py-2 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/70 whitespace-nowrap shrink-0"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Aus Google Forms einfügen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCreateExamModal(false)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Neue Prüfung
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
-            {exams.map((exam) => {
+            {displayedExams.map((exam) => {
               const isEmbeddedGf = exam.deliveryMode === 'google_form';
               const safeGf = getSafeGoogleFormUrls(exam.googleFormUrl);
               const isConfirmDel = confirmDeleteExamId === exam.id;
+              const isProtectedApplicantExam = isApplicantExamDef(exam);
               return (
                 <div
                   key={exam.id}
@@ -1845,6 +2004,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-slate-900 dark:text-white">{exam.title}</span>
+                      {isProtectedApplicantExam && (
+                        <span className="rounded border border-sky-400/50 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800 dark:text-sky-200">
+                          BEWERBER · TEMPORÄRER ZUGANG
+                        </span>
+                      )}
                       {exam.subtitle && (
                         <span className="text-xs text-slate-600 dark:text-slate-400">· {exam.subtitle}</span>
                       )}
@@ -1875,10 +2039,14 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => openEditExamModal(exam)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                        isApplicantScope
+                          ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                          : 'border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
                     >
-                      <Pencil className="h-3.5 w-3.5 text-amber-500" />
-                      Bearbeiten
+                      <Pencil className={`h-3.5 w-3.5 ${isApplicantScope ? 'text-slate-950' : 'text-amber-500'}`} />
+                      {isApplicantScope ? 'Fragen & Punkte bearbeiten' : 'Bearbeiten'}
                     </button>
 
                     <button
@@ -1893,33 +2061,35 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       {exam.isActive ? 'Prüfung sperren' : 'Prüfung freischalten'}
                     </button>
 
-                    {isConfirmDel ? (
-                      <div className="flex items-center gap-1">
+                    {!isProtectedApplicantExam &&
+                      !isApplicantScope &&
+                      (isConfirmDel ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteExam(exam.id)}
+                            className="rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                          >
+                            Löschen
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteExamId(null)}
+                            className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+                          >
+                            Nein
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => void handleDeleteExam(exam.id)}
-                          className="rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                          onClick={() => setConfirmDeleteExamId(exam.id)}
+                          aria-label={`Prüfung ${exam.title} löschen`}
+                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-300"
                         >
-                          Löschen
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteExamId(null)}
-                          className="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
-                        >
-                          Nein
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteExamId(exam.id)}
-                        aria-label={`Prüfung ${exam.title} löschen`}
-                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1.5 text-slate-600 dark:text-slate-400 hover:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-950/40 hover:text-red-300"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                      ))}
                   </div>
                 </div>
               );
@@ -2414,99 +2584,101 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               onSubmit={(e) => void handleCreateNewExam(e)}
               className="flex-1 overflow-y-auto px-6 py-5 space-y-5"
             >
-              {/* Google Forms Import-Bereich */}
-              <div className="rounded-xl border border-sky-300 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/25 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-800 dark:text-sky-200">
-                    <Link2 className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                    <span>Aus Google Forms übernehmen</span>
-                  </div>
-                  <span className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Unterstützt /edit- und /viewform-Links
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    ref={googleFormInputRef}
-                    type="url"
-                    value={googleFormInputUrl}
-                    onChange={(e) => {
-                      setGoogleFormInputUrl(e.target.value);
-                      if (googleFormImportError) setGoogleFormImportError(null);
-                    }}
-                    placeholder="https://docs.google.com/forms/d/…/viewform"
-                    className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={importingGoogleForm || !googleFormInputUrl.trim()}
-                    onClick={() => void handleImportGoogleForm()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 whitespace-nowrap shrink-0"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${importingGoogleForm ? 'animate-spin' : ''}`} />
-                    {importingGoogleForm ? 'Liest ein…' : 'Fragen automatisch einlesen'}
-                  </button>
-                </div>
-
-                {googleFormImportMessage && (
-                  <div className="flex items-start gap-2 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    <span>{googleFormImportMessage}</span>
-                  </div>
-                )}
-
-                {googleFormImportError && (
-                  <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200 space-y-2">
-                    <p>{googleFormImportError}</p>
-                    {getSafeGoogleFormUrls(googleFormInputUrl) && newExamDeliveryMode !== 'google_form' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewExamDeliveryMode('google_form');
-                          setGoogleFormImportError(null);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/70"
-                      >
-                        <Globe className="h-3 w-3" />
-                        Stattdessen als Google Formular einbetten
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Modus-Auswahl */}
-                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => setNewExamDeliveryMode('native')}
-                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-                      newExamDeliveryMode === 'native'
-                        ? 'border-amber-500/70 bg-amber-500/10 text-slate-900 dark:text-white'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold">Integrierte Prüfung (Empfohlen)</div>
-                    <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-                      Timer, Abgaben & Auswertung direkt in der App
+              {/* Google Forms Import-Bereich (nur für SG 1 / Admin bei regulären Prüfungen) */}
+              {canManageAllExams && !isApplicantScope && editingExamId !== APPLICANT_EXAM_ID && (
+                <div className="rounded-xl border border-sky-300 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/25 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-sky-800 dark:text-sky-200">
+                      <Link2 className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                      <span>Aus Google Forms übernehmen</span>
                     </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewExamDeliveryMode('google_form')}
-                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-                      newExamDeliveryMode === 'google_form'
-                        ? 'border-sky-500/70 bg-sky-500/10 text-slate-900 dark:text-white'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold">Google Formular direkt einbetten</div>
-                    <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-                      Teilnehmer füllen das Google Formular im Portal aus
+                    <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Unterstützt /edit- und /viewform-Links
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      ref={googleFormInputRef}
+                      type="url"
+                      value={googleFormInputUrl}
+                      onChange={(e) => {
+                        setGoogleFormInputUrl(e.target.value);
+                        if (googleFormImportError) setGoogleFormImportError(null);
+                      }}
+                      placeholder="https://docs.google.com/forms/d/…/viewform"
+                      className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={importingGoogleForm || !googleFormInputUrl.trim()}
+                      onClick={() => void handleImportGoogleForm()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${importingGoogleForm ? 'animate-spin' : ''}`} />
+                      {importingGoogleForm ? 'Liest ein…' : 'Fragen automatisch einlesen'}
+                    </button>
+                  </div>
+
+                  {googleFormImportMessage && (
+                    <div className="flex items-start gap-2 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span>{googleFormImportMessage}</span>
                     </div>
-                  </button>
+                  )}
+
+                  {googleFormImportError && (
+                    <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-200 space-y-2">
+                      <p>{googleFormImportError}</p>
+                      {getSafeGoogleFormUrls(googleFormInputUrl) && newExamDeliveryMode !== 'google_form' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewExamDeliveryMode('google_form');
+                            setGoogleFormImportError(null);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/70"
+                        >
+                          <Globe className="h-3 w-3" />
+                          Stattdessen als Google Formular einbetten
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Modus-Auswahl */}
+                  <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewExamDeliveryMode('native')}
+                      className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                        newExamDeliveryMode === 'native'
+                          ? 'border-amber-500/70 bg-amber-500/10 text-slate-900 dark:text-white'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">Integrierte Prüfung (Empfohlen)</div>
+                      <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                        Timer, Abgaben & Auswertung direkt in der App
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewExamDeliveryMode('google_form')}
+                      className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                        newExamDeliveryMode === 'google_form'
+                          ? 'border-sky-500/70 bg-sky-500/10 text-slate-900 dark:text-white'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 hover:dark:border-slate-700 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">Google Formular direkt einbetten</div>
+                      <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                        Teilnehmer füllen das Google Formular im Portal aus
+                      </div>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>

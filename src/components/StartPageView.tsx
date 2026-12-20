@@ -52,6 +52,7 @@ import type {
 } from '../types/asu';
 import {
   getUserRoleLabel,
+  hasApplicantReviewAccess,
   hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
@@ -141,6 +142,8 @@ interface StartPageViewProps {
       | 'create_user'
       | 'pruefungen'
       | 'pruefungen_bearbeiten'
+      | 'einstellungstest_bearbeiten'
+      | 'einstellungstest_bewerten'
       | 'pruefungsablage'
       | 'sg1_ablage'
       | 'sg1_ticker'
@@ -1275,8 +1278,42 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 </button>
               )}
 
-              {hasSg2Access(rpUser?.role) && (
+              {hasApplicantReviewAccess(rpUser?.role) && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('einstellungstest_bewerten')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>Einstellungstest bewerten (SG 1–3 BF)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Abgegebene Einstellungstests kontrollieren &amp; bewerten (inkl. Übergabe in die Prüfungsablage).
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('einstellungstest_bearbeiten')}
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/70 p-5 transition-colors flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Pencil className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span>Einstellungstest bearbeiten (SG 1–3 BF)</span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Fragen, Antworten, Punkte und Bestehensgrenze des Bewerber-Einstellungstests anpassen.
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => onNavigate('sg2_temp_accounts')}
@@ -1284,16 +1321,20 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                   >
                     <div className="space-y-1.5">
                       <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                        <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        <span>Temporäre Konten &amp; Dienstnummern (SG 2 BF)</span>
+                        <UserCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Temporäre Konten &amp; Dienstnummern (SG 1–3 BF)</span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Einstellungstest-Konten in vollwertige Mitarbeiterkonten umwandeln und Dienstnummern pflegen.
+                        Einstellungstest-Konten mit Dienstnummer vollwertig freischalten und Dienstnummern pflegen.
                       </p>
                     </div>
                     <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
                   </button>
+                </>
+              )}
 
+              {hasSg2Access(rpUser?.role) && (
+                <>
                   <button
                     type="button"
                     onClick={() => onNavigate('verleihungsurkunden')}

@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   FileArchive,
@@ -137,6 +138,7 @@ import {
 } from './data/watchRosterStructure';
 import {
   getUserRoleLabel,
+  hasApplicantReviewAccess,
   hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
@@ -206,6 +208,8 @@ type ActiveTab =
   | 'sg1_ticker'
   | 'pruefungen'
   | 'pruefungen_bearbeiten'
+  | 'einstellungstest_bearbeiten'
+  | 'einstellungstest_bewerten'
   | 'pruefungsablage'
   | 'urkundengenerator'
   | 'sg2_temp_accounts'
@@ -235,6 +239,7 @@ type NavGroupId =
   | 'bf_wache'
   | 'ukk_rd'
   | 'ukk_gefahr'
+  | 'einstellungstest'
   | 'sg1'
   | 'sg2'
   | 'sg3'
@@ -255,6 +260,7 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
   bf_wache: { id: 'bf_wache', label: 'Wache & Fahrzeuge' },
   ukk_rd: { id: 'ukk_rd', label: 'Rettungsdienst' },
   ukk_gefahr: { id: 'ukk_gefahr', label: 'Gefahrstoffe' },
+  einstellungstest: { id: 'einstellungstest', label: 'Einstellungstest', sgTag: 'SG 1–3' },
   sg1: { id: 'sg1', label: 'Feuerwehrschule', sgTag: 'SG 1 BF' },
   sg2: { id: 'sg2', label: 'Personal & Urkunden', sgTag: 'SG 2 BF' },
   sg3: { id: 'sg3', label: 'Rettungsdienst', sgTag: 'SG 3 BF' },
@@ -265,7 +271,7 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
 };
 
 const BF_LEFT_GROUP_ORDER: NavGroupId[] = ['bf_leitstelle', 'bf_lage', 'bf_wache'];
-const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
+const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['einstellungstest', 'sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
 const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ukk_rd', 'ukk_gefahr'];
 const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['ukk_bereiche', 'ukk_docs', 'personal_dienst', 'administration'];
 
@@ -279,6 +285,7 @@ type NavItemDef<K extends string> = {
   superAdminOnly?: boolean;
   sg1Only?: boolean;
   sg2Only?: boolean;
+  applicantReviewOnly?: boolean;
 };
 
 const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
@@ -297,14 +304,16 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz', group: 'bf_wache' },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz', group: 'bf_wache' },
 
-  // Rechte Taskleiste: Verwaltung (nach Sachgebieten & Bereichen unterteilt)
+  // Rechte Taskleiste: Verwaltung (Einstellungstest & Sachgebiete)
+  { key: 'einstellungstest_bearbeiten', label: 'Einstellungstest bearbeiten', icon: Pencil, section: 'verwaltung', group: 'einstellungstest', applicantReviewOnly: true },
+  { key: 'einstellungstest_bewerten', label: 'Einstellungstest bewerten', icon: ClipboardCheck, section: 'verwaltung', group: 'einstellungstest', applicantReviewOnly: true },
+  { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', group: 'einstellungstest', applicantReviewOnly: true },
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
   { key: 'pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1 BF', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'sg1_ticker', label: 'Update-Ticker SG 1 BF', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1Only: true },
-  { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verleihungsurkunden', label: 'Verleihungsurkunden', icon: Award, section: 'verwaltung', group: 'sg2', sg2Only: true },
   { key: 'verdienstabzeichen', label: 'Verdienstabzeichen', icon: Medal, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -385,8 +394,14 @@ export default function App() {
     }
   });
   const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({
+    einstellungstest: true,
     sg1: true,
   });
+  const [applicantExamSummary, setApplicantExamSummary] = useState<{
+    pendingCount: number;
+    totalSubmittedCount: number;
+    temporaryAccountsCount: number;
+  }>({ pendingCount: 0, totalSubmittedCount: 0, temporaryAccountsCount: 0 });
   const [activePortal, setActivePortal] = useState<'bf' | 'ukk'>('bf');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [ukkTab, setUkkTab] = useState<UkkTab>('ukk_home');
@@ -1636,6 +1651,34 @@ export default function App() {
     }
   };
 
+  const refreshApplicantExamSummary = async (token: string) => {
+    try {
+      const res = await fetch('/api/applicant-exam/summary', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        if (res.status === 403 || res.status === 401) {
+          setApplicantExamSummary({ pendingCount: 0, totalSubmittedCount: 0, temporaryAccountsCount: 0 });
+        }
+        return;
+      }
+      const data = (await res.json()) as {
+        pendingCount?: number;
+        totalSubmittedCount?: number;
+        temporaryAccountsCount?: number;
+      };
+      setApplicantExamSummary({
+        pendingCount: typeof data.pendingCount === 'number' ? data.pendingCount : 0,
+        totalSubmittedCount: typeof data.totalSubmittedCount === 'number' ? data.totalSubmittedCount : 0,
+        temporaryAccountsCount:
+          typeof data.temporaryAccountsCount === 'number' ? data.temporaryAccountsCount : 0,
+      });
+    } catch {
+      // keep existing counts on transient error
+    }
+  };
+
   const handleRealtimeEvent = (
     eventType:
       | 'users:updated'
@@ -1663,6 +1706,9 @@ export default function App() {
       void refreshClockedInUsers(rpToken);
       void refreshRegisteredUsers(rpToken);
       void refreshWeeklyDuty(rpToken, true);
+      if (hasApplicantReviewAccess(rpUserRef.current?.role)) {
+        void refreshApplicantExamSummary(rpToken);
+      }
       setAdminRefreshSignal((n) => n + 1);
     } else if (eventType === 'vehicles:updated') {
       void refreshVehicles(rpToken, true);
@@ -1700,6 +1746,9 @@ export default function App() {
     } else if (eventType === 'exams:updated') {
       setExamsRefreshSignal((n) => n + 1);
       setExamArchiveRefreshSignal((n) => n + 1);
+      if (hasApplicantReviewAccess(rpUserRef.current?.role)) {
+        void refreshApplicantExamSummary(rpToken);
+      }
     } else if (eventType === 'exam_archive:updated') {
       setExamArchiveRefreshSignal((n) => n + 1);
     }
@@ -1713,6 +1762,18 @@ export default function App() {
     void refreshSg1Ticker(rpToken);
     const id = window.setInterval(() => {
       void refreshSg1Ticker(rpToken);
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [rpToken, rpUser?.role, rpUser?.isTemporary]);
+
+  useEffect(() => {
+    if (!rpToken || rpUser?.isTemporary || !hasApplicantReviewAccess(rpUser?.role)) {
+      setApplicantExamSummary({ pendingCount: 0, totalSubmittedCount: 0, temporaryAccountsCount: 0 });
+      return;
+    }
+    void refreshApplicantExamSummary(rpToken);
+    const id = window.setInterval(() => {
+      void refreshApplicantExamSummary(rpToken);
     }, 15000);
     return () => window.clearInterval(id);
   }, [rpToken, rpUser?.role, rpUser?.isTemporary]);
@@ -3565,8 +3626,15 @@ export default function App() {
       return;
     }
     if (
-      (tab === 'sg2_temp_accounts' ||
-        tab === 'befoerderungsurkunden' ||
+      (tab === 'einstellungstest_bearbeiten' ||
+        tab === 'einstellungstest_bewerten' ||
+        tab === 'sg2_temp_accounts') &&
+      !hasApplicantReviewAccess(rpUser?.role)
+    ) {
+      return;
+    }
+    if (
+      (tab === 'befoerderungsurkunden' ||
         tab === 'verleihungsurkunden' ||
         tab === 'verdienstabzeichen' ||
         tab === 'zulassungen') &&
@@ -3623,8 +3691,11 @@ export default function App() {
         activeTab === 'urkundengenerator' ||
         activeTab === 'pruefungen_bearbeiten') &&
         !hasSg1Access(role)) ||
-      ((activeTab === 'sg2_temp_accounts' ||
-        activeTab === 'befoerderungsurkunden' ||
+      ((activeTab === 'einstellungstest_bearbeiten' ||
+        activeTab === 'einstellungstest_bewerten' ||
+        activeTab === 'sg2_temp_accounts') &&
+        !hasApplicantReviewAccess(role)) ||
+      ((activeTab === 'befoerderungsurkunden' ||
         activeTab === 'verleihungsurkunden' ||
         activeTab === 'verdienstabzeichen' ||
         activeTab === 'zulassungen') &&
@@ -3645,7 +3716,7 @@ export default function App() {
     } else {
       setActivePortal('bf');
       setActiveTab('home');
-      setOpenNavGroups({ sg1: true });
+      setOpenNavGroups({ einstellungstest: true, sg1: true });
     }
     setMobileMenuOpen(false);
   };
@@ -3682,6 +3753,9 @@ export default function App() {
       void refreshClockedInUsers(rpToken);
       void refreshWeeklyDuty(rpToken, true);
       void refreshCurrentRpUser(rpToken);
+      if (hasApplicantReviewAccess(rpUser?.role)) {
+        void refreshApplicantExamSummary(rpToken);
+      }
     }
     setAdminRefreshSignal((n) => n + 1);
   };
@@ -3700,7 +3774,8 @@ export default function App() {
       (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
       (!item.superAdminOnly || hasExamArchiveAccess(rpUser?.role)) &&
       (!item.sg1Only || userHasSg1) &&
-      (!item.sg2Only || hasSg2Access(rpUser?.role))
+      (!item.sg2Only || hasSg2Access(rpUser?.role)) &&
+      (!item.applicantReviewOnly || hasApplicantReviewAccess(rpUser?.role))
   ).map((item) =>
     item.key === 'pruefungen' && !userHasSg1 ? { ...item, group: undefined } : item
   );
@@ -3845,7 +3920,7 @@ export default function App() {
                 Eingeschränkter Bewerberzugang für den Einstellungstest
               </div>
               <p className="text-xs text-sky-800 dark:text-sky-300 leading-relaxed max-w-3xl">
-                Mit diesem temporären Konto kannst du Online-Prüfungen ablegen und deine eigenen Ergebnisse einsehen. Nach erfolgreichem Abschluss wandelt das Sachgebiet 2 (SG 2 BF) dein Konto durch Vergabe einer Dienstnummer in ein vollwertiges Mitarbeiterkonto um.
+                Mit diesem temporären Konto kannst du den Einstellungstest der Berufsfeuerwehr Köln ablegen und dein Ergebnis einsehen. Nach erfolgreichem Abschluss schalten die Sachgebiete 1–3 BF bzw. die Leitung dein Konto mit einer Dienstnummer vollwertig frei.
               </p>
             </div>
             <button
@@ -3919,6 +3994,29 @@ export default function App() {
                 {sg1Ticker.items.filter((t) => t.isActive).length}
               </span>
             )}
+          {item.key === 'einstellungstest_bewerten' && (
+            <span
+              title={`Aktuell abgegeben: ${applicantExamSummary.totalSubmittedCount} (davon ${applicantExamSummary.pendingCount} offen zur Bewertung)`}
+              className={`font-mono text-[11px] font-bold px-1.5 py-0.5 rounded tabular-nums shrink-0 ${
+                applicantExamSummary.pendingCount > 0
+                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40'
+                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              {applicantExamSummary.pendingCount > 0
+                ? `${applicantExamSummary.pendingCount}/${applicantExamSummary.totalSubmittedCount}`
+                : applicantExamSummary.totalSubmittedCount}
+            </span>
+          )}
+          {item.key === 'sg2_temp_accounts' &&
+            applicantExamSummary.temporaryAccountsCount > 0 && (
+              <span
+                title={`${applicantExamSummary.temporaryAccountsCount} temporäre Bewerber-Konten warten auf Freischaltung`}
+                className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 tabular-nums shrink-0"
+              >
+                {applicantExamSummary.temporaryAccountsCount}
+              </span>
+            )}
         </button>
       );
     };
@@ -3936,6 +4034,7 @@ export default function App() {
           const hasMonitorCount =
             groupItems.some((item) => item.key === 'monitor') &&
             (openIncidents.length > 0 || activeSquads.length > 0);
+          const isApplicantGroup = groupId === 'einstellungstest';
 
           return (
             <div
@@ -3963,7 +4062,9 @@ export default function App() {
                   {meta.sgTag && (
                     <span
                       className={`shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight whitespace-nowrap ${
-                        meta.sgTag.startsWith('SG 1')
+                        meta.sgTag === 'SG 1–3'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                          : meta.sgTag.startsWith('SG 1')
                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                           : meta.sgTag.startsWith('SG 2')
                           ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30'
@@ -3987,6 +4088,20 @@ export default function App() {
                   {hasMonitorCount && !isOpen && (
                     <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
                       {activeSquads.length > 0 ? activeSquads.length : openIncidents.length}
+                    </span>
+                  )}
+                  {isApplicantGroup && !isOpen && applicantExamSummary.totalSubmittedCount > 0 && (
+                    <span
+                      title={`Aktuell abgegeben: ${applicantExamSummary.totalSubmittedCount} (${applicantExamSummary.pendingCount} offen)`}
+                      className={`font-mono text-[10px] font-bold px-1 py-0.5 rounded tabular-nums ${
+                        applicantExamSummary.pendingCount > 0
+                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {applicantExamSummary.pendingCount > 0
+                        ? `${applicantExamSummary.pendingCount}/${applicantExamSummary.totalSubmittedCount}`
+                        : applicantExamSummary.totalSubmittedCount}
                     </span>
                   )}
                   {hasActiveItem && !isOpen && (
@@ -5418,6 +5533,11 @@ export default function App() {
                 initialSubTab={
                   activeTab === 'pruefungen_bearbeiten' ? 'manage' : 'take'
                 }
+                onSubmissionsChanged={() => {
+                  if (hasApplicantReviewAccess(rpUser.role)) {
+                    void refreshApplicantExamSummary(rpToken);
+                  }
+                }}
               />
             ) : (
               <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-8 text-center space-y-3">
@@ -5438,6 +5558,24 @@ export default function App() {
                 </button>
               </section>
             ))}
+
+          {(activeTab === 'einstellungstest_bearbeiten' ||
+            activeTab === 'einstellungstest_bewerten') &&
+            hasApplicantReviewAccess(rpUser?.role) &&
+            rpUser &&
+            rpToken && (
+              <ExamsView
+                rpToken={rpToken}
+                rpUser={rpUser}
+                registeredUsers={registeredUsers}
+                refreshSignal={examsRefreshSignal}
+                scopeMode="applicant_only"
+                initialSubTab={
+                  activeTab === 'einstellungstest_bearbeiten' ? 'manage' : 'evaluate'
+                }
+                onSubmissionsChanged={() => void refreshApplicantExamSummary(rpToken)}
+              />
+            )}
 
           {activeTab === 'pruefungsablage' &&
             hasExamArchiveAccess(rpUser?.role) &&
@@ -5462,7 +5600,7 @@ export default function App() {
             )}
 
           {activeTab === 'sg2_temp_accounts' &&
-            hasSg2Access(rpUser?.role) &&
+            hasApplicantReviewAccess(rpUser?.role) &&
             rpToken && (
               <Sg2TemporaryAccountsView
                 rpToken={rpToken}

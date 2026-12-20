@@ -91,7 +91,7 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
     highlights: [
       'Alle Rechte eines Mitarbeiters',
       'SG 1 BF Update-Ticker sehen, neue Meldungen posten, anpinnen & verwalten (BF-Seite)',
-      'Prüfungen bearbeiten (Fragen, Antworten, Punkte, Google-Forms-Import) & auswerten',
+      'Prüfungen & Einstellungstest bearbeiten, auswerten und temporäre Konten freischalten',
       'Dateiablage SG 1 BF (PDFs & Google-Links) sowie Lehrgangs-Urkundengenerator',
     ],
   },
@@ -101,7 +101,7 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
     summary: 'Personalwesen, Beförderungen, Ehrungen & Zulassungen der Berufsfeuerwehr.',
     highlights: [
       'Alle Rechte eines Mitarbeiters',
-      'Temporäre Einstellungstest-Konten in vollwertige Mitarbeiterkonten umwandeln & Dienstnummern pflegen',
+      'Einstellungstest bearbeiten & bewerten, temporäre Konten freischalten & Dienstnummern pflegen',
       'Beförderungs- & Verleihungsurkunden (besondere Leistungen) erstellen & als PDF/PNG exportieren',
       'Verdienstabzeichen (Bronze, Silber, Gold) ausstellen',
       'Zulassungsbescheinigungen (LNA, OrgL, NA, B3–B5) mit Unterschrift erstellen',
@@ -113,6 +113,7 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
     summary: 'Rettungsdienst-Fachbereich auf der Seite der Berufsfeuerwehr Köln.',
     highlights: [
       'Alle Rechte eines Mitarbeiters',
+      'Einstellungstest bearbeiten & bewerten sowie temporäre Bewerber-Konten freischalten',
       'Fokus auf SG 3 BF (Notrufabfrage RD, Todesfeststellung, RD-Dokumente auf der BF-Seite)',
       'Wacheinteilung RD auf der BF-Seite',
     ],
@@ -687,8 +688,16 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'SG 1 BF Prüfungs-Editor: Fragen, Antworten (auch Mehrfachauswahl), Punkte & Google-Forms-Import.',
     manualChapterId: 'sg1-pruefungen',
   },
+  einstellungstest_bearbeiten: {
+    summary: 'SG 1–3 BF & Leitung: Fragen, Antworten, Punkte und Bestehensgrenze des Einstellungstests bearbeiten.',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  einstellungstest_bewerten: {
+    summary: 'SG 1–3 BF & Leitung: Abgegebene Einstellungstests kontrollieren & bewerten (automatisch in der Prüfungsablage).',
+    manualChapterId: 'sg1-pruefungen',
+  },
   pruefungsablage: {
-    summary: 'Exklusiv für Inhaber & Superadmin: Alle Prüfungsergebnisse, Korrektur-Bearbeitung & PDF-Export.',
+    summary: 'Exklusiv für Inhaber & Superadmin: Alle Prüfungsergebnisse (inkl. Einstellungstest), Korrektur-Bearbeitung & PDF-Export.',
     manualChapterId: 'sg1-pruefungen',
   },
   sg1_ablage: {
@@ -704,7 +713,7 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     manualChapterId: 'sg1-pruefungen',
   },
   sg2_temp_accounts: {
-    summary: 'SG 2 BF: Temporäre Einstellungstest-Konten mit Dienstnummer in vollwertige Konten umwandeln und Dienstnummern bearbeiten.',
+    summary: 'SG 1–3 BF & Leitung: Temporäre Einstellungstest-Konten mit Dienstnummer vollwertig freischalten und Dienstnummern bearbeiten.',
     manualChapterId: 'sg2-personal',
   },
   befoerderungsurkunden: {

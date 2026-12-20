@@ -45,14 +45,18 @@ import type {
   Squad,
 } from './src/types/asu.ts';
 import {
+  APPLICANT_EXAM_ID,
   canManageAdminRoles,
+  createDefaultApplicantExam,
   createDefaultExams,
   createDefaultSg1Repository,
   getRoleTier,
+  hasApplicantReviewAccess,
   hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
   isAdminOrHigher,
+  isApplicantExamDef,
   MAX_SUPERADMINS,
   normalizeUserRole,
   type ExamAnswerRecord,
@@ -1171,6 +1175,17 @@ function requireRpAdminOrSg2(req: AuthedRequest, res: Response, next: NextFuncti
   if (!req.rpUser || !hasSg2Access(req.rpUser.role)) {
     res.status(403).json({
       error: 'Zugriff nur für Administratoren und Mitarbeiter des Sachgebietes 2.',
+    });
+    return;
+  }
+  next();
+}
+
+function requireApplicantReviewAccess(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.rpUser || req.rpUser.isTemporary || !hasApplicantReviewAccess(req.rpUser.role)) {
+    res.status(403).json({
+      error:
+        'Zugriff nur für Mitarbeiter der Sachgebiete 1–3 BF, Administratoren, Superadmins und den Inhaber.',
     });
     return;
   }
@@ -2758,12 +2773,12 @@ async function startServer() {
     }
   });
 
-  // --- SG 2 BF: TEMPORÄRE KONTEN FREISCHALTEN & DIENSTNUMMERN PFLEGEN ---
+  // --- SG 1–3 BF & LEITUNG: TEMPORÄRE KONTEN FREISCHALTEN & DIENSTNUMMERN PFLEGEN ---
 
   app.get(
     '/api/sg2/accounts',
     requireRpAuth,
-    requireRpAdminOrSg2,
+    requireApplicantReviewAccess,
     async (_req: AuthedRequest, res: Response) => {
       try {
         const store = await ensureStore();
@@ -2799,7 +2814,7 @@ async function startServer() {
   app.post(
     '/api/sg2/temporary-accounts/:id/convert',
     requireRpAuth,
-    requireRpAdminOrSg2,
+    requireApplicantReviewAccess,
     async (req: AuthedRequest, res: Response) => {
       try {
         const store = await ensureStore();
@@ -2879,7 +2894,7 @@ async function startServer() {
   app.patch(
     '/api/sg2/accounts/:id/service-number',
     requireRpAuth,
-    requireRpAdminOrSg2,
+    requireApplicantReviewAccess,
     async (req: AuthedRequest, res: Response) => {
       try {
         const store = await ensureStore();
@@ -2912,7 +2927,7 @@ async function startServer() {
   app.delete(
     '/api/sg2/temporary-accounts/:id',
     requireRpAuth,
-    requireRpAdminOrSg2,
+    requireApplicantReviewAccess,
     async (req: AuthedRequest, res: Response) => {
       try {
         const store = await ensureStore();
@@ -6578,7 +6593,22 @@ async function startServer() {
       try {
         const parsed = JSON.parse(raw) as ExamDefinition[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          let changed = false;
+          const normalized = parsed.map((ex) => {
+            if (ex.id === APPLICANT_EXAM_ID && !ex.isApplicantExam) {
+              changed = true;
+              return { ...ex, isApplicantExam: true };
+            }
+            return ex;
+          });
+          if (!normalized.some((ex) => isApplicantExamDef(ex))) {
+            normalized.unshift(createDefaultApplicantExam());
+            changed = true;
+          }
+          if (changed) {
+            await store.setMeta(EXAMS_DEF_META_KEY, JSON.stringify(normalized));
+          }
+          return normalized;
         }
       } catch {
         // fall through
@@ -6991,13 +7021,63 @@ async function startServer() {
     }
   );
 
+  const filterExamsForUser = (
+    exams: ExamDefinition[],
+    rpUser: AuthedRpUser
+  ): ExamDefinition[] => {
+    if (rpUser.isTemporary) {
+      return exams
+        .filter((e) => e.isActive && isApplicantExamDef(e))
+        .map(stripAnswerKeys);
+    }
+    if (hasSg1Access(rpUser.role)) {
+      return exams;
+    }
+    if (hasApplicantReviewAccess(rpUser.role)) {
+      return exams
+        .filter((e) => e.isActive || isApplicantExamDef(e))
+        .map((e) => (isApplicantExamDef(e) ? e : stripAnswerKeys(e)));
+    }
+    return exams.filter((e) => e.isActive).map(stripAnswerKeys);
+  };
+
+  app.get(
+    '/api/applicant-exam/summary',
+    requireRpAuth,
+    requireApplicantReviewAccess,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const store = await ensureStore();
+        const [exams, submissions, rows, tempMap] = await Promise.all([
+          loadExams(),
+          loadExamSubmissions(),
+          store.listAllUsersOrderedByCreated(),
+          loadTemporaryAccountsMap(),
+        ]);
+        const applicantExamIds = new Set(
+          exams.filter((e) => isApplicantExamDef(e)).map((e) => e.id)
+        );
+        applicantExamIds.add(APPLICANT_EXAM_ID);
+        const applicantSubs = submissions.filter((s) => applicantExamIds.has(s.examId));
+        const pendingCount = applicantSubs.filter((s) => s.status === 'submitted').length;
+        const totalSubmittedCount = applicantSubs.length;
+        const temporaryAccountsCount = rows.filter((r) => !r.deletedAt && Boolean(tempMap[r.id])).length;
+        res.json({
+          pendingCount,
+          totalSubmittedCount,
+          temporaryAccountsCount,
+        });
+      } catch (error) {
+        console.error('Applicant exam summary error:', error);
+        res.status(500).json({ error: 'Einstellungstest-Status konnte nicht geladen werden.' });
+      }
+    }
+  );
+
   app.get('/api/exams', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
       const exams = await loadExams();
-      const canManage = hasSg1Access(req.rpUser!.role);
-      const visible = canManage
-        ? exams
-        : exams.filter((e) => e.isActive).map(stripAnswerKeys);
+      const visible = filterExamsForUser(exams, req.rpUser!);
       res.json({ exams: visible });
     } catch (error) {
       console.error('Exams load error:', error);
@@ -7077,7 +7157,7 @@ async function startServer() {
   app.patch(
     '/api/exams/:id',
     requireRpAuth,
-    requireRpAdminOrSg1,
+    requireApplicantReviewAccess,
     async (req: AuthedRequest, res: Response) => {
       try {
         const examId = String(req.params.id || '').trim();
@@ -7086,6 +7166,14 @@ async function startServer() {
         const exam = exams.find((e) => e.id === examId);
         if (!exam) {
           res.status(404).json({ error: 'Prüfung nicht gefunden.' });
+          return;
+        }
+        const isApplicant = isApplicantExamDef(exam);
+        if (!hasSg1Access(req.rpUser!.role) && !isApplicant) {
+          res.status(403).json({
+            error:
+              'Reguläre Lehrgangsprüfungen dürfen nur von Administratoren und dem SG 1 BF bearbeitet werden.',
+          });
           return;
         }
         if (typeof body.title === 'string' && body.title.trim().length >= 3) {
@@ -7119,9 +7207,13 @@ async function startServer() {
           const sanitized = sanitizeExamQuestions(body.questions);
           if (sanitized.length > 0) exam.questions = sanitized;
         }
+        if (exam.id === APPLICANT_EXAM_ID) {
+          exam.isApplicantExam = true;
+          exam.deliveryMode = 'native';
+        }
         exam.updatedAt = new Date().toISOString();
         await saveExams(exams);
-        res.json({ exam, exams });
+        res.json({ exam, exams: filterExamsForUser(exams, req.rpUser!) });
       } catch (error) {
         console.error('Update exam error:', error);
         res.status(500).json({ error: 'Prüfung konnte nicht aktualisiert werden.' });
@@ -7142,6 +7234,13 @@ async function startServer() {
           res.status(404).json({ error: 'Prüfung nicht gefunden.' });
           return;
         }
+        if (isApplicantExamDef(exams[idx])) {
+          res.status(400).json({
+            error:
+              'Der Einstellungstest kann nicht gelöscht werden, da er für neue Bewerber benötigt wird. Du kannst ihn bearbeiten oder sperren.',
+          });
+          return;
+        }
         exams.splice(idx, 1);
         await saveExams(exams);
         res.json({ ok: true, exams });
@@ -7158,21 +7257,37 @@ async function startServer() {
       const body = (req.body || {}) as Record<string, unknown>;
       const exams = await loadExams();
       const exam = exams.find((e) => e.id === examId);
-      if (!exam || (!exam.isActive && !hasSg1Access(req.rpUser!.role))) {
+      const isApplicantExam = isApplicantExamDef(exam);
+      if (req.rpUser!.isTemporary && !isApplicantExam) {
+        res.status(403).json({
+          error: 'Temporäre Bewerber-Konten können ausschließlich den Einstellungstest ablegen.',
+        });
+        return;
+      }
+      const canPreviewClosed =
+        hasSg1Access(req.rpUser!.role) ||
+        (isApplicantExam && hasApplicantReviewAccess(req.rpUser!.role));
+      if (!exam || (!exam.isActive && !canPreviewClosed)) {
         res.status(404).json({ error: 'Prüfung ist nicht verfügbar oder geschlossen.' });
         return;
       }
 
-      const instructorName =
+      const rawInstructorName =
         typeof body.instructorName === 'string'
           ? body.instructorName.replace(/\s+/g, ' ').trim().slice(0, 100)
           : '';
-      if (instructorName.length < 2) {
+      if (!isApplicantExam && rawInstructorName.length < 2) {
         res.status(400).json({
           error: 'Bitte trage den Ausbilder ein (Pflichtfeld). Vorher kann die Prüfung nicht abgegeben werden.',
         });
         return;
       }
+      const instructorName =
+        rawInstructorName.length >= 2
+          ? rawInstructorName
+          : isApplicantExam
+          ? 'Bewerbung · Einstellungstest'
+          : '';
 
       const rawAnswers = Array.isArray(body.answers) ? body.answers : [];
       const answerMap = new Map<string, Record<string, unknown>>();
@@ -7188,7 +7303,7 @@ async function startServer() {
       const storedAnswers: ExamAnswerRecord[] = [];
       let autoPoints = 0;
       let maxPoints = 0;
-      let candidateIdentifier = req.rpUser!.rpName;
+      const identifierParts: string[] = [];
 
       for (const q of exam.questions) {
         maxPoints += q.maxPoints;
@@ -7251,7 +7366,7 @@ async function startServer() {
               ? incoming.textAnswer.trim().slice(0, 3000)
               : '';
           if (q.isIdentifierField && textAnswer) {
-            candidateIdentifier = textAnswer.slice(0, 120);
+            identifierParts.push(textAnswer.slice(0, 80));
           }
           storedAnswers.push({
             questionId: q.id,
@@ -7260,6 +7375,10 @@ async function startServer() {
           });
         }
       }
+      const candidateIdentifier =
+        identifierParts.length > 0
+          ? identifierParts.join(' · ').slice(0, 140)
+          : req.rpUser!.rpName;
 
       const elapsedRaw = Number(body.elapsedSeconds);
       const elapsedSeconds = Number.isFinite(elapsedRaw)
@@ -7323,10 +7442,18 @@ async function startServer() {
 
   app.get('/api/exams/my-submissions', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
-      const submissions = await loadExamSubmissions();
+      const [submissions, exams] = await Promise.all([loadExamSubmissions(), loadExams()]);
+      const applicantExamIds = new Set(
+        exams.filter((e) => isApplicantExamDef(e)).map((e) => e.id)
+      );
+      applicantExamIds.add(APPLICANT_EXAM_ID);
       const canSeeKeys = hasSg1Access(req.rpUser!.role);
       const own = submissions
-        .filter((s) => s.userId === req.rpUser!.id)
+        .filter((s) => {
+          if (s.userId !== req.rpUser!.id) return false;
+          if (req.rpUser!.isTemporary && !applicantExamIds.has(s.examId)) return false;
+          return true;
+        })
         .map((s) => {
           if (canSeeKeys || s.status !== 'submitted') return s;
           return {
@@ -7352,11 +7479,21 @@ async function startServer() {
   app.get(
     '/api/exams/submissions/all',
     requireRpAuth,
-    requireRpAdminOrSg1,
-    async (_req: AuthedRequest, res: Response) => {
+    requireApplicantReviewAccess,
+    async (req: AuthedRequest, res: Response) => {
       try {
-        const submissions = await loadExamSubmissions();
-        res.json({ submissions });
+        const [submissions, exams] = await Promise.all([loadExamSubmissions(), loadExams()]);
+        if (hasSg1Access(req.rpUser!.role)) {
+          res.json({ submissions });
+          return;
+        }
+        const applicantExamIds = new Set(
+          exams.filter((e) => isApplicantExamDef(e)).map((e) => e.id)
+        );
+        applicantExamIds.add(APPLICANT_EXAM_ID);
+        res.json({
+          submissions: submissions.filter((s) => applicantExamIds.has(s.examId)),
+        });
       } catch (error) {
         console.error('All submissions load error:', error);
         res.status(500).json({ error: 'Prüfungsabgaben konnten nicht geladen werden.' });
@@ -7367,7 +7504,7 @@ async function startServer() {
   app.patch(
     '/api/exams/submissions/:id/grade',
     requireRpAuth,
-    requireRpAdminOrSg1,
+    requireApplicantReviewAccess,
     async (req: AuthedRequest, res: Response) => {
       try {
         const subId = String(req.params.id || '').trim();
@@ -7376,6 +7513,17 @@ async function startServer() {
         const submission = submissions.find((s) => s.id === subId);
         if (!submission) {
           res.status(404).json({ error: 'Prüfungsabgabe nicht gefunden.' });
+          return;
+        }
+        const exams = await loadExams();
+        const exam = exams.find((e) => e.id === submission.examId);
+        const isApplicantSub =
+          isApplicantExamDef(exam) || submission.examId === APPLICANT_EXAM_ID;
+        if (!hasSg1Access(req.rpUser!.role) && !isApplicantSub) {
+          res.status(403).json({
+            error:
+              'Reguläre Lehrgangsprüfungen dürfen nur von Administratoren und dem SG 1 BF ausgewertet werden.',
+          });
           return;
         }
         const alreadyFinalized =
@@ -7387,8 +7535,6 @@ async function startServer() {
           });
           return;
         }
-        const exams = await loadExams();
-        const exam = exams.find((e) => e.id === submission.examId);
         const questionMap = new Map<string, ExamQuestion>(
           (exam?.questions || []).map((q) => [q.id, q])
         );
@@ -7497,17 +7643,27 @@ async function startServer() {
   app.delete(
     '/api/exams/submissions/:id',
     requireRpAuth,
-    requireRpAdminOrSg1,
+    requireApplicantReviewAccess,
     async (req: AuthedRequest, res: Response) => {
       try {
         const subId = String(req.params.id || '').trim();
-        const submissions = await loadExamSubmissions();
+        const [submissions, exams] = await Promise.all([loadExamSubmissions(), loadExams()]);
         const idx = submissions.findIndex((s) => s.id === subId);
         if (idx === -1) {
           res.status(404).json({ error: 'Prüfungsabgabe nicht gefunden.' });
           return;
         }
         const targetSub = submissions[idx];
+        const targetExam = exams.find((e) => e.id === targetSub.examId);
+        const isApplicantSub =
+          isApplicantExamDef(targetExam) || targetSub.examId === APPLICANT_EXAM_ID;
+        if (!hasSg1Access(req.rpUser!.role) && !isApplicantSub) {
+          res.status(403).json({
+            error:
+              'Reguläre Lehrgangsprüfungen dürfen nur von Administratoren und dem SG 1 BF gelöscht werden.',
+          });
+          return;
+        }
         if (
           (targetSub.status === 'passed' || targetSub.status === 'failed') &&
           !hasExamArchiveAccess(req.rpUser!.role)

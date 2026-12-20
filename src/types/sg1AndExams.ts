@@ -20,19 +20,19 @@ export const USER_ROLE_OPTIONS: UserRoleOption[] = [
     value: 'sg1',
     label: 'Mitarbeiter SG 1 BF',
     shortLabel: 'Mitarbeiter SG 1 BF',
-    description: 'SG 1 BF · Feuerwehrschule & Vorbeugende Gefahrenabwehr · Zugriff auf Dateiablage SG 1 BF, Urkundengenerator & Prüfungen',
+    description: 'SG 1 BF · Feuerwehrschule, Prüfungen, Einstellungstest & Kontofreischaltung',
   },
   {
     value: 'sg2',
     label: 'Mitarbeiter SG 2 BF',
     shortLabel: 'Mitarbeiter SG 2 BF',
-    description: 'SG 2 BF · Verwaltung · Beförderungsurkunden, Verdienstabzeichen & Zulassungen',
+    description: 'SG 2 BF · Verwaltung, Urkunden, Einstellungstest & Kontofreischaltung',
   },
   {
     value: 'sg3',
     label: 'Mitarbeiter SG 3 BF',
     shortLabel: 'Mitarbeiter SG 3 BF',
-    description: 'SG 3 BF · Rettungsdienst (Berufsfeuerwehr Köln)',
+    description: 'SG 3 BF · Rettungsdienst BF, Einstellungstest & Kontofreischaltung',
   },
   {
     value: 'admin',
@@ -129,6 +129,22 @@ export function hasSg1Access(role: unknown): boolean {
 export function hasSg2Access(role: unknown): boolean {
   const normalized = normalizeUserRole(role);
   return isAdminOrHigher(normalized) || normalized === 'sg2';
+}
+
+export function hasSg3Access(role: unknown): boolean {
+  const normalized = normalizeUserRole(role);
+  return isAdminOrHigher(normalized) || normalized === 'sg3';
+}
+
+/** SG 1 BF, SG 2 BF, SG 3 BF, Admin, Superadmin & Inhaber dürfen Einstellungstests bearbeiten/bewerten und temporäre Konten freischalten */
+export function hasApplicantReviewAccess(role: unknown): boolean {
+  const normalized = normalizeUserRole(role);
+  return (
+    isAdminOrHigher(normalized) ||
+    normalized === 'sg1' ||
+    normalized === 'sg2' ||
+    normalized === 'sg3'
+  );
 }
 
 // ============================================================
@@ -294,6 +310,8 @@ export interface ExamQuestion {
 
 export type ExamDeliveryMode = 'native' | 'google_form';
 
+export const APPLICANT_EXAM_ID = 'exam_einstellungstest_bf_koeln';
+
 export interface ExamDefinition {
   id: string;
   title: string;
@@ -302,12 +320,19 @@ export interface ExamDefinition {
   durationMinutes: number;
   passPercentage: number;
   isActive: boolean;
+  /** Marks the dedicated applicant entrance test (sole exam visible to temporary accounts, editable/gradable by SG 1-3 + Admin/Superadmin) */
+  isApplicantExam?: boolean;
   deliveryMode?: ExamDeliveryMode;
   googleFormUrl?: string;
   questions: ExamQuestion[];
   createdByName: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export function isApplicantExamDef(exam?: Partial<ExamDefinition> | null): boolean {
+  if (!exam) return false;
+  return Boolean(exam.isApplicantExam || exam.id === APPLICANT_EXAM_ID);
 }
 
 export interface ExamAnswerRecord {
@@ -349,9 +374,276 @@ export interface ExamSubmission {
   gradedAt?: string;
 }
 
+export function createDefaultApplicantExam(): ExamDefinition {
+  const now = new Date().toISOString();
+  return {
+    id: APPLICANT_EXAM_ID,
+    title: 'Einstellungstest Berufsfeuerwehr Köln',
+    subtitle: 'Sachgebiet 2 · Personalverwaltung (Bewerber-Einstellungstest)',
+    description:
+      'Für die Teilnahme sind keine Vorkenntnisse erforderlich. 15 Fragen · 20 Punkte · Bestanden ab 16 Punkten (80 %). Nach der Abgabe wird dein Test durch SG 1–3 BF bzw. die Leitung ausgewertet und im Anschluss dein Konto freigeschaltet.',
+    durationMinutes: 30,
+    passPercentage: 80,
+    isActive: true,
+    isApplicantExam: true,
+    deliveryMode: 'native',
+    googleFormUrl: 'https://docs.google.com/forms/d/1ROJNyjSkoiQMoywGfIbx2FIyInzh_7_N1fJfVAMBGIo/viewform',
+    createdByName: 'Sachgebiet 2 · Personalverwaltung',
+    createdAt: now,
+    updatedAt: now,
+    questions: [
+      {
+        id: 'et_id_name',
+        prompt: 'Vor- und Nachname',
+        type: 'short_text',
+        required: true,
+        maxPoints: 0,
+        isIdentifierField: true,
+      },
+      {
+        id: 'et_id_ticket',
+        prompt: 'Ticketnummer',
+        type: 'short_text',
+        required: true,
+        maxPoints: 0,
+        isIdentifierField: true,
+      },
+      {
+        id: 'et_q1',
+        prompt:
+          'Bei einem Unfall brennt der Motorraum. Gleichzeitig klemmt die Fahrertür. Welche Zuordnung stimmt?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Beides zählt zur Brandbekämpfung, solange das Fahrzeug brennt.',
+          'Das Löschen ist Brandbekämpfung, das Öffnen der verklemmten Tür zur Rettung ist technische Hilfeleistung.',
+          'Beides zählt zur technischen Hilfeleistung, weil ein Unfall die Ursache war.',
+        ],
+        correctOptionIndex: 1,
+        sampleAnswer:
+          'Das Löschen ist Brandbekämpfung, das Öffnen der verklemmten Tür zur Rettung ist technische Hilfeleistung.',
+      },
+      {
+        id: 'et_q2',
+        prompt:
+          'Das Navi zeigt den Haupteingang einer Klinik. Laut Auftrag soll der Rettungswagen zur rückwärtigen Notaufnahme. Welche Route wählen Sie?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Die bestätigte Zufahrt zur Notaufnahme, auch wenn sie 300 Meter länger ist.',
+          'Die kürzeste Strecke zum Haupteingang, weil beide Eingänge dieselbe Adresse haben.',
+        ],
+        correctOptionIndex: 0,
+        sampleAnswer:
+          'Die bestätigte Zufahrt zur Notaufnahme, auch wenn sie 300 Meter länger ist.',
+      },
+      {
+        id: 'et_q3',
+        prompt:
+          'Auf der Autobahn steht ein Unfallwagen hinter einer Kurve. Es regnet, und am Stauende bremsen Fahrzeuge stark. Welche zwei Risiken ergeben sich daraus?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 2,
+        options: [
+          'Nachfolgende Fahrer sehen das Stauende möglicherweise zu spät.',
+          'Der Regen verkürzt den Bremsweg der nachfolgenden Fahrzeuge.',
+          'Am Stauende kann es zu weiteren Zusammenstößen kommen.',
+          'Die Kurve schützt den Unfallort vor nachfolgendem Verkehr.',
+        ],
+        correctOptionIndices: [0, 2],
+        sampleAnswer:
+          'Nachfolgende Fahrer sehen das Stauende möglicherweise zu spät + Am Stauende kann es zu weiteren Zusammenstößen kommen.',
+      },
+      {
+        id: 'et_q4',
+        prompt:
+          'Das TLF 4000 hat 4.000 Liter Wasser an Bord. Zwei Strahlrohre geben gleichzeitig je 250 Liter pro Minute ab. Es fließt kein Wasser nach. Wie lange reicht der Vorrat rechnerisch?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['6 Minuten', '10 Minuten', '8 Minuten', '16 Minuten'],
+        correctOptionIndex: 2,
+        sampleAnswer: '8 Minuten (4.000 L / 500 L pro Minute)',
+      },
+      {
+        id: 'et_q5',
+        prompt:
+          'Bei einer Übung sind noch 1.800 Liter im Tank. Pro Minute fließen 400 Liter heraus und 150 Liter hinein. Wie viel bleibt nach vier Minuten?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['800 Liter', '200 Liter', '1.200 Liter'],
+        correctOptionIndex: 0,
+        sampleAnswer: '800 Liter (Nettoabfluss 250 L/Min × 4 Min = 1.000 L; 1.800 − 1.000 = 800 L)',
+      },
+      {
+        id: 'et_q6',
+        prompt:
+          'Ein Kollege widerspricht Ihnen vor anderen lautstark. Er sagt, die geplante Zufahrt sei durch einen Lkw blockiert. Welche zwei Punkte gehören zu einer guten Reaktion?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 2,
+        options: [
+          'Die Zufahrt wie geplant nutzen und den Hinweis nach dem Einsatz prüfen.',
+          'Den Hinweis zur Blockade sofort sachlich klären.',
+          'Den Tonfall vor der Weiterfahrt im ganzen Team diskutieren.',
+          'Den persönlichen Konflikt später unter vier Augen besprechen.',
+        ],
+        correctOptionIndices: [1, 3],
+        sampleAnswer:
+          'Den Hinweis zur Blockade sofort sachlich klären + Den persönlichen Konflikt später unter vier Augen besprechen.',
+      },
+      {
+        id: 'et_q7',
+        prompt:
+          'Ein Anrufer meldet einen Kellerbrand und legt nach der Ortsangabe auf. Welche zwei Aufgaben liegen jetzt bei der Leitstelle?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 2,
+        options: [
+          'Passende Einsatzkräfte zum gemeldeten Ort schicken.',
+          'Als gesichert melden, dass niemand im Keller ist.',
+          'Versuchen, den Anrufer für weitere Informationen zu erreichen.',
+          'Die Brandursache anhand der Adresse festlegen.',
+        ],
+        correctOptionIndices: [0, 2],
+        sampleAnswer:
+          'Passende Einsatzkräfte zum gemeldeten Ort schicken + Versuchen, den Anrufer für weitere Informationen zu erreichen.',
+      },
+      {
+        id: 'et_q8',
+        prompt:
+          'Auf der Neuen Straße sehen Sie Rauch aus zwei Fenstern. Eine Nachbarin vermutet noch jemanden im Haus. Welche Rückmeldung trennt Beobachtung und Vermutung korrekt?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          '„Neue Straße, zwei Wohnungen brennen, eine Person eingeschlossen.“',
+          '„Neue Straße, Rauch aus zwei Fenstern, Gebäude vermutlich leer.“',
+          '„Neue Straße, Rauch aus zwei Fenstern. Laut Nachbarin eventuell eine Person im Haus, noch unbestätigt.“',
+        ],
+        correctOptionIndex: 2,
+        sampleAnswer:
+          '„Neue Straße, Rauch aus zwei Fenstern. Laut Nachbarin eventuell eine Person im Haus, noch unbestätigt.“',
+      },
+      {
+        id: 'et_q9',
+        prompt:
+          'Vor einem Hauseingang stehen Schaulustige. Die Trage muss dort hindurch. Was sagen Sie zuerst?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          '„Gehen Sie bitte hinter das Fahrzeug, dort erklären wir Ihnen gleich den Einsatz.“',
+          '„Bitte treten Sie rechts an die Hauswand und halten Sie den Weg für die Trage frei.“',
+          '„Wer den Patienten kennt, kann hier bleiben. Alle anderen bitte zurück.“',
+        ],
+        correctOptionIndex: 1,
+        sampleAnswer:
+          '„Bitte treten Sie rechts an die Hauswand und halten Sie den Weg für die Trage frei.“',
+      },
+      {
+        id: 'et_q10',
+        prompt:
+          'Ein Notarzt kommt mit einem eigenen Fahrzeug zum Rettungswagen. Der Patient muss liegend und unter Betreuung in die Klinik. Welche Aussage passt?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Der Rettungswagen übernimmt den Transport. Der Notarzt kann bei Bedarf mitfahren.',
+          'Sobald der Arzt eintrifft, wechselt der Patient für den Transport ins Notarzteinsatzfahrzeug.',
+        ],
+        correctOptionIndex: 0,
+        sampleAnswer:
+          'Der Rettungswagen übernimmt den Transport. Der Notarzt kann bei Bedarf mitfahren.',
+      },
+      {
+        id: 'et_q11',
+        prompt:
+          'Eine Patientin wirkt nervös und antwortet kaum. Ihr Begleiter beantwortet jede Frage sofort. Wie erfahren Sie am besten, wie sie selbst die Situation erlebt?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          'Den Begleiter zuerst alles schildern lassen und seine Aussagen als ihre Angaben dokumentieren.',
+          'Der Patientin mehrere kurze Fragen auf einmal stellen, damit sie sich eine aussuchen kann.',
+          'Die Patientin direkt ansprechen, eine verständliche Frage stellen und ihr Zeit zum Antworten geben.',
+        ],
+        correctOptionIndex: 2,
+        sampleAnswer:
+          'Die Patientin direkt ansprechen, eine verständliche Frage stellen und ihr Zeit zum Antworten geben.',
+      },
+      {
+        id: 'et_q12',
+        prompt:
+          'Ein Patient berichtet von Schmerzen seit dem Morgen. Welche zwei Fragen helfen besonders, die Veränderung im Verlauf einzuschätzen?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 2,
+        options: [
+          '„Wie stark waren die Schmerzen zu Beginn und wie stark sind sie jetzt?“',
+          '„Gab es zwischendurch Zeiten ganz ohne Schmerzen?“',
+          '„In welcher Klinik waren Sie zuletzt?“',
+          '„Wer hat den Rettungswagen gerufen?“',
+        ],
+        correctOptionIndices: [0, 1],
+        sampleAnswer:
+          'Schmerzstärke im Verlauf (Beginn vs. jetzt) + schmerzfreie Phasen zwischendurch.',
+      },
+      {
+        id: 'et_q13',
+        prompt:
+          'Nach einem Einsatz im Ort fragt ein Bekannter, ob sein Nachbar im Rettungswagen war. Was ist die passende Antwort?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: [
+          '„Ich kann bestätigen, dass er mitgefahren ist. Die Diagnose bleibt vertraulich.“',
+          '„Ich kann dir keine Auskunft darüber geben, wer von uns betreut wurde.“',
+          '„Ich sage dir nur, in welche Klinik wir gefahren sind.“',
+        ],
+        correctOptionIndex: 1,
+        sampleAnswer:
+          '„Ich kann dir keine Auskunft darüber geben, wer von uns betreut wurde.“ (Schweigepflicht)',
+      },
+      {
+        id: 'et_q14',
+        prompt:
+          'Ein Rettungswagen wird um 18:47 Uhr alarmiert. Er rückt nach 3 Minuten aus, fährt 12 Minuten und bleibt 16 Minuten vor Ort. Wann beginnt die Fahrt zur Klinik?',
+        type: 'single_choice',
+        required: true,
+        maxPoints: 1,
+        options: ['19:15 Uhr', '19:02 Uhr', '19:18 Uhr', '19:21 Uhr'],
+        correctOptionIndex: 2,
+        sampleAnswer: '19:18 Uhr (18:47 + 3 + 12 + 16 = 19:18 Uhr)',
+      },
+      {
+        id: 'et_q15',
+        prompt:
+          'Nach einem Fahrradsturz wissen Sie, dass ein Passant den Patienten sitzend fand. Der Patient selbst erinnert sich nicht an den Sturz. Welche zwei Aussagen dürfen Sie so an die Klinik übergeben?',
+        type: 'multiple_choice',
+        required: true,
+        maxPoints: 2,
+        options: [
+          '„Ein Passant hat den Patienten nach eigener Aussage sitzend vorgefunden.“',
+          '„Der Patient kann sich nach eigener Aussage nicht an den Sturz erinnern.“',
+          '„Der Patient hat sich nach dem Sturz selbstständig hingesetzt.“',
+          '„Der Patient war nach dem Sturz durchgehend bei Bewusstsein.“',
+        ],
+        correctOptionIndices: [0, 1],
+        sampleAnswer:
+          'Nur gesicherte Fremd- und Eigenangaben übergeben (keine Vermutungen über Sturzhergang oder Bewusstseinslage).',
+      },
+    ],
+  };
+}
+
 export function createDefaultExams(): ExamDefinition[] {
   const now = new Date().toISOString();
   return [
+    createDefaultApplicantExam(),
     {
       id: 'exam_bf_b4_zugfuehrer',
       title: 'Prüfung Zugführer',

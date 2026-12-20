@@ -271,13 +271,13 @@ export const Sg2TemporaryAccountsView: React.FC<Sg2TemporaryAccountsViewProps> =
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
             <UserCheck className="w-4 h-4" />
-            <span>SG 2 BF · Personal &amp; Einstellung</span>
+            <span>SG 1–3 BF &amp; Leitung · Bewerber &amp; Personal</span>
           </div>
           <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            Temporäre Konten &amp; Dienstnummern
+            Temporäre Konten freischalten &amp; Dienstnummern
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
-            Wandle temporäre Bewerber-Zugänge nach bestandenem Einstellungstest mit Vergabe einer Dienstnummer in vollwertige Mitarbeiter-Konten um oder bearbeite bestehende Dienstnummern.
+            SG 1 BF, SG 2 BF, SG 3 BF sowie die Leitung können temporäre Bewerber-Zugänge nach bestandenem Einstellungstest mit Vergabe einer Dienstnummer in vollwertige Mitarbeiter-Konten umwandeln oder bestehende Dienstnummern pflegen.
           </p>
         </div>
 
