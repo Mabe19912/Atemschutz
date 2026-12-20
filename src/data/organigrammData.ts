@@ -20,6 +20,8 @@ export interface OrgSlot {
   name: string;
   vacant: boolean;
   contact: OrgContactInfo;
+  widthPx?: number;
+  minHeightPx?: number;
 }
 
 export interface OrgHierarchyLevel {
@@ -29,6 +31,8 @@ export interface OrgHierarchyLevel {
   /** 'split' = getrennte Spitzenkacheln nebeneinander, 'single' = zentriert, 'pair' = mehrspaltige Kachel */
   layout: 'split' | 'single' | 'pair';
   slots: OrgSlot[];
+  widthPx?: number;
+  minHeightPx?: number;
 }
 
 export interface OrgDepartment {
@@ -37,6 +41,14 @@ export interface OrgDepartment {
   title: string;
   description: string;
   slots: OrgSlot[];
+  widthPx?: number;
+  minHeightPx?: number;
+}
+
+export interface OrgLayoutSettings {
+  zoomPercent?: number;
+  sidebarWidthPercent?: number;
+  reverseColumns?: boolean;
 }
 
 export interface OrganigrammState {
@@ -45,6 +57,7 @@ export interface OrganigrammState {
   updatedBy: string;
   hierarchyLevels: OrgHierarchyLevel[];
   departments: OrgDepartment[];
+  layoutSettings?: OrgLayoutSettings;
 }
 
 export const EMPTY_ORG_CONTACT: OrgContactInfo = {

@@ -8,6 +8,8 @@ export interface UkkOrgSlot {
   name: string;
   vacant: boolean;
   contact: OrgContactInfo;
+  widthPx?: number;
+  minHeightPx?: number;
 }
 
 export type UkkOrgSectionIcon =
@@ -24,6 +26,12 @@ export interface UkkOrgBlock {
   subtitle: string;
   icon: UkkOrgSectionIcon;
   slots: UkkOrgSlot[];
+  widthPx?: number;
+  minHeightPx?: number;
+}
+
+export interface UkkOrgLayoutSettings {
+  zoomPercent?: number;
 }
 
 export interface UkkOrganigrammState {
@@ -39,6 +47,7 @@ export interface UkkOrganigrammState {
   fachbereiche: UkkOrgBlock[];
   /** Ebene 4: Schulleitung */
   schulleitung: UkkOrgBlock;
+  layoutSettings?: UkkOrgLayoutSettings;
 }
 
 const makeSlot = (

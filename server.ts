@@ -650,6 +650,9 @@ async function loadOrganigramm(): Promise<OrganigrammState> {
         updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : '',
         hierarchyLevels: parsed.hierarchyLevels,
         departments: parsed.departments,
+        ...(parsed.layoutSettings && typeof parsed.layoutSettings === 'object'
+          ? { layoutSettings: parsed.layoutSettings }
+          : {}),
       };
       const migrated = migrateLegacyBfOrganigramm(baseState);
       let nextState = migrated.state;
@@ -738,6 +741,9 @@ async function loadUkkOrganigramm(): Promise<UkkOrganigrammState> {
         verwaltung: parsed.verwaltung,
         fachbereiche: parsed.fachbereiche,
         schulleitung: parsed.schulleitung,
+        ...(parsed.layoutSettings && typeof parsed.layoutSettings === 'object'
+          ? { layoutSettings: parsed.layoutSettings }
+          : {}),
       };
     }
   } catch {
@@ -5870,6 +5876,11 @@ async function startServer() {
           ? body.departments
           : current.departments;
 
+        const sanitizeSizeNumber = (raw: unknown, min: number, max: number): number | undefined => {
+          if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+          return Math.round(Math.min(max, Math.max(min, raw)));
+        };
+
         const sanitizeSlotList = (rawSlots: unknown): OrganigrammState['hierarchyLevels'][number]['slots'] => {
           if (!Array.isArray(rawSlots)) return [];
           return rawSlots.slice(0, 30).map((item) => {
@@ -5878,12 +5889,16 @@ async function startServer() {
             const roleTitle = sanitizeOrgText(rec.roleTitle, 96) || 'Position';
             const name = vacant ? 'Aktuell Unbesetzt' : sanitizeOrgText(rec.name, 96) || 'Aktuell Unbesetzt';
             const effectiveVacant = vacant || name === 'Aktuell Unbesetzt';
+            const widthPx = sanitizeSizeNumber(rec.widthPx, 180, 1200);
+            const minHeightPx = sanitizeSizeNumber(rec.minHeightPx, 52, 600);
             return {
               id: sanitizeOrgId(rec.id, 'slot'),
               roleTitle,
               name: effectiveVacant ? 'Aktuell Unbesetzt' : name,
               vacant: effectiveVacant,
               contact: sanitizeOrgContact(rec.contact, effectiveVacant),
+              ...(widthPx !== undefined ? { widthPx } : {}),
+              ...(minHeightPx !== undefined ? { minHeightPx } : {}),
             };
           });
         };
@@ -5898,12 +5913,16 @@ async function startServer() {
                 ? rawLayout
                 : 'pair';
             const subtitle = sanitizeOrgText(rec.subtitle, 140);
+            const widthPx = sanitizeSizeNumber(rec.widthPx, 260, 1280);
+            const minHeightPx = sanitizeSizeNumber(rec.minHeightPx, 72, 900);
             return {
               id: sanitizeOrgId(rec.id, 'level'),
               title: sanitizeOrgText(rec.title, 96) || 'Neue Ebene',
               ...(subtitle ? { subtitle } : {}),
               layout,
               slots: sanitizeSlotList(rec.slots),
+              ...(widthPx !== undefined ? { widthPx } : {}),
+              ...(minHeightPx !== undefined ? { minHeightPx } : {}),
             };
           });
 
@@ -5912,14 +5931,39 @@ async function startServer() {
           .map((item) => {
             const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
             const code = sanitizeOrgText(rec.code, 32) || 'SG';
+            const widthPx = sanitizeSizeNumber(rec.widthPx, 240, 1200);
+            const minHeightPx = sanitizeSizeNumber(rec.minHeightPx, 80, 900);
             return {
               id: sanitizeOrgId(rec.id, 'dept'),
               code,
               title: sanitizeOrgText(rec.title, 120) || code,
               description: sanitizeOrgText(rec.description, 220),
               slots: sanitizeSlotList(rec.slots),
+              ...(widthPx !== undefined ? { widthPx } : {}),
+              ...(minHeightPx !== undefined ? { minHeightPx } : {}),
             };
           });
+
+        const rawLayoutSettings =
+          body.layoutSettings && typeof body.layoutSettings === 'object'
+            ? (body.layoutSettings as Record<string, unknown>)
+            : current.layoutSettings && typeof current.layoutSettings === 'object'
+            ? (current.layoutSettings as Record<string, unknown>)
+            : undefined;
+        const zoomPercent = sanitizeSizeNumber(rawLayoutSettings?.zoomPercent, 65, 140);
+        const sidebarWidthPercent = sanitizeSizeNumber(rawLayoutSettings?.sidebarWidthPercent, 22, 58);
+        const reverseColumns =
+          typeof rawLayoutSettings?.reverseColumns === 'boolean'
+            ? rawLayoutSettings.reverseColumns
+            : undefined;
+        const layoutSettings =
+          zoomPercent !== undefined || sidebarWidthPercent !== undefined || reverseColumns !== undefined
+            ? {
+                ...(zoomPercent !== undefined ? { zoomPercent } : {}),
+                ...(sidebarWidthPercent !== undefined ? { sidebarWidthPercent } : {}),
+                ...(reverseColumns !== undefined ? { reverseColumns } : {}),
+              }
+            : undefined;
 
         const updated: OrganigrammState = {
           organizationTitle,
@@ -5927,6 +5971,7 @@ async function startServer() {
           updatedBy: req.rpUser!.rpName,
           hierarchyLevels,
           departments,
+          ...(layoutSettings ? { layoutSettings } : {}),
         };
 
         const store = await ensureStore();
@@ -6084,6 +6129,11 @@ async function startServer() {
     'schulleitung',
   ]);
 
+  const sanitizeUkkSize = (raw: unknown, min: number, max: number): number | undefined => {
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+    return Math.round(Math.min(max, Math.max(min, raw)));
+  };
+
   const sanitizeUkkBlock = (raw: unknown, fallback: UkkOrgBlock): UkkOrgBlock => {
     const rec = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     const rawIcon = typeof rec.icon === 'string' && VALID_UKK_ICONS.has(rec.icon) ? rec.icon : fallback.icon;
@@ -6093,6 +6143,8 @@ async function startServer() {
       const vacant = Boolean(s.vacant);
       const name = vacant ? 'Aktuell Unbesetzt' : sanitizeOrgText(s.name, 96) || 'Aktuell Unbesetzt';
       const effectiveVacant = vacant || name === 'Aktuell Unbesetzt';
+      const widthPx = sanitizeUkkSize(s.widthPx, 180, 1200);
+      const minHeightPx = sanitizeUkkSize(s.minHeightPx, 52, 600);
       return {
         id: sanitizeOrgId(s.id, 'ukk_slot'),
         code: sanitizeOrgText(s.code, 12) || '—',
@@ -6100,14 +6152,20 @@ async function startServer() {
         name: effectiveVacant ? 'Aktuell Unbesetzt' : name,
         vacant: effectiveVacant,
         contact: sanitizeOrgContact(s.contact, effectiveVacant),
+        ...(widthPx !== undefined ? { widthPx } : {}),
+        ...(minHeightPx !== undefined ? { minHeightPx } : {}),
       };
     });
+    const widthPx = sanitizeUkkSize(rec.widthPx, 240, 1280);
+    const minHeightPx = sanitizeUkkSize(rec.minHeightPx, 80, 900);
     return {
       id: sanitizeOrgId(rec.id, 'ukk_block'),
       title: sanitizeOrgText(rec.title, 96) || fallback.title,
       subtitle: sanitizeOrgText(rec.subtitle, 160),
       icon: rawIcon as UkkOrgBlock['icon'],
       slots,
+      ...(widthPx !== undefined ? { widthPx } : {}),
+      ...(minHeightPx !== undefined ? { minHeightPx } : {}),
     };
   };
 
@@ -6141,6 +6199,15 @@ async function startServer() {
           ? body.fachbereiche
           : current.fachbereiche;
 
+        const rawLayoutSettings =
+          body.layoutSettings && typeof body.layoutSettings === 'object'
+            ? (body.layoutSettings as Record<string, unknown>)
+            : current.layoutSettings && typeof current.layoutSettings === 'object'
+            ? (current.layoutSettings as Record<string, unknown>)
+            : undefined;
+        const zoomPercent = sanitizeUkkSize(rawLayoutSettings?.zoomPercent, 65, 140);
+        const layoutSettings = zoomPercent !== undefined ? { zoomPercent } : undefined;
+
         const updated: UkkOrganigrammState = {
           organizationTitle:
             sanitizeOrgText(body.organizationTitle, 120) || current.organizationTitle,
@@ -6153,6 +6220,7 @@ async function startServer() {
             .slice(0, 18)
             .map((fb, idx) => sanitizeUkkBlock(fb, current.fachbereiche[idx] || fallbackFb)),
           schulleitung: sanitizeUkkBlock(body.schulleitung, current.schulleitung),
+          ...(layoutSettings ? { layoutSettings } : {}),
         };
 
         const store = await ensureStore();

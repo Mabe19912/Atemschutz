@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   Building2,
   Check,
@@ -9,8 +10,10 @@ import {
   Eye,
   EyeOff,
   FolderPlus,
+  GripVertical,
   Layers,
   Mail,
+  Maximize2,
   MessageSquare,
   Phone,
   Plus,
@@ -24,6 +27,8 @@ import {
   UserCheck,
   UserMinus,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   EMPTY_ORG_CONTACT,
@@ -67,6 +72,27 @@ type SectionEditModalState =
   | { kind: 'department'; isNew: boolean; id: string; code: string; title: string; description: string }
   | { kind: 'level'; isNew: boolean; id: string; title: string; layout: 'split' | 'single' | 'pair' }
   | { kind: 'orgTitle'; organizationTitle: string };
+
+type BfDragPayload =
+  | { kind: 'department'; deptId: string }
+  | { kind: 'level'; levelId: string }
+  | { kind: 'slot'; slotId: string; fromType: 'level' | 'department'; fromContainerId: string };
+
+type BfDropTarget =
+  | { kind: 'department'; deptId: string }
+  | { kind: 'level'; levelId: string }
+  | { kind: 'slot'; containerType: 'level' | 'department'; containerId: string; slotId: string }
+  | { kind: 'container-slots'; containerType: 'level' | 'department'; containerId: string };
+
+interface ActiveResizeDraft {
+  targetType: 'department' | 'level' | 'slot';
+  targetId: string;
+  containerType?: 'level' | 'department';
+  containerId?: string;
+  axis: 'both' | 'height';
+  widthPx?: number;
+  minHeightPx?: number;
+}
 
 function makeClientId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -181,6 +207,23 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
   });
   const [syncSameName, setSyncSameName] = useState(true);
 
+  // Zoom, column split, Drag & Drop, and interactive resize state
+  const [localZoom, setLocalZoom] = useState<number>(organigramm.layoutSettings?.zoomPercent ?? 100);
+  const [draftSidebarPct, setDraftSidebarPct] = useState<number | null>(null);
+  const [dragItem, setDragItem] = useState<BfDragPayload | null>(null);
+  const [dropTarget, setDropTarget] = useState<BfDropTarget | null>(null);
+  const [activeResize, setActiveResize] = useState<ActiveResizeDraft | null>(null);
+  const layoutGridRef = useRef<HTMLDivElement | null>(null);
+  const organigrammRef = useRef(organigramm);
+  organigrammRef.current = organigramm;
+
+  useEffect(() => {
+    setLocalZoom(organigramm.layoutSettings?.zoomPercent ?? 100);
+  }, [organigramm.layoutSettings?.zoomPercent]);
+
+  const effectiveSidebarPct = draftSidebarPct ?? organigramm.layoutSettings?.sidebarWidthPercent ?? 34;
+  const reverseColumns = Boolean(organigramm.layoutSettings?.reverseColumns);
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const allSlots = useMemo(() => {
@@ -279,6 +322,413 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
     } finally {
       setStructureBusy(false);
     }
+  };
+
+  const handleZoomChange = (nextZoomRaw: number) => {
+    const clamped = Math.round(Math.min(140, Math.max(65, nextZoomRaw)));
+    setLocalZoom(clamped);
+    if (isAdmin && structureEditMode) {
+      const current = organigrammRef.current;
+      void commitFullOrganigramm(
+        {
+          ...current,
+          layoutSettings: {
+            ...(current.layoutSettings || {}),
+            zoomPercent: clamped,
+          },
+        },
+        `Ansichtsgröße auf ${clamped}% gespeichert.`
+      );
+    }
+  };
+
+  const handleToggleReverseColumns = () => {
+    if (!isAdmin || !structureEditMode) return;
+    const current = organigrammRef.current;
+    void commitFullOrganigramm(
+      {
+        ...current,
+        layoutSettings: {
+          ...(current.layoutSettings || {}),
+          reverseColumns: !current.layoutSettings?.reverseColumns,
+        },
+      },
+      'Spaltenreihenfolge getauscht.'
+    );
+  };
+
+  const handleResetAllSizes = () => {
+    if (!isAdmin || !structureEditMode) return;
+    const current = organigrammRef.current;
+    setLocalZoom(100);
+    setDraftSidebarPct(null);
+    const next: OrganigrammState = {
+      ...current,
+      layoutSettings: { zoomPercent: 100, sidebarWidthPercent: 34, reverseColumns: false },
+      hierarchyLevels: current.hierarchyLevels.map((lvl) => ({
+        ...lvl,
+        widthPx: undefined,
+        minHeightPx: undefined,
+        slots: lvl.slots.map((s) => ({ ...s, widthPx: undefined, minHeightPx: undefined })),
+      })),
+      departments: current.departments.map((dept) => ({
+        ...dept,
+        widthPx: undefined,
+        minHeightPx: undefined,
+        slots: dept.slots.map((s) => ({ ...s, widthPx: undefined, minHeightPx: undefined })),
+      })),
+    };
+    void commitFullOrganigramm(next, 'Alle Kachel- und Spaltengrößen zurückgesetzt.');
+  };
+
+  const handleResetCardSize = (
+    targetType: 'department' | 'level' | 'slot',
+    targetId: string,
+    containerType?: 'level' | 'department',
+    containerId?: string
+  ) => {
+    if (!isAdmin || !structureEditMode) return;
+    const current = organigrammRef.current;
+    const next: OrganigrammState = {
+      ...current,
+      departments:
+        targetType === 'department'
+          ? current.departments.map((d) =>
+              d.id === targetId ? { ...d, widthPx: undefined, minHeightPx: undefined } : d
+            )
+          : targetType === 'slot' && containerType === 'department'
+          ? current.departments.map((d) =>
+              d.id === containerId
+                ? {
+                    ...d,
+                    slots: d.slots.map((s) =>
+                      s.id === targetId ? { ...s, widthPx: undefined, minHeightPx: undefined } : s
+                    ),
+                  }
+                : d
+            )
+          : current.departments,
+      hierarchyLevels:
+        targetType === 'level'
+          ? current.hierarchyLevels.map((l) =>
+              l.id === targetId ? { ...l, widthPx: undefined, minHeightPx: undefined } : l
+            )
+          : targetType === 'slot' && containerType === 'level'
+          ? current.hierarchyLevels.map((l) =>
+              l.id === containerId
+                ? {
+                    ...l,
+                    slots: l.slots.map((s) =>
+                      s.id === targetId ? { ...s, widthPx: undefined, minHeightPx: undefined } : s
+                    ),
+                  }
+                : l
+            )
+          : current.hierarchyLevels,
+    };
+    void commitFullOrganigramm(next, 'Kachelgröße zurückgesetzt.');
+  };
+
+  const startResize = (
+    e: React.PointerEvent<HTMLElement>,
+    opts: {
+      targetType: 'department' | 'level' | 'slot';
+      targetId: string;
+      containerType?: 'level' | 'department';
+      containerId?: string;
+      axis: 'both' | 'height';
+      minWidth?: number;
+      maxWidth?: number;
+      minHeight?: number;
+      maxHeight?: number;
+    }
+  ) => {
+    if (!isAdmin || !structureEditMode) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const targetEl = e.currentTarget.closest('[data-resizable-card]') as HTMLElement | null;
+    if (!targetEl) return;
+
+    const zoomFactor = localZoom / 100;
+    const rect = targetEl.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const initialW = Math.round(rect.width / zoomFactor);
+    const initialH = Math.round(rect.height / zoomFactor);
+    const minW = opts.minWidth ?? 240;
+    const maxW = opts.maxWidth ?? 1200;
+    const minH = opts.minHeight ?? 64;
+    const maxH = opts.maxHeight ?? 900;
+
+    let latestW = opts.axis === 'both' ? initialW : undefined;
+    let latestH = initialH;
+
+    setActiveResize({
+      targetType: opts.targetType,
+      targetId: opts.targetId,
+      containerType: opts.containerType,
+      containerId: opts.containerId,
+      axis: opts.axis,
+      widthPx: latestW,
+      minHeightPx: latestH,
+    });
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const dx = (moveEvent.clientX - startX) / zoomFactor;
+      const dy = (moveEvent.clientY - startY) / zoomFactor;
+      if (opts.axis === 'both') {
+        latestW = Math.round(Math.min(maxW, Math.max(minW, initialW + dx)));
+      }
+      latestH = Math.round(Math.min(maxH, Math.max(minH, initialH + dy)));
+      setActiveResize({
+        targetType: opts.targetType,
+        targetId: opts.targetId,
+        containerType: opts.containerType,
+        containerId: opts.containerId,
+        axis: opts.axis,
+        widthPx: latestW,
+        minHeightPx: latestH,
+      });
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      setActiveResize(null);
+
+      const current = organigrammRef.current;
+      const next: OrganigrammState = {
+        ...current,
+        departments:
+          opts.targetType === 'department'
+            ? current.departments.map((d) =>
+                d.id === opts.targetId
+                  ? { ...d, widthPx: latestW, minHeightPx: latestH }
+                  : d
+              )
+            : opts.targetType === 'slot' && opts.containerType === 'department'
+            ? current.departments.map((d) =>
+                d.id === opts.containerId
+                  ? {
+                      ...d,
+                      slots: d.slots.map((s) =>
+                        s.id === opts.targetId
+                          ? {
+                              ...s,
+                              ...(latestW !== undefined ? { widthPx: latestW } : {}),
+                              minHeightPx: latestH,
+                            }
+                          : s
+                      ),
+                    }
+                  : d
+              )
+            : current.departments,
+        hierarchyLevels:
+          opts.targetType === 'level'
+            ? current.hierarchyLevels.map((l) =>
+                l.id === opts.targetId
+                  ? { ...l, widthPx: latestW, minHeightPx: latestH }
+                  : l
+              )
+            : opts.targetType === 'slot' && opts.containerType === 'level'
+            ? current.hierarchyLevels.map((l) =>
+                l.id === opts.containerId
+                  ? {
+                      ...l,
+                      slots: l.slots.map((s) =>
+                        s.id === opts.targetId
+                          ? {
+                              ...s,
+                              ...(latestW !== undefined ? { widthPx: latestW } : {}),
+                              minHeightPx: latestH,
+                            }
+                          : s
+                      ),
+                    }
+                  : l
+              )
+            : current.hierarchyLevels,
+      };
+      void commitFullOrganigramm(next, 'Größe gespeichert.');
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const startColumnResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isAdmin || !structureEditMode || !layoutGridRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const containerRect = layoutGridRef.current.getBoundingClientRect();
+    let latestPct = effectiveSidebarPct;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const relX = moveEvent.clientX - containerRect.left;
+      const rawPct = reverseColumns
+        ? ((containerRect.width - relX) / containerRect.width) * 100
+        : (relX / containerRect.width) * 100;
+      latestPct = Math.round(Math.min(58, Math.max(22, rawPct)));
+      setDraftSidebarPct(latestPct);
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      setDraftSidebarPct(null);
+      const current = organigrammRef.current;
+      void commitFullOrganigramm(
+        {
+          ...current,
+          layoutSettings: {
+            ...(current.layoutSettings || {}),
+            sidebarWidthPercent: latestPct,
+          },
+        },
+        `Spaltenbreite auf ${latestPct}% angepasst.`
+      );
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const clearDragState = () => {
+    setDragItem(null);
+    setDropTarget(null);
+  };
+
+  const handleDropDepartment = (targetDeptId: string) => {
+    if (!dragItem || dragItem.kind !== 'department' || dragItem.deptId === targetDeptId) {
+      clearDragState();
+      return;
+    }
+    const list = [...organigramm.departments];
+    const fromIdx = list.findIndex((d) => d.id === dragItem.deptId);
+    const toIdx = list.findIndex((d) => d.id === targetDeptId);
+    if (fromIdx === -1 || toIdx === -1) {
+      clearDragState();
+      return;
+    }
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    clearDragState();
+    void commitFullOrganigramm({ ...organigramm, departments: list }, 'Sachgebiet verschoben.');
+  };
+
+  const handleDropLevel = (targetLevelId: string) => {
+    if (!dragItem || dragItem.kind !== 'level' || dragItem.levelId === targetLevelId) {
+      clearDragState();
+      return;
+    }
+    const list = [...organigramm.hierarchyLevels];
+    const fromIdx = list.findIndex((l) => l.id === dragItem.levelId);
+    const toIdx = list.findIndex((l) => l.id === targetLevelId);
+    if (fromIdx === -1 || toIdx === -1) {
+      clearDragState();
+      return;
+    }
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    clearDragState();
+    void commitFullOrganigramm({ ...organigramm, hierarchyLevels: list }, 'Ebene verschoben.');
+  };
+
+  const handleDropSlot = (
+    targetContainerType: 'level' | 'department',
+    targetContainerId: string,
+    targetSlotId?: string
+  ) => {
+    if (!dragItem || dragItem.kind !== 'slot') {
+      clearDragState();
+      return;
+    }
+    if (
+      targetSlotId &&
+      dragItem.slotId === targetSlotId &&
+      dragItem.fromType === targetContainerType &&
+      dragItem.fromContainerId === targetContainerId
+    ) {
+      clearDragState();
+      return;
+    }
+
+    let movedSlot: OrgSlot | null = null;
+    const stripSlot = (slots: OrgSlot[]) => {
+      const idx = slots.findIndex((s) => s.id === dragItem.slotId);
+      if (idx === -1) return slots;
+      const copy = [...slots];
+      [movedSlot] = copy.splice(idx, 1);
+      return copy;
+    };
+
+    let nextLevels = organigramm.hierarchyLevels.map((lvl) =>
+      dragItem.fromType === 'level' && lvl.id === dragItem.fromContainerId
+        ? { ...lvl, slots: stripSlot(lvl.slots) }
+        : lvl
+    );
+    let nextDepartments = organigramm.departments.map((dept) =>
+      dragItem.fromType === 'department' && dept.id === dragItem.fromContainerId
+        ? { ...dept, slots: stripSlot(dept.slots) }
+        : dept
+    );
+
+    if (!movedSlot) {
+      clearDragState();
+      return;
+    }
+    const slotToInsert = movedSlot;
+
+    const insertSlot = (slots: OrgSlot[]) => {
+      const copy = [...slots];
+      if (targetSlotId) {
+        const idx = copy.findIndex((s) => s.id === targetSlotId);
+        if (idx !== -1) {
+          copy.splice(idx, 0, slotToInsert);
+          return copy;
+        }
+      }
+      copy.push(slotToInsert);
+      return copy;
+    };
+
+    if (targetContainerType === 'level') {
+      nextLevels = nextLevels.map((lvl) =>
+        lvl.id === targetContainerId ? { ...lvl, slots: insertSlot(lvl.slots) } : lvl
+      );
+    } else {
+      nextDepartments = nextDepartments.map((dept) =>
+        dept.id === targetContainerId ? { ...dept, slots: insertSlot(dept.slots) } : dept
+      );
+    }
+
+    clearDragState();
+    void commitFullOrganigramm(
+      { ...organigramm, hierarchyLevels: nextLevels, departments: nextDepartments },
+      'Position per Drag & Drop verschoben.'
+    );
+  };
+
+  const getEffectiveCardSize = (
+    targetType: 'department' | 'level' | 'slot',
+    targetId: string,
+    storedWidth?: number,
+    storedMinHeight?: number
+  ) => {
+    if (
+      activeResize &&
+      activeResize.targetType === targetType &&
+      activeResize.targetId === targetId
+    ) {
+      return {
+        widthPx: activeResize.widthPx ?? storedWidth,
+        minHeightPx: activeResize.minHeightPx ?? storedMinHeight,
+        isResizing: true,
+      };
+    }
+    return { widthPx: storedWidth, minHeightPx: storedMinHeight, isResizing: false };
   };
 
   const openSlotModal = (
@@ -714,47 +1164,103 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
 
         {/* Active Edit Mode Toolbar */}
         {isAdmin && structureEditMode && (
-          <div className="no-print mt-4 rounded-lg border border-amber-400/60 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-amber-900 dark:text-amber-200">
-              <strong>Bearbeitungsmodus aktiv:</strong> Du kannst neue Ebenen, neue Sachgebiete,
-              neue Felder/Positionen sowie eigene Zusatzfelder hinzufügen, umbenennen, sortieren oder
-              löschen.
+          <div className="no-print mt-4 rounded-lg border border-amber-400/60 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-amber-900 dark:text-amber-200">
+                <strong>Bearbeitungsmodus aktiv:</strong> Ziehe Sachgebiete, Ebenen und Positionen
+                per <strong>Drag &amp; Drop</strong> (auch zwischen Bereichen) und passe jede Kachel
+                oder die Spaltenbreite direkt am <strong>Größen-Griff</strong> an.
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={structureBusy}
+                  onClick={() =>
+                    setSectionModal({
+                      kind: 'department',
+                      isNew: true,
+                      id: '',
+                      code: `SG ${organigramm.departments.length + 1} BF`,
+                      title: `SG ${organigramm.departments.length + 1} BF · Neuer Bereich`,
+                      description: '',
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>Neues Sachgebiet</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={structureBusy}
+                  onClick={() =>
+                    setSectionModal({
+                      kind: 'level',
+                      isNew: true,
+                      id: '',
+                      title: 'Neue Führungsebene',
+                      layout: 'pair',
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-xs font-semibold text-white dark:text-slate-950 transition-colors disabled:opacity-50"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Neue Ebene</span>
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+
+            <div className="pt-2 border-t border-amber-300/60 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 text-amber-950 dark:text-amber-100 font-medium">
+                  <span>Spaltenbreite Sachgebiete:</span>
+                  <input
+                    type="range"
+                    min={22}
+                    max={58}
+                    value={effectiveSidebarPct}
+                    onChange={(e) => setDraftSidebarPct(Number(e.target.value))}
+                    onPointerUp={(e) => {
+                      const val = Number((e.target as HTMLInputElement).value);
+                      setDraftSidebarPct(null);
+                      const current = organigrammRef.current;
+                      void commitFullOrganigramm(
+                        {
+                          ...current,
+                          layoutSettings: {
+                            ...(current.layoutSettings || {}),
+                            sidebarWidthPercent: val,
+                          },
+                        },
+                        `Spaltenbreite auf ${val}% gespeichert.`
+                      );
+                    }}
+                    className="w-28 accent-red-700 cursor-pointer"
+                  />
+                  <span className="font-mono text-[11px] tabular-nums w-9">
+                    {effectiveSidebarPct}%
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={structureBusy}
+                  onClick={handleToggleReverseColumns}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-400/70 dark:border-amber-700 bg-white/80 dark:bg-slate-900/80 text-amber-950 dark:text-amber-100 hover:bg-white dark:hover:bg-slate-900 font-medium"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>Spalten tauschen</span>
+                </button>
+              </div>
+
               <button
                 type="button"
                 disabled={structureBusy}
-                onClick={() =>
-                  setSectionModal({
-                    kind: 'department',
-                    isNew: true,
-                    id: '',
-                    code: `SG ${organigramm.departments.length + 1} BF`,
-                    title: `SG ${organigramm.departments.length + 1} BF · Neuer Bereich`,
-                    description: '',
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                onClick={handleResetAllSizes}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-400/70 dark:border-amber-700 bg-white/80 dark:bg-slate-900/80 text-amber-950 dark:text-amber-100 hover:bg-white dark:hover:bg-slate-900 font-medium"
               >
-                <FolderPlus className="w-3.5 h-3.5" />
-                <span>Neues Sachgebiet</span>
-              </button>
-              <button
-                type="button"
-                disabled={structureBusy}
-                onClick={() =>
-                  setSectionModal({
-                    kind: 'level',
-                    isNew: true,
-                    id: '',
-                    title: 'Neue Führungsebene',
-                    layout: 'pair',
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-xs font-semibold text-white dark:text-slate-950 transition-colors disabled:opacity-50"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Neue Ebene</span>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Alle Größen zurücksetzen</span>
               </button>
             </div>
           </div>
@@ -766,7 +1272,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
           </div>
         )}
 
-        {/* Search bar */}
+        {/* Search & Zoom bar */}
         <div className="no-print mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[240px] max-w-md">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -789,7 +1295,44 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+            {/* Zoom / Darstellungsgröße */}
+            <div
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-1.5 py-1"
+              title={
+                isAdmin && structureEditMode
+                  ? 'Größe für alle Benutzer anpassen'
+                  : 'Ansichtsgröße anpassen'
+              }
+            >
+              <button
+                type="button"
+                onClick={() => handleZoomChange(localZoom - 5)}
+                disabled={localZoom <= 65}
+                aria-label="Verkleinern"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-35"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleZoomChange(100)}
+                className="px-1.5 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 font-mono font-semibold text-slate-800 dark:text-slate-200 tabular-nums min-w-[44px] text-center"
+                title="Auf 100% zurücksetzen"
+              >
+                {localZoom}%
+              </button>
+              <button
+                type="button"
+                onClick={() => handleZoomChange(localZoom + 5)}
+                disabled={localZoom >= 140}
+                aria-label="Vergrößern"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-35"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             {organigramm.updatedAt && (
               <span>
                 Stand: {new Date(organigramm.updatedAt).toLocaleDateString('de-DE')}
@@ -855,393 +1398,1264 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-          {/* LINKE SPALTE: Sachgebiete */}
-          <section className="xl:col-span-4 space-y-5 order-2 xl:order-1">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
-              <h2 className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 tracking-wide">
-                Sachgebiete ({organigramm.departments.length})
-              </h2>
-              {isAdmin && structureEditMode ? (
-                <button
-                  type="button"
-                  disabled={structureBusy}
-                  onClick={() =>
-                    setSectionModal({
-                      kind: 'department',
-                      isNew: true,
-                      id: '',
-                      code: `SG ${organigramm.departments.length + 1} BF`,
-                      title: `SG ${organigramm.departments.length + 1} BF · Neuer Bereich`,
-                      description: '',
-                    })
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-700 hover:bg-red-600 text-[11px] font-semibold text-white"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Sachgebiet</span>
-                </button>
-              ) : (
-                <span className="text-[11px] font-mono text-slate-500">
-                  {organigramm.departments.map((d) => d.code).join(' · ') || 'Keine'}
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-5">
-              {organigramm.departments.map((dept, deptIdx) => {
-                const deptMatches =
-                  !normalizedQuery ||
-                  dept.title.toLowerCase().includes(normalizedQuery) ||
-                  dept.code.toLowerCase().includes(normalizedQuery) ||
-                  dept.description.toLowerCase().includes(normalizedQuery) ||
-                  dept.slots.some((s) => slotMatchesQuery(s, dept.title));
-
-                return (
-                  <article
-                    key={dept.id}
-                    className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden transition-opacity ${
-                      deptMatches ? 'opacity-100' : 'opacity-30'
-                    }`}
+        <div className="overflow-x-auto pb-2">
+          <div
+            ref={layoutGridRef}
+            style={localZoom !== 100 ? { zoom: localZoom / 100 } : undefined}
+            className="flex flex-col xl:flex-row gap-6 items-start"
+          >
+            {/* SPALTE: Sachgebiete */}
+            <section
+              style={{ flexBasis: `${effectiveSidebarPct}%` }}
+              className={`w-full xl:w-auto xl:shrink-0 space-y-5 ${
+                reverseColumns ? 'order-2 xl:order-3' : 'order-2 xl:order-1'
+              }`}
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
+                <h2 className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 tracking-wide">
+                  Sachgebiete ({organigramm.departments.length})
+                </h2>
+                {isAdmin && structureEditMode ? (
+                  <button
+                    type="button"
+                    disabled={structureBusy}
+                    onClick={() =>
+                      setSectionModal({
+                        kind: 'department',
+                        isNew: true,
+                        id: '',
+                        code: `SG ${organigramm.departments.length + 1} BF`,
+                        title: `SG ${organigramm.departments.length + 1} BF · Neuer Bereich`,
+                        description: '',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-700 hover:bg-red-600 text-[11px] font-semibold text-white"
                   >
-                    {/* Sachgebiet Header */}
-                    <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-800/70 px-4 py-3 flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-white leading-snug">
-                          {dept.title}
-                        </h3>
-                        {dept.description && (
-                          <p className="text-[11px] text-red-100/80 mt-0.5 leading-snug">
-                            {dept.description}
-                          </p>
-                        )}
-                      </div>
-                      {isAdmin && structureEditMode && (
-                        <div className="no-print flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            disabled={structureBusy || deptIdx === 0}
-                            onClick={() => void handleMoveDepartment(deptIdx, -1)}
-                            title="Nach oben verschieben"
-                            className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
-                          >
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={
-                              structureBusy || deptIdx === organigramm.departments.length - 1
-                            }
-                            onClick={() => void handleMoveDepartment(deptIdx, 1)}
-                            title="Nach unten verschieben"
-                            className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
-                          >
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSectionModal({
-                                kind: 'department',
-                                isNew: false,
-                                id: dept.id,
-                                code: dept.code,
-                                title: dept.title,
-                                description: dept.description,
-                              })
-                            }
-                            title="Sachgebiet umbenennen / Beschreibung bearbeiten"
-                            className="p-1 rounded text-red-100 hover:bg-white/15"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={structureBusy}
-                            onClick={() => void handleDeleteDepartment(dept.id)}
-                            title="Sachgebiet löschen"
-                            className="p-1 rounded text-rose-200 hover:bg-red-700/80 hover:text-white"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                    <Plus className="w-3 h-3" />
+                    <span>Sachgebiet</span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {organigramm.departments.map((d) => d.code).join(' · ') || 'Keine'}
+                  </span>
+                )}
+              </div>
 
-                    {/* Positionen */}
-                    <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {dept.slots.map((slot, slotIdx) => {
-                        const isMatch = slotMatchesQuery(slot, `${dept.title} ${dept.code}`);
-                        const hasContact = hasAnyContactData(slot.contact);
-                        return (
-                          <div
-                            key={slot.id}
-                            className={`group relative px-4 py-3.5 transition-colors hover:bg-slate-200/60 dark:hover:bg-slate-800/60 ${
-                              normalizedQuery && !isMatch ? 'opacity-40' : ''
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openSlotModal(slot, dept.title, 'department', dept.id, false)
-                              }
-                              className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded"
-                            >
-                              <div className="flex items-start justify-between gap-2 pr-14">
-                                <div className="min-w-0">
-                                  <div className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                                    {slot.roleTitle}
-                                  </div>
-                                  <div
-                                    className={`text-sm font-semibold mt-0.5 ${
-                                      slot.vacant
-                                        ? 'text-slate-500 italic'
-                                        : 'text-slate-900 dark:text-white group-hover:text-red-700 dark:group-hover:text-red-200 transition-colors'
-                                    }`}
-                                  >
-                                    {slot.name}
-                                  </div>
-                                </div>
-                                {hasContact && !slot.vacant && (
-                                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
-                                    Kontakt
-                                  </span>
-                                )}
-                              </div>
-                              <CompactContactSummary
-                                contact={slot.contact}
-                                vacant={slot.vacant}
-                                isAdmin={isAdmin}
-                                showContacts={showContactsOnTiles}
-                              />
-                            </button>
+              <div className="space-y-5">
+                {organigramm.departments.map((dept, deptIdx) => {
+                  const deptMatches =
+                    !normalizedQuery ||
+                    dept.title.toLowerCase().includes(normalizedQuery) ||
+                    dept.code.toLowerCase().includes(normalizedQuery) ||
+                    dept.description.toLowerCase().includes(normalizedQuery) ||
+                    dept.slots.some((s) => slotMatchesQuery(s, dept.title));
 
-                            {isAdmin && (
-                              <div className="no-print absolute top-2.5 right-2.5 flex items-center gap-0.5">
-                                {structureEditMode && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={structureBusy || slotIdx === 0}
-                                      onClick={() =>
-                                        void handleMoveSlot('department', dept.id, slotIdx, -1)
-                                      }
-                                      title="Position nach oben"
-                                      className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
-                                    >
-                                      <ArrowUp className="w-3 h-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={
-                                        structureBusy || slotIdx === dept.slots.length - 1
-                                      }
-                                      onClick={() =>
-                                        void handleMoveSlot('department', dept.id, slotIdx, 1)
-                                      }
-                                      title="Position nach unten"
-                                      className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
-                                    >
-                                      <ArrowDown className="w-3 h-3" />
-                                    </button>
-                                  </>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openSlotModal(slot, dept.title, 'department', dept.id, true);
-                                  }}
-                                  title="Position & Kontaktdaten bearbeiten"
-                                  aria-label={`${slot.roleTitle} bearbeiten`}
-                                  className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-300/80 dark:hover:bg-slate-700/80 transition-colors"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                {structureEditMode && (
-                                  <button
-                                    type="button"
-                                    disabled={structureBusy}
-                                    onClick={() =>
-                                      void handleDeleteSlot('department', dept.id, slot.id)
-                                    }
-                                    title="Position löschen"
-                                    className="p-1.5 rounded-md text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/60"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
+                  const canDrag = isAdmin && structureEditMode && !activeResize;
+                  const isDeptDragged =
+                    dragItem?.kind === 'department' && dragItem.deptId === dept.id;
+                  const isDeptDropTarget =
+                    dropTarget?.kind === 'department' && dropTarget.deptId === dept.id;
+                  const isDeptSlotsDropTarget =
+                    dropTarget?.kind === 'container-slots' &&
+                    dropTarget.containerType === 'department' &&
+                    dropTarget.containerId === dept.id;
+                  const deptSize = getEffectiveCardSize(
+                    'department',
+                    dept.id,
+                    dept.widthPx,
+                    dept.minHeightPx
+                  );
+                  const hasCustomDeptSize = Boolean(dept.widthPx || dept.minHeightPx);
+
+                  return (
+                    <article
+                      key={dept.id}
+                      data-resizable-card="true"
+                      draggable={canDrag}
+                      onDragStart={(e) => {
+                        if (!canDrag) return;
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', `dept:${dept.id}`);
+                        setDragItem({ kind: 'department', deptId: dept.id });
+                      }}
+                      onDragEnd={clearDragState}
+                      onDragOver={(e) => {
+                        if (!isAdmin || !structureEditMode || !dragItem) return;
+                        if (dragItem.kind === 'department' && dragItem.deptId !== dept.id) {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          setDropTarget({ kind: 'department', deptId: dept.id });
+                        } else if (dragItem.kind === 'slot') {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          setDropTarget({
+                            kind: 'container-slots',
+                            containerType: 'department',
+                            containerId: dept.id,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (!isAdmin || !structureEditMode || !dragItem) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (dragItem.kind === 'department') {
+                          handleDropDepartment(dept.id);
+                        } else if (dragItem.kind === 'slot') {
+                          handleDropSlot('department', dept.id);
+                        }
+                      }}
+                      style={{
+                        ...(deptSize.widthPx ? { width: `${deptSize.widthPx}px`, maxWidth: '100%' } : {}),
+                        ...(deptSize.minHeightPx ? { minHeight: `${deptSize.minHeightPx}px` } : {}),
+                      }}
+                      className={`relative flex flex-col rounded-xl border bg-white dark:bg-slate-900 overflow-hidden transition-all ${
+                        isDeptDropTarget || isDeptSlotsDropTarget
+                          ? 'border-amber-500 ring-2 ring-amber-400/80 shadow-md'
+                          : 'border-slate-200 dark:border-slate-800'
+                      } ${isDeptDragged ? 'opacity-45 scale-[0.99]' : deptMatches ? 'opacity-100' : 'opacity-30'}`}
+                    >
+                      {/* Sachgebiet Header */}
+                      <div
+                        className={`bg-gradient-to-b from-red-900 to-red-950 border-b border-red-800/70 px-4 py-3 flex items-start justify-between gap-2 ${
+                          canDrag ? 'cursor-grab active:cursor-grabbing' : ''
+                        }`}
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          {isAdmin && structureEditMode && (
+                            <GripVertical
+                              className="no-print w-4 h-4 text-red-200/80 shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-white leading-snug">
+                              {dept.title}
+                            </h3>
+                            {dept.description && (
+                              <p className="text-[11px] text-red-100/80 mt-0.5 leading-snug">
+                                {dept.description}
+                              </p>
                             )}
                           </div>
-                        );
-                      })}
-                    </div>
-
-                    {isAdmin && structureEditMode && (
-                      <div className="no-print border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 px-3 py-2">
-                        <button
-                          type="button"
-                          disabled={structureBusy}
-                          onClick={() =>
-                            void handleAddSlotToContainer(
-                              'department',
-                              dept.id,
-                              `Mitarbeiter ${dept.code}`,
-                              dept.title
-                            )
-                          }
-                          className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-red-400/70 dark:border-red-700/70 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Neues Feld / Position hinzufügen</span>
-                        </button>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* RECHTE SPALTE: Amtsleitung & Höherer Dienst */}
-          <section className="xl:col-span-8 space-y-5 order-1 xl:order-2">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
-              <h2 className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 tracking-wide">
-                Amtsleitung &amp; Höherer Dienst
-              </h2>
-              {isAdmin && structureEditMode ? (
-                <button
-                  type="button"
-                  disabled={structureBusy}
-                  onClick={() =>
-                    setSectionModal({
-                      kind: 'level',
-                      isNew: true,
-                      id: '',
-                      title: 'Neue Führungsebene',
-                      layout: 'pair',
-                    })
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-700 hover:bg-red-600 text-[11px] font-semibold text-white"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Neue Ebene</span>
-                </button>
-              ) : (
-                <span className="text-[11px] font-mono text-slate-500">
-                  Führungsebene · {organigramm.organizationTitle}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-col items-center">
-              {organigramm.hierarchyLevels.map((level, levelIdx) => {
-                const isLast = levelIdx === organigramm.hierarchyLevels.length - 1;
-
-                if (level.layout === 'split') {
-                  return (
-                    <div key={level.id} className="w-full max-w-2xl">
-                      {isAdmin && structureEditMode && (
-                        <div className="no-print mb-2 flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 px-3 py-1.5 text-[11px]">
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            Ebene: {level.title} (Getrennte Kacheln)
-                          </span>
-                          <div className="flex items-center gap-1">
+                        </div>
+                        {isAdmin && structureEditMode && (
+                          <div className="no-print flex items-center gap-1 shrink-0">
+                            {hasCustomDeptSize && (
+                              <button
+                                type="button"
+                                disabled={structureBusy}
+                                onClick={() => handleResetCardSize('department', dept.id)}
+                                title="Kachelgröße zurücksetzen"
+                                className="p-1 rounded text-amber-200 hover:bg-white/15"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                              </button>
+                            )}
                             <button
                               type="button"
-                              disabled={structureBusy}
-                              onClick={() =>
-                                void handleAddSlotToContainer(
-                                  'level',
-                                  level.id,
-                                  level.title,
-                                  level.title
-                                )
-                              }
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-700 hover:bg-red-600 text-white font-semibold"
+                              disabled={structureBusy || deptIdx === 0}
+                              onClick={() => void handleMoveDepartment(deptIdx, -1)}
+                              title="Nach oben verschieben"
+                              className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
                             >
-                              <Plus className="w-3 h-3" />
-                              <span>Feld</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={structureBusy || levelIdx === 0}
-                              onClick={() => void handleMoveLevel(levelIdx, -1)}
-                              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
-                            >
-                              <ArrowUp className="w-3 h-3" />
+                              <ArrowUp className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
                               disabled={
-                                structureBusy || levelIdx === organigramm.hierarchyLevels.length - 1
+                                structureBusy || deptIdx === organigramm.departments.length - 1
                               }
-                              onClick={() => void handleMoveLevel(levelIdx, 1)}
-                              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
+                              onClick={() => void handleMoveDepartment(deptIdx, 1)}
+                              title="Nach unten verschieben"
+                              className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
                             >
-                              <ArrowDown className="w-3 h-3" />
+                              <ArrowDown className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 setSectionModal({
-                                  kind: 'level',
+                                  kind: 'department',
                                   isNew: false,
-                                  id: level.id,
-                                  title: level.title,
-                                  layout: level.layout,
+                                  id: dept.id,
+                                  code: dept.code,
+                                  title: dept.title,
+                                  description: dept.description,
                                 })
                               }
-                              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800"
+                              title="Sachgebiet umbenennen / Beschreibung bearbeiten"
+                              className="p-1 rounded text-red-100 hover:bg-white/15"
                             >
-                              <Edit3 className="w-3 h-3" />
+                              <Edit3 className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
                               disabled={structureBusy}
-                              onClick={() => void handleDeleteLevel(level.id)}
-                              className="p-1 rounded text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/60"
+                              onClick={() => void handleDeleteDepartment(dept.id)}
+                              title="Sachgebiet löschen"
+                              className="p-1 rounded text-rose-200 hover:bg-red-700/80 hover:text-white"
                             >
-                              <Trash2 className="w-3 h-3" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
-                        </div>
-                      )}
-
-                      <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8">
-                        {level.slots.length === 2 && (
-                          <div
-                            aria-hidden="true"
-                            className="hidden sm:block absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-[2px] bg-slate-500"
-                          />
                         )}
+                      </div>
 
-                        {level.slots.map((slot, slotIdx) => {
-                          const isMatch = slotMatchesQuery(slot, level.title);
+                      {/* Positionen */}
+                      <div className="flex-1 divide-y divide-slate-200 dark:divide-slate-800">
+                        {dept.slots.length === 0 && isAdmin && structureEditMode && (
+                          <div className="px-4 py-4 text-center text-[11px] text-slate-500 border-dashed border-slate-300 dark:border-slate-700">
+                            Position hierher ziehen oder unten neu hinzufügen
+                          </div>
+                        )}
+                        {dept.slots.map((slot, slotIdx) => {
+                          const isMatch = slotMatchesQuery(slot, `${dept.title} ${dept.code}`);
                           const hasContact = hasAnyContactData(slot.contact);
+                          const isSlotDragged =
+                            dragItem?.kind === 'slot' && dragItem.slotId === slot.id;
+                          const isSlotDropTarget =
+                            dropTarget?.kind === 'slot' && dropTarget.slotId === slot.id;
+                          const slotSize = getEffectiveCardSize(
+                            'slot',
+                            slot.id,
+                            slot.widthPx,
+                            slot.minHeightPx
+                          );
+
                           return (
                             <div
                               key={slot.id}
-                              className={`relative z-10 rounded-xl border border-slate-300/90 dark:border-slate-700/90 bg-white dark:bg-slate-900 overflow-hidden transition-all hover:border-red-600/70 ${
-                                normalizedQuery && !isMatch ? 'opacity-30' : 'opacity-100'
-                              }`}
+                              data-resizable-card="true"
+                              draggable={canDrag}
+                              onDragStart={(e) => {
+                                if (!canDrag) return;
+                                e.stopPropagation();
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', `slot:${slot.id}`);
+                                setDragItem({
+                                  kind: 'slot',
+                                  slotId: slot.id,
+                                  fromType: 'department',
+                                  fromContainerId: dept.id,
+                                });
+                              }}
+                              onDragEnd={clearDragState}
+                              onDragOver={(e) => {
+                                if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot')
+                                  return;
+                                if (dragItem.slotId === slot.id) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                e.dataTransfer.dropEffect = 'move';
+                                setDropTarget({
+                                  kind: 'slot',
+                                  containerType: 'department',
+                                  containerId: dept.id,
+                                  slotId: slot.id,
+                                });
+                              }}
+                              onDrop={(e) => {
+                                if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot')
+                                  return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleDropSlot('department', dept.id, slot.id);
+                              }}
+                              style={
+                                slotSize.minHeightPx
+                                  ? { minHeight: `${slotSize.minHeightPx}px` }
+                                  : undefined
+                              }
+                              className={`group relative px-4 py-3.5 transition-all hover:bg-slate-200/60 dark:hover:bg-slate-800/60 ${
+                                isSlotDropTarget
+                                  ? 'bg-amber-50/90 dark:bg-amber-950/50 ring-2 ring-inset ring-amber-500'
+                                  : ''
+                              } ${isSlotDragged ? 'opacity-40' : normalizedQuery && !isMatch ? 'opacity-40' : ''}`}
                             >
-                              <div className="bg-gradient-to-b from-red-800 to-red-950 border-b border-red-700/70 px-4 py-2.5 flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-white tracking-tight truncate">
-                                  {slot.roleTitle}
-                                </span>
+                              <div className="flex items-start gap-2">
+                                {isAdmin && structureEditMode && (
+                                  <GripVertical
+                                    className="no-print w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 shrink-0 mt-1 cursor-grab active:cursor-grabbing"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openSlotModal(slot, dept.title, 'department', dept.id, false)
+                                  }
+                                  className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded"
+                                >
+                                  <div className="flex items-start justify-between gap-2 pr-14">
+                                    <div className="min-w-0">
+                                      <div className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                        {slot.roleTitle}
+                                      </div>
+                                      <div
+                                        className={`text-sm font-semibold mt-0.5 ${
+                                          slot.vacant
+                                            ? 'text-slate-500 italic'
+                                            : 'text-slate-900 dark:text-white group-hover:text-red-700 dark:group-hover:text-red-200 transition-colors'
+                                        }`}
+                                      >
+                                        {slot.name}
+                                      </div>
+                                    </div>
+                                    {hasContact && !slot.vacant && (
+                                      <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
+                                        Kontakt
+                                      </span>
+                                    )}
+                                  </div>
+                                  <CompactContactSummary
+                                    contact={slot.contact}
+                                    vacant={slot.vacant}
+                                    isAdmin={isAdmin}
+                                    showContacts={showContactsOnTiles}
+                                  />
+                                </button>
+                              </div>
+
+                              {isAdmin && (
+                                <div className="no-print absolute top-2.5 right-2.5 flex items-center gap-0.5">
+                                  {structureEditMode && (
+                                    <>
+                                      {slot.minHeightPx && (
+                                        <button
+                                          type="button"
+                                          disabled={structureBusy}
+                                          onClick={() =>
+                                            handleResetCardSize(
+                                              'slot',
+                                              slot.id,
+                                              'department',
+                                              dept.id
+                                            )
+                                          }
+                                          title="Höhe zurücksetzen"
+                                          className="p-1 rounded text-amber-600 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                        >
+                                          <RotateCcw className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        disabled={structureBusy || slotIdx === 0}
+                                        onClick={() =>
+                                          void handleMoveSlot('department', dept.id, slotIdx, -1)
+                                        }
+                                        title="Position nach oben"
+                                        className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
+                                      >
+                                        <ArrowUp className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          structureBusy || slotIdx === dept.slots.length - 1
+                                        }
+                                        onClick={() =>
+                                          void handleMoveSlot('department', dept.id, slotIdx, 1)
+                                        }
+                                        title="Position nach unten"
+                                        className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
+                                      >
+                                        <ArrowDown className="w-3 h-3" />
+                                      </button>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openSlotModal(slot, dept.title, 'department', dept.id, true);
+                                    }}
+                                    title="Position & Kontaktdaten bearbeiten"
+                                    aria-label={`${slot.roleTitle} bearbeiten`}
+                                    className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-300/80 dark:hover:bg-slate-700/80 transition-colors"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  {structureEditMode && (
+                                    <button
+                                      type="button"
+                                      disabled={structureBusy}
+                                      onClick={() =>
+                                        void handleDeleteSlot('department', dept.id, slot.id)
+                                      }
+                                      title="Position löschen"
+                                      className="p-1.5 rounded-md text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/60"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
+                              {isAdmin && structureEditMode && (
+                                <div
+                                  draggable={false}
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  onPointerDown={(e) =>
+                                    startResize(e, {
+                                      targetType: 'slot',
+                                      targetId: slot.id,
+                                      containerType: 'department',
+                                      containerId: dept.id,
+                                      axis: 'height',
+                                      minHeight: 56,
+                                      maxHeight: 500,
+                                    })
+                                  }
+                                  title="Ziehen, um Höhe anzupassen"
+                                  className="no-print absolute bottom-0 inset-x-6 h-2 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                >
+                                  <span className="w-10 h-1 rounded-full bg-amber-500/80" />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {isAdmin && structureEditMode && (
+                        <div className="no-print border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 px-3 py-2 pr-8">
+                          <button
+                            type="button"
+                            disabled={structureBusy}
+                            onClick={() =>
+                              void handleAddSlotToContainer(
+                                'department',
+                                dept.id,
+                                `Mitarbeiter ${dept.code}`,
+                                dept.title
+                              )
+                            }
+                            className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-red-400/70 dark:border-red-700/70 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Neues Feld / Position hinzufügen</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {isAdmin && structureEditMode && (
+                        <button
+                          type="button"
+                          draggable={false}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onPointerDown={(e) =>
+                            startResize(e, {
+                              targetType: 'department',
+                              targetId: dept.id,
+                              axis: 'both',
+                              minWidth: 240,
+                              maxWidth: 1000,
+                              minHeight: 110,
+                              maxHeight: 900,
+                            })
+                          }
+                          title="Ecke ziehen, um Breite & Höhe des Sachgebiets anzupassen"
+                          aria-label="Sachgebiet Größe ändern"
+                          className="no-print absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1 text-amber-600 dark:text-amber-400 hover:text-red-600"
+                        >
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none">
+                            <path
+                              d="M11 1L1 11M11 5.5L5.5 11M11 9.5L9.5 11"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        </button>
+                      )}
+
+                      {deptSize.isResizing && (
+                        <div className="no-print pointer-events-none absolute bottom-2 left-2 rounded bg-slate-900/90 text-white text-[10px] font-mono px-2 py-0.5">
+                          {deptSize.widthPx ?? 'Auto'} × {deptSize.minHeightPx ?? 'Auto'} px
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* INTERAKTIVER SPALTENTRENNER (Desktop Edit Mode) */}
+            {isAdmin && structureEditMode && (
+              <div
+                onPointerDown={startColumnResize}
+                title="Ziehen, um Spaltenbreite zwischen Sachgebieten und Amtsleitung anzupassen"
+                className="no-print hidden xl:flex order-2 self-stretch w-3 -mx-2 cursor-col-resize items-center justify-center group select-none"
+              >
+                <div className="w-1 h-full min-h-[240px] rounded-full bg-slate-200 dark:bg-slate-800 group-hover:bg-amber-500 transition-colors flex items-center justify-center">
+                  <div className="w-3.5 h-10 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 group-hover:border-amber-500 flex items-center justify-center shadow-sm">
+                    <GripVertical className="w-3 h-3 text-slate-400 group-hover:text-amber-600" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* SPALTE: Amtsleitung & Höherer Dienst */}
+            <section
+              className={`w-full xl:flex-1 min-w-0 space-y-5 ${
+                reverseColumns ? 'order-1 xl:order-1' : 'order-1 xl:order-3'
+              }`}
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
+                <h2 className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 tracking-wide">
+                  Amtsleitung &amp; Höherer Dienst
+                </h2>
+                {isAdmin && structureEditMode ? (
+                  <button
+                    type="button"
+                    disabled={structureBusy}
+                    onClick={() =>
+                      setSectionModal({
+                        kind: 'level',
+                        isNew: true,
+                        id: '',
+                        title: 'Neue Führungsebene',
+                        layout: 'pair',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-700 hover:bg-red-600 text-[11px] font-semibold text-white"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Neue Ebene</span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-mono text-slate-500">
+                    Führungsebene · {organigramm.organizationTitle}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col items-center">
+                {organigramm.hierarchyLevels.map((level, levelIdx) => {
+                  const isLast = levelIdx === organigramm.hierarchyLevels.length - 1;
+                  const canDrag = isAdmin && structureEditMode && !activeResize;
+                  const isLevelDragged =
+                    dragItem?.kind === 'level' && dragItem.levelId === level.id;
+                  const isLevelDropTarget =
+                    dropTarget?.kind === 'level' && dropTarget.levelId === level.id;
+                  const isLevelSlotsDropTarget =
+                    dropTarget?.kind === 'container-slots' &&
+                    dropTarget.containerType === 'level' &&
+                    dropTarget.containerId === level.id;
+                  const levelSize = getEffectiveCardSize(
+                    'level',
+                    level.id,
+                    level.widthPx,
+                    level.minHeightPx
+                  );
+                  const hasCustomLevelSize = Boolean(level.widthPx || level.minHeightPx);
+
+                  if (level.layout === 'split') {
+                    return (
+                      <div
+                        key={level.id}
+                        data-resizable-card="true"
+                        draggable={canDrag}
+                        onDragStart={(e) => {
+                          if (!canDrag) return;
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', `level:${level.id}`);
+                          setDragItem({ kind: 'level', levelId: level.id });
+                        }}
+                        onDragEnd={clearDragState}
+                        onDragOver={(e) => {
+                          if (!isAdmin || !structureEditMode || !dragItem) return;
+                          if (dragItem.kind === 'level' && dragItem.levelId !== level.id) {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            setDropTarget({ kind: 'level', levelId: level.id });
+                          } else if (dragItem.kind === 'slot') {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            setDropTarget({
+                              kind: 'container-slots',
+                              containerType: 'level',
+                              containerId: level.id,
+                            });
+                          }
+                        }}
+                        onDrop={(e) => {
+                          if (!isAdmin || !structureEditMode || !dragItem) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (dragItem.kind === 'level') {
+                            handleDropLevel(level.id);
+                          } else if (dragItem.kind === 'slot') {
+                            handleDropSlot('level', level.id);
+                          }
+                        }}
+                        style={
+                          levelSize.widthPx
+                            ? { width: `${levelSize.widthPx}px`, maxWidth: '100%' }
+                            : undefined
+                        }
+                        className={`relative w-full ${levelSize.widthPx ? '' : 'max-w-2xl'} rounded-xl transition-all ${
+                          isLevelDropTarget || isLevelSlotsDropTarget
+                            ? 'ring-2 ring-amber-400/90 bg-amber-50/40 dark:bg-amber-950/20 p-1 -m-1'
+                            : ''
+                        } ${isLevelDragged ? 'opacity-45 scale-[0.99]' : ''}`}
+                      >
+                        {isAdmin && structureEditMode && (
+                          <div
+                            className={`no-print mb-2 flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 px-3 py-1.5 text-[11px] ${
+                              canDrag ? 'cursor-grab active:cursor-grabbing' : ''
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                              <GripVertical className="w-3.5 h-3.5 text-slate-400" />
+                              <span>Ebene: {level.title} (Getrennte Kacheln)</span>
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {hasCustomLevelSize && (
+                                <button
+                                  type="button"
+                                  disabled={structureBusy}
+                                  onClick={() => handleResetCardSize('level', level.id)}
+                                  title="Ebenengröße zurücksetzen"
+                                  className="p-1 rounded text-amber-600 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-800"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={structureBusy}
+                                onClick={() =>
+                                  void handleAddSlotToContainer(
+                                    'level',
+                                    level.id,
+                                    level.title,
+                                    level.title
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-700 hover:bg-red-600 text-white font-semibold"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <span>Feld</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={structureBusy || levelIdx === 0}
+                                onClick={() => void handleMoveLevel(levelIdx, -1)}
+                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  structureBusy ||
+                                  levelIdx === organigramm.hierarchyLevels.length - 1
+                                }
+                                onClick={() => void handleMoveLevel(levelIdx, 1)}
+                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSectionModal({
+                                    kind: 'level',
+                                    isNew: false,
+                                    id: level.id,
+                                    title: level.title,
+                                    layout: level.layout,
+                                  })
+                                }
+                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={structureBusy}
+                                onClick={() => void handleDeleteLevel(level.id)}
+                                className="p-1 rounded text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/60"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div
+                          style={
+                            levelSize.minHeightPx
+                              ? { minHeight: `${levelSize.minHeightPx}px` }
+                              : undefined
+                          }
+                          className="relative grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8"
+                        >
+                          {level.slots.length === 2 && (
+                            <div
+                              aria-hidden="true"
+                              className="hidden sm:block absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-[2px] bg-slate-500"
+                            />
+                          )}
+
+                          {level.slots.map((slot, slotIdx) => {
+                            const isMatch = slotMatchesQuery(slot, level.title);
+                            const hasContact = hasAnyContactData(slot.contact);
+                            const isSlotDragged =
+                              dragItem?.kind === 'slot' && dragItem.slotId === slot.id;
+                            const isSlotDropTarget =
+                              dropTarget?.kind === 'slot' && dropTarget.slotId === slot.id;
+                            const slotSize = getEffectiveCardSize(
+                              'slot',
+                              slot.id,
+                              slot.widthPx,
+                              slot.minHeightPx
+                            );
+                            return (
+                              <div
+                                key={slot.id}
+                                data-resizable-card="true"
+                                draggable={canDrag}
+                                onDragStart={(e) => {
+                                  if (!canDrag) return;
+                                  e.stopPropagation();
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  e.dataTransfer.setData('text/plain', `slot:${slot.id}`);
+                                  setDragItem({
+                                    kind: 'slot',
+                                    slotId: slot.id,
+                                    fromType: 'level',
+                                    fromContainerId: level.id,
+                                  });
+                                }}
+                                onDragEnd={clearDragState}
+                                onDragOver={(e) => {
+                                  if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot')
+                                    return;
+                                  if (dragItem.slotId === slot.id) return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  setDropTarget({
+                                    kind: 'slot',
+                                    containerType: 'level',
+                                    containerId: level.id,
+                                    slotId: slot.id,
+                                  });
+                                }}
+                                onDrop={(e) => {
+                                  if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot')
+                                    return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleDropSlot('level', level.id, slot.id);
+                                }}
+                                style={
+                                  slotSize.minHeightPx
+                                    ? { minHeight: `${slotSize.minHeightPx}px` }
+                                    : undefined
+                                }
+                                className={`relative z-10 flex flex-col rounded-xl border bg-white dark:bg-slate-900 overflow-hidden transition-all hover:border-red-600/70 ${
+                                  isSlotDropTarget
+                                    ? 'border-amber-500 ring-2 ring-amber-400'
+                                    : 'border-slate-300/90 dark:border-slate-700/90'
+                                } ${
+                                  isSlotDragged
+                                    ? 'opacity-40'
+                                    : normalizedQuery && !isMatch
+                                    ? 'opacity-30'
+                                    : 'opacity-100'
+                                }`}
+                              >
+                                <div
+                                  className={`bg-gradient-to-b from-red-800 to-red-950 border-b border-red-700/70 px-4 py-2.5 flex items-center justify-between gap-2 ${
+                                    canDrag ? 'cursor-grab active:cursor-grabbing' : ''
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white tracking-tight truncate">
+                                    {isAdmin && structureEditMode && (
+                                      <GripVertical className="no-print w-3.5 h-3.5 text-red-200/80 shrink-0" />
+                                    )}
+                                    <span className="truncate">{slot.roleTitle}</span>
+                                  </span>
+                                  {isAdmin && (
+                                    <div className="no-print flex items-center gap-0.5 shrink-0">
+                                      {structureEditMode && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            disabled={structureBusy || slotIdx === 0}
+                                            onClick={() =>
+                                              void handleMoveSlot('level', level.id, slotIdx, -1)
+                                            }
+                                            className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
+                                          >
+                                            <ArrowUp className="w-3 h-3" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={
+                                              structureBusy || slotIdx === level.slots.length - 1
+                                            }
+                                            onClick={() =>
+                                              void handleMoveSlot('level', level.id, slotIdx, 1)
+                                            }
+                                            className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
+                                          >
+                                            <ArrowDown className="w-3 h-3" />
+                                          </button>
+                                        </>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openSlotModal(slot, level.title, 'level', level.id, true)
+                                        }
+                                        title="Position & Kontaktdaten bearbeiten"
+                                        aria-label={`${slot.roleTitle} bearbeiten`}
+                                        className="p-1 rounded text-red-100 hover:text-white hover:bg-white/15 transition-colors"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                      </button>
+                                      {structureEditMode && (
+                                        <button
+                                          type="button"
+                                          disabled={structureBusy}
+                                          onClick={() =>
+                                            void handleDeleteSlot('level', level.id, slot.id)
+                                          }
+                                          title="Position löschen"
+                                          className="p-1 rounded text-rose-200 hover:bg-red-700 hover:text-white"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openSlotModal(slot, level.title, 'level', level.id, false)
+                                  }
+                                  className="flex-1 w-full text-left px-4 py-3.5 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span
+                                      className={`text-base font-bold ${
+                                        slot.vacant
+                                          ? 'text-slate-500 italic'
+                                          : 'text-slate-900 dark:text-white'
+                                      }`}
+                                    >
+                                      {slot.name}
+                                    </span>
+                                    {hasContact && !slot.vacant && (
+                                      <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
+                                        Kontakt
+                                      </span>
+                                    )}
+                                  </div>
+                                  <CompactContactSummary
+                                    contact={slot.contact}
+                                    vacant={slot.vacant}
+                                    isAdmin={isAdmin}
+                                    showContacts={showContactsOnTiles}
+                                  />
+                                </button>
+
+                                {isAdmin && structureEditMode && (
+                                  <div
+                                    draggable={false}
+                                    onMouseDown={(e) => e.stopPropagation()}
+                                    onPointerDown={(e) =>
+                                      startResize(e, {
+                                        targetType: 'slot',
+                                        targetId: slot.id,
+                                        containerType: 'level',
+                                        containerId: level.id,
+                                        axis: 'height',
+                                        minHeight: 84,
+                                        maxHeight: 500,
+                                      })
+                                    }
+                                    title="Ziehen, um Kachelhöhe anzupassen"
+                                    className="no-print absolute bottom-0 inset-x-4 h-2 cursor-ns-resize flex items-center justify-center opacity-40 hover:opacity-100"
+                                  >
+                                    <span className="w-10 h-1 rounded-full bg-amber-500/80" />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {isAdmin && structureEditMode && (
+                          <button
+                            type="button"
+                            draggable={false}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onPointerDown={(e) =>
+                              startResize(e, {
+                                targetType: 'level',
+                                targetId: level.id,
+                                axis: 'both',
+                                minWidth: 320,
+                                maxWidth: 1200,
+                                minHeight: 90,
+                                maxHeight: 700,
+                              })
+                            }
+                            title="Ecke ziehen, um Breite der Ebene anzupassen"
+                            aria-label="Ebene Größe ändern"
+                            className="no-print absolute bottom-6 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1 text-amber-600 dark:text-amber-400 hover:text-red-600"
+                          >
+                            <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none">
+                              <path
+                                d="M11 1L1 11M11 5.5L5.5 11M11 9.5L9.5 11"
+                                stroke="currentColor"
+                                strokeWidth="1.6"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </button>
+                        )}
+
+                        {levelSize.isResizing && (
+                          <div className="no-print pointer-events-none absolute top-1 right-1 z-20 rounded bg-slate-900/90 text-white text-[10px] font-mono px-2 py-0.5">
+                            {levelSize.widthPx ?? 'Auto'} × {levelSize.minHeightPx ?? 'Auto'} px
+                          </div>
+                        )}
+
+                        {!isLast && (
+                          <div
+                            aria-hidden="true"
+                            className="w-[2px] h-7 bg-slate-500 mx-auto"
+                          />
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // Single oder Pair / Multi-Slot Ebene
+                  const isPair = level.layout === 'pair' || level.slots.length > 1;
+                  const levelMatches =
+                    !normalizedQuery ||
+                    level.title.toLowerCase().includes(normalizedQuery) ||
+                    level.slots.some((s) => slotMatchesQuery(s, level.title));
+
+                  return (
+                    <div
+                      key={level.id}
+                      style={
+                        levelSize.widthPx
+                          ? { width: `${levelSize.widthPx}px`, maxWidth: '100%' }
+                          : undefined
+                      }
+                      className={`w-full ${
+                        levelSize.widthPx ? '' : isPair ? 'max-w-2xl' : 'max-w-md'
+                      }`}
+                    >
+                      <div
+                        data-resizable-card="true"
+                        draggable={canDrag}
+                        onDragStart={(e) => {
+                          if (!canDrag) return;
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', `level:${level.id}`);
+                          setDragItem({ kind: 'level', levelId: level.id });
+                        }}
+                        onDragEnd={clearDragState}
+                        onDragOver={(e) => {
+                          if (!isAdmin || !structureEditMode || !dragItem) return;
+                          if (dragItem.kind === 'level' && dragItem.levelId !== level.id) {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            setDropTarget({ kind: 'level', levelId: level.id });
+                          } else if (dragItem.kind === 'slot') {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            setDropTarget({
+                              kind: 'container-slots',
+                              containerType: 'level',
+                              containerId: level.id,
+                            });
+                          }
+                        }}
+                        onDrop={(e) => {
+                          if (!isAdmin || !structureEditMode || !dragItem) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (dragItem.kind === 'level') {
+                            handleDropLevel(level.id);
+                          } else if (dragItem.kind === 'slot') {
+                            handleDropSlot('level', level.id);
+                          }
+                        }}
+                        style={
+                          levelSize.minHeightPx
+                            ? { minHeight: `${levelSize.minHeightPx}px` }
+                            : undefined
+                        }
+                        className={`relative flex flex-col rounded-xl border bg-white dark:bg-slate-900 overflow-hidden transition-all ${
+                          isLevelDropTarget || isLevelSlotsDropTarget
+                            ? 'border-amber-500 ring-2 ring-amber-400/80 shadow-md'
+                            : 'border-slate-200 dark:border-slate-800'
+                        } ${
+                          isLevelDragged
+                            ? 'opacity-45 scale-[0.99]'
+                            : levelMatches
+                            ? 'opacity-100'
+                            : 'opacity-30'
+                        }`}
+                      >
+                        <div
+                          className={`bg-gradient-to-b from-red-900 to-red-950 border-b border-red-800/70 px-4 py-2.5 flex items-center justify-between gap-2 ${
+                            canDrag ? 'cursor-grab active:cursor-grabbing' : ''
+                          }`}
+                        >
+                          <h3
+                            className={`text-xs font-bold text-white tracking-wide flex items-center gap-1.5 ${
+                              isAdmin && structureEditMode
+                                ? 'text-left'
+                                : 'w-full justify-center text-center'
+                            }`}
+                          >
+                            {isAdmin && structureEditMode && (
+                              <GripVertical className="no-print w-3.5 h-3.5 text-red-200/80 shrink-0" />
+                            )}
+                            <span>{level.title}</span>
+                          </h3>
+                          {isAdmin && structureEditMode && (
+                            <div className="no-print flex items-center gap-1 shrink-0">
+                              {hasCustomLevelSize && (
+                                <button
+                                  type="button"
+                                  disabled={structureBusy}
+                                  onClick={() => handleResetCardSize('level', level.id)}
+                                  title="Ebenengröße zurücksetzen"
+                                  className="p-1 rounded text-amber-200 hover:bg-white/15"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={structureBusy || levelIdx === 0}
+                                onClick={() => void handleMoveLevel(levelIdx, -1)}
+                                title="Ebene nach oben"
+                                className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  structureBusy ||
+                                  levelIdx === organigramm.hierarchyLevels.length - 1
+                                }
+                                onClick={() => void handleMoveLevel(levelIdx, 1)}
+                                title="Ebene nach unten"
+                                className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSectionModal({
+                                    kind: 'level',
+                                    isNew: false,
+                                    id: level.id,
+                                    title: level.title,
+                                    layout: level.layout,
+                                  })
+                                }
+                                title="Ebene umbenennen / Layout ändern"
+                                className="p-1 rounded text-red-100 hover:bg-white/15"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={structureBusy}
+                                onClick={() => void handleDeleteLevel(level.id)}
+                                title="Ebene löschen"
+                                className="p-1 rounded text-rose-200 hover:bg-red-700 hover:text-white"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div
+                          className={`flex-1 ${
+                            isPair
+                              ? 'grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800'
+                              : ''
+                          }`}
+                        >
+                          {level.slots.length === 0 && isAdmin && structureEditMode && (
+                            <div className="col-span-full px-4 py-4 text-center text-[11px] text-slate-500">
+                              Position hierher ziehen oder unten neu hinzufügen
+                            </div>
+                          )}
+                          {level.slots.map((slot, slotIdx) => {
+                            const isMatch = slotMatchesQuery(slot, level.title);
+                            const hasContact = hasAnyContactData(slot.contact);
+                            const isSlotDragged =
+                              dragItem?.kind === 'slot' && dragItem.slotId === slot.id;
+                            const isSlotDropTarget =
+                              dropTarget?.kind === 'slot' && dropTarget.slotId === slot.id;
+                            const slotSize = getEffectiveCardSize(
+                              'slot',
+                              slot.id,
+                              slot.widthPx,
+                              slot.minHeightPx
+                            );
+                            return (
+                              <div
+                                key={slot.id}
+                                data-resizable-card="true"
+                                draggable={canDrag}
+                                onDragStart={(e) => {
+                                  if (!canDrag) return;
+                                  e.stopPropagation();
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  e.dataTransfer.setData('text/plain', `slot:${slot.id}`);
+                                  setDragItem({
+                                    kind: 'slot',
+                                    slotId: slot.id,
+                                    fromType: 'level',
+                                    fromContainerId: level.id,
+                                  });
+                                }}
+                                onDragEnd={clearDragState}
+                                onDragOver={(e) => {
+                                  if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot')
+                                    return;
+                                  if (dragItem.slotId === slot.id) return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  setDropTarget({
+                                    kind: 'slot',
+                                    containerType: 'level',
+                                    containerId: level.id,
+                                    slotId: slot.id,
+                                  });
+                                }}
+                                onDrop={(e) => {
+                                  if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot')
+                                    return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleDropSlot('level', level.id, slot.id);
+                                }}
+                                style={
+                                  slotSize.minHeightPx
+                                    ? { minHeight: `${slotSize.minHeightPx}px` }
+                                    : undefined
+                                }
+                                className={`group relative transition-all hover:bg-slate-200/50 dark:hover:bg-slate-800/50 border-b sm:border-b border-slate-200/70 dark:border-slate-800/70 last:border-b-0 ${
+                                  isSlotDropTarget
+                                    ? 'bg-amber-50/90 dark:bg-amber-950/50 ring-2 ring-inset ring-amber-500'
+                                    : ''
+                                } ${
+                                  isSlotDragged
+                                    ? 'opacity-40'
+                                    : normalizedQuery && !isMatch
+                                    ? 'opacity-35'
+                                    : ''
+                                }`}
+                              >
+                                {isAdmin && structureEditMode && (
+                                  <GripVertical
+                                    className="no-print absolute top-3 left-2 w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 cursor-grab active:cursor-grabbing"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openSlotModal(slot, level.title, 'level', level.id, false)
+                                  }
+                                  className={`w-full py-3.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 ${
+                                    isAdmin && structureEditMode ? 'pl-7 pr-4' : 'px-4'
+                                  } ${isPair ? 'text-left' : 'text-center'}`}
+                                >
+                                  {slot.roleTitle && slot.roleTitle !== level.title && (
+                                    <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5 pr-12">
+                                      {slot.roleTitle}
+                                    </div>
+                                  )}
+                                  <div
+                                    className={`flex items-center gap-2 ${
+                                      isPair ? 'justify-between pr-12' : 'justify-center'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`text-sm font-semibold ${
+                                        slot.vacant
+                                          ? 'text-slate-500 italic'
+                                          : 'text-slate-900 dark:text-white group-hover:text-red-700 dark:group-hover:text-red-200 transition-colors'
+                                      }`}
+                                    >
+                                      {slot.name}
+                                    </span>
+                                    {hasContact && !slot.vacant && (
+                                      <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
+                                        Kontakt
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div
+                                    className={isPair ? 'text-left' : 'max-w-xs mx-auto text-left'}
+                                  >
+                                    <CompactContactSummary
+                                      contact={slot.contact}
+                                      vacant={slot.vacant}
+                                      isAdmin={isAdmin}
+                                      showContacts={showContactsOnTiles}
+                                    />
+                                  </div>
+                                </button>
+
                                 {isAdmin && (
-                                  <div className="no-print flex items-center gap-0.5 shrink-0">
+                                  <div className="no-print absolute top-2 right-2 flex items-center gap-0.5">
                                     {structureEditMode && (
                                       <>
+                                        {slot.minHeightPx && (
+                                          <button
+                                            type="button"
+                                            disabled={structureBusy}
+                                            onClick={() =>
+                                              handleResetCardSize(
+                                                'slot',
+                                                slot.id,
+                                                'level',
+                                                level.id
+                                              )
+                                            }
+                                            title="Höhe zurücksetzen"
+                                            className="p-1 rounded text-amber-600 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                          >
+                                            <RotateCcw className="w-3 h-3" />
+                                          </button>
+                                        )}
                                         <button
                                           type="button"
                                           disabled={structureBusy || slotIdx === 0}
                                           onClick={() =>
                                             void handleMoveSlot('level', level.id, slotIdx, -1)
                                           }
-                                          className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
+                                          className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
                                         >
                                           <ArrowUp className="w-3 h-3" />
                                         </button>
@@ -1253,7 +2667,7 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                                           onClick={() =>
                                             void handleMoveSlot('level', level.id, slotIdx, 1)
                                           }
-                                          className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
+                                          className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
                                         >
                                           <ArrowDown className="w-3 h-3" />
                                         </button>
@@ -1261,12 +2675,13 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                                     )}
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        openSlotModal(slot, level.title, 'level', level.id, true)
-                                      }
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openSlotModal(slot, level.title, 'level', level.id, true);
+                                      }}
                                       title="Position & Kontaktdaten bearbeiten"
-                                      aria-label={`${slot.roleTitle} bearbeiten`}
-                                      className="p-1 rounded text-red-100 hover:text-white hover:bg-white/15 transition-colors"
+                                      aria-label={`${slot.name} bearbeiten`}
+                                      className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-300/80 dark:hover:bg-slate-700/80 transition-colors"
                                     >
                                       <Edit3 className="w-3.5 h-3.5" />
                                     </button>
@@ -1278,48 +2693,97 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                                           void handleDeleteSlot('level', level.id, slot.id)
                                         }
                                         title="Position löschen"
-                                        className="p-1 rounded text-rose-200 hover:bg-red-700 hover:text-white"
+                                        className="p-1.5 rounded-md text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/60"
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
                                     )}
                                   </div>
                                 )}
-                              </div>
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openSlotModal(slot, level.title, 'level', level.id, false)
-                                }
-                                className="w-full text-left px-4 py-3.5 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span
-                                    className={`text-base font-bold ${
-                                      slot.vacant
-                                        ? 'text-slate-500 italic'
-                                        : 'text-slate-900 dark:text-white'
-                                    }`}
+                                {isAdmin && structureEditMode && (
+                                  <div
+                                    draggable={false}
+                                    onMouseDown={(e) => e.stopPropagation()}
+                                    onPointerDown={(e) =>
+                                      startResize(e, {
+                                        targetType: 'slot',
+                                        targetId: slot.id,
+                                        containerType: 'level',
+                                        containerId: level.id,
+                                        axis: 'height',
+                                        minHeight: 56,
+                                        maxHeight: 500,
+                                      })
+                                    }
+                                    title="Ziehen, um Höhe anzupassen"
+                                    className="no-print absolute bottom-0 inset-x-6 h-2 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                                   >
-                                    {slot.name}
-                                  </span>
-                                  {hasContact && !slot.vacant && (
-                                    <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
-                                      Kontakt
-                                    </span>
-                                  )}
-                                </div>
-                                <CompactContactSummary
-                                  contact={slot.contact}
-                                  vacant={slot.vacant}
-                                  isAdmin={isAdmin}
-                                  showContacts={showContactsOnTiles}
-                                />
-                              </button>
-                            </div>
-                          );
-                        })}
+                                    <span className="w-10 h-1 rounded-full bg-amber-500/80" />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {isAdmin && structureEditMode && (
+                          <div className="no-print border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 px-3 py-2 pr-8">
+                            <button
+                              type="button"
+                              disabled={structureBusy}
+                              onClick={() =>
+                                void handleAddSlotToContainer(
+                                  'level',
+                                  level.id,
+                                  level.title,
+                                  level.title
+                                )
+                              }
+                              className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-red-400/70 dark:border-red-700/70 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Neues Feld / Position in „{level.title}“ hinzufügen</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {isAdmin && structureEditMode && (
+                          <button
+                            type="button"
+                            draggable={false}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onPointerDown={(e) =>
+                              startResize(e, {
+                                targetType: 'level',
+                                targetId: level.id,
+                                axis: 'both',
+                                minWidth: 260,
+                                maxWidth: 1200,
+                                minHeight: 80,
+                                maxHeight: 900,
+                              })
+                            }
+                            title="Ecke ziehen, um Breite & Höhe der Ebene anzupassen"
+                            aria-label="Ebene Größe ändern"
+                            className="no-print absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1 text-amber-600 dark:text-amber-400 hover:text-red-600"
+                          >
+                            <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none">
+                              <path
+                                d="M11 1L1 11M11 5.5L5.5 11M11 9.5L9.5 11"
+                                stroke="currentColor"
+                                strokeWidth="1.6"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </button>
+                        )}
+
+                        {levelSize.isResizing && (
+                          <div className="no-print pointer-events-none absolute bottom-2 left-2 rounded bg-slate-900/90 text-white text-[10px] font-mono px-2 py-0.5">
+                            {levelSize.widthPx ?? 'Auto'} × {levelSize.minHeightPx ?? 'Auto'} px
+                          </div>
+                        )}
                       </div>
 
                       {!isLast && (
@@ -1330,239 +2794,10 @@ export const OrganigrammView: React.FC<OrganigrammViewProps> = ({
                       )}
                     </div>
                   );
-                }
-
-                // Single oder Pair / Multi-Slot Ebene
-                const isPair = level.layout === 'pair' || level.slots.length > 1;
-                const levelMatches =
-                  !normalizedQuery ||
-                  level.title.toLowerCase().includes(normalizedQuery) ||
-                  level.slots.some((s) => slotMatchesQuery(s, level.title));
-
-                return (
-                  <div
-                    key={level.id}
-                    className={`w-full ${isPair ? 'max-w-2xl' : 'max-w-md'}`}
-                  >
-                    <div
-                      className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden transition-opacity ${
-                        levelMatches ? 'opacity-100' : 'opacity-30'
-                      }`}
-                    >
-                      <div className="bg-gradient-to-b from-red-900 to-red-950 border-b border-red-800/70 px-4 py-2.5 flex items-center justify-between gap-2">
-                        <h3
-                          className={`text-xs font-bold text-white tracking-wide ${
-                            isAdmin && structureEditMode ? 'text-left' : 'w-full text-center'
-                          }`}
-                        >
-                          {level.title}
-                        </h3>
-                        {isAdmin && structureEditMode && (
-                          <div className="no-print flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              disabled={structureBusy || levelIdx === 0}
-                              onClick={() => void handleMoveLevel(levelIdx, -1)}
-                              title="Ebene nach oben"
-                              className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={
-                                structureBusy || levelIdx === organigramm.hierarchyLevels.length - 1
-                              }
-                              onClick={() => void handleMoveLevel(levelIdx, 1)}
-                              title="Ebene nach unten"
-                              className="p-1 rounded text-red-100 hover:bg-white/15 disabled:opacity-30"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSectionModal({
-                                  kind: 'level',
-                                  isNew: false,
-                                  id: level.id,
-                                  title: level.title,
-                                  layout: level.layout,
-                                })
-                              }
-                              title="Ebene umbenennen / Layout ändern"
-                              className="p-1 rounded text-red-100 hover:bg-white/15"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={structureBusy}
-                              onClick={() => void handleDeleteLevel(level.id)}
-                              title="Ebene löschen"
-                              className="p-1 rounded text-rose-200 hover:bg-red-700 hover:text-white"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div
-                        className={
-                          isPair
-                            ? 'grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800'
-                            : ''
-                        }
-                      >
-                        {level.slots.map((slot, slotIdx) => {
-                          const isMatch = slotMatchesQuery(slot, level.title);
-                          const hasContact = hasAnyContactData(slot.contact);
-                          return (
-                            <div
-                              key={slot.id}
-                              className={`group relative transition-colors hover:bg-slate-200/50 dark:hover:bg-slate-800/50 border-b sm:border-b border-slate-200/70 dark:border-slate-800/70 last:border-b-0 ${
-                                normalizedQuery && !isMatch ? 'opacity-35' : ''
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openSlotModal(slot, level.title, 'level', level.id, false)
-                                }
-                                className={`w-full px-4 py-3.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 ${
-                                  isPair ? 'text-left' : 'text-center'
-                                }`}
-                              >
-                                {slot.roleTitle && slot.roleTitle !== level.title && (
-                                  <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5 pr-12">
-                                    {slot.roleTitle}
-                                  </div>
-                                )}
-                                <div
-                                  className={`flex items-center gap-2 ${
-                                    isPair ? 'justify-between pr-12' : 'justify-center'
-                                  }`}
-                                >
-                                  <span
-                                    className={`text-sm font-semibold ${
-                                      slot.vacant
-                                        ? 'text-slate-500 italic'
-                                        : 'text-slate-900 dark:text-white group-hover:text-red-700 dark:group-hover:text-red-200 transition-colors'
-                                    }`}
-                                  >
-                                    {slot.name}
-                                  </span>
-                                  {hasContact && !slot.vacant && (
-                                    <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
-                                      Kontakt
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className={isPair ? 'text-left' : 'max-w-xs mx-auto text-left'}>
-                                  <CompactContactSummary
-                                    contact={slot.contact}
-                                    vacant={slot.vacant}
-                                    isAdmin={isAdmin}
-                                    showContacts={showContactsOnTiles}
-                                  />
-                                </div>
-                              </button>
-
-                              {isAdmin && (
-                                <div className="no-print absolute top-2 right-2 flex items-center gap-0.5">
-                                  {structureEditMode && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={structureBusy || slotIdx === 0}
-                                        onClick={() =>
-                                          void handleMoveSlot('level', level.id, slotIdx, -1)
-                                        }
-                                        className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
-                                      >
-                                        <ArrowUp className="w-3 h-3" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={
-                                          structureBusy || slotIdx === level.slots.length - 1
-                                        }
-                                        onClick={() =>
-                                          void handleMoveSlot('level', level.id, slotIdx, 1)
-                                        }
-                                        className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"
-                                      >
-                                        <ArrowDown className="w-3 h-3" />
-                                      </button>
-                                    </>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openSlotModal(slot, level.title, 'level', level.id, true);
-                                    }}
-                                    title="Position & Kontaktdaten bearbeiten"
-                                    aria-label={`${slot.name} bearbeiten`}
-                                    className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-300/80 dark:hover:bg-slate-700/80 transition-colors"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  {structureEditMode && (
-                                    <button
-                                      type="button"
-                                      disabled={structureBusy}
-                                      onClick={() =>
-                                        void handleDeleteSlot('level', level.id, slot.id)
-                                      }
-                                      title="Position löschen"
-                                      className="p-1.5 rounded-md text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/60"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {isAdmin && structureEditMode && (
-                        <div className="no-print border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 px-3 py-2">
-                          <button
-                            type="button"
-                            disabled={structureBusy}
-                            onClick={() =>
-                              void handleAddSlotToContainer(
-                                'level',
-                                level.id,
-                                level.title,
-                                level.title
-                              )
-                            }
-                            className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-red-400/70 dark:border-red-700/70 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Neues Feld / Position in „{level.title}“ hinzufügen</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {!isLast && (
-                      <div
-                        aria-hidden="true"
-                        className="w-[2px] h-7 bg-slate-500 mx-auto"
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+                })}
+              </div>
+            </section>
+          </div>
         </div>
       )}
 

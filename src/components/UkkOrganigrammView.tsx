@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ambulance,
   ArrowDown,
@@ -13,7 +13,9 @@ import {
   EyeOff,
   FolderPlus,
   GraduationCap,
+  GripVertical,
   Mail,
+  Maximize2,
   MessageSquare,
   Phone,
   Plus,
@@ -30,6 +32,8 @@ import {
   UserMinus,
   Users,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   EMPTY_ORG_CONTACT,
@@ -86,6 +90,25 @@ type UkkSectionModalState =
       icon: UkkOrgSectionIcon;
     };
 
+type UkkDragPayload =
+  | { kind: 'fachbereich'; blockId: string }
+  | { kind: 'slot'; slotId: string; fromTarget: UkkBlockTarget; fromBlockId: string };
+
+type UkkDropTarget =
+  | { kind: 'fachbereich'; blockId: string }
+  | { kind: 'slot'; blockTarget: UkkBlockTarget; blockId: string; slotId: string }
+  | { kind: 'block-slots'; blockTarget: UkkBlockTarget; blockId: string };
+
+interface UkkActiveResize {
+  targetType: 'block' | 'slot';
+  targetId: string;
+  blockTarget: UkkBlockTarget;
+  blockId: string;
+  axis: 'both' | 'height';
+  widthPx?: number;
+  minHeightPx?: number;
+}
+
 function makeClientId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -140,6 +163,18 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
     ...EMPTY_ORG_CONTACT,
     customFields: [],
   });
+
+  // Zoom, Drag & Drop, and interactive resize state
+  const [localZoom, setLocalZoom] = useState<number>(organigramm.layoutSettings?.zoomPercent ?? 100);
+  const [dragItem, setDragItem] = useState<UkkDragPayload | null>(null);
+  const [dropTarget, setDropTarget] = useState<UkkDropTarget | null>(null);
+  const [activeResize, setActiveResize] = useState<UkkActiveResize | null>(null);
+  const organigrammRef = useRef(organigramm);
+  organigrammRef.current = organigramm;
+
+  useEffect(() => {
+    setLocalZoom(organigramm.layoutSettings?.zoomPercent ?? 100);
+  }, [organigramm.layoutSettings?.zoomPercent]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -224,28 +259,307 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
   const mapBlockSlots = (
     target: UkkBlockTarget,
     blockId: string,
-    updater: (slots: UkkOrgSlot[]) => UkkOrgSlot[]
+    updater: (slots: UkkOrgSlot[]) => UkkOrgSlot[],
+    source: UkkOrganigrammState = organigramm
   ): UkkOrganigrammState => ({
-    ...organigramm,
+    ...source,
     klinikleitung:
       target === 'klinikleitung'
-        ? { ...organigramm.klinikleitung, slots: updater(organigramm.klinikleitung.slots) }
-        : organigramm.klinikleitung,
+        ? { ...source.klinikleitung, slots: updater(source.klinikleitung.slots) }
+        : source.klinikleitung,
     verwaltung:
       target === 'verwaltung'
-        ? { ...organigramm.verwaltung, slots: updater(organigramm.verwaltung.slots) }
-        : organigramm.verwaltung,
+        ? { ...source.verwaltung, slots: updater(source.verwaltung.slots) }
+        : source.verwaltung,
     fachbereiche:
       target === 'fachbereich'
-        ? organigramm.fachbereiche.map((fb) =>
+        ? source.fachbereiche.map((fb) =>
             fb.id === blockId ? { ...fb, slots: updater(fb.slots) } : fb
           )
-        : organigramm.fachbereiche,
+        : source.fachbereiche,
     schulleitung:
       target === 'schulleitung'
-        ? { ...organigramm.schulleitung, slots: updater(organigramm.schulleitung.slots) }
-        : organigramm.schulleitung,
+        ? { ...source.schulleitung, slots: updater(source.schulleitung.slots) }
+        : source.schulleitung,
   });
+
+  const updateBlockDimensions = (
+    source: UkkOrganigrammState,
+    target: UkkBlockTarget,
+    blockId: string,
+    updater: (block: UkkOrgBlock) => UkkOrgBlock
+  ): UkkOrganigrammState => ({
+    ...source,
+    klinikleitung: target === 'klinikleitung' ? updater(source.klinikleitung) : source.klinikleitung,
+    verwaltung: target === 'verwaltung' ? updater(source.verwaltung) : source.verwaltung,
+    fachbereiche:
+      target === 'fachbereich'
+        ? source.fachbereiche.map((fb) => (fb.id === blockId ? updater(fb) : fb))
+        : source.fachbereiche,
+    schulleitung: target === 'schulleitung' ? updater(source.schulleitung) : source.schulleitung,
+  });
+
+  const handleZoomChange = (nextZoomRaw: number) => {
+    const clamped = Math.round(Math.min(140, Math.max(65, nextZoomRaw)));
+    setLocalZoom(clamped);
+    if (isAdmin && structureEditMode) {
+      const current = organigrammRef.current;
+      void commitFullOrganigramm(
+        {
+          ...current,
+          layoutSettings: { ...(current.layoutSettings || {}), zoomPercent: clamped },
+        },
+        `Ansichtsgröße auf ${clamped}% gespeichert.`
+      );
+    }
+  };
+
+  const handleResetAllSizes = () => {
+    if (!isAdmin || !structureEditMode) return;
+    const current = organigrammRef.current;
+    setLocalZoom(100);
+    const clearBlock = (b: UkkOrgBlock): UkkOrgBlock => ({
+      ...b,
+      widthPx: undefined,
+      minHeightPx: undefined,
+      slots: b.slots.map((s) => ({ ...s, widthPx: undefined, minHeightPx: undefined })),
+    });
+    const next: UkkOrganigrammState = {
+      ...current,
+      layoutSettings: { zoomPercent: 100 },
+      klinikleitung: clearBlock(current.klinikleitung),
+      verwaltung: clearBlock(current.verwaltung),
+      fachbereiche: current.fachbereiche.map(clearBlock),
+      schulleitung: clearBlock(current.schulleitung),
+    };
+    void commitFullOrganigramm(next, 'Alle Kachelgrößen zurückgesetzt.');
+  };
+
+  const handleResetBlockSize = (blockTarget: UkkBlockTarget, blockId: string) => {
+    if (!isAdmin || !structureEditMode) return;
+    const next = updateBlockDimensions(organigrammRef.current, blockTarget, blockId, (b) => ({
+      ...b,
+      widthPx: undefined,
+      minHeightPx: undefined,
+    }));
+    void commitFullOrganigramm(next, 'Bereichsgröße zurückgesetzt.');
+  };
+
+  const handleResetSlotSize = (blockTarget: UkkBlockTarget, blockId: string, slotId: string) => {
+    if (!isAdmin || !structureEditMode) return;
+    const next = mapBlockSlots(
+      blockTarget,
+      blockId,
+      (slots) =>
+        slots.map((s) =>
+          s.id === slotId ? { ...s, widthPx: undefined, minHeightPx: undefined } : s
+        ),
+      organigrammRef.current
+    );
+    void commitFullOrganigramm(next, 'Positionsgröße zurückgesetzt.');
+  };
+
+  const startResize = (
+    e: React.PointerEvent<HTMLElement>,
+    opts: {
+      targetType: 'block' | 'slot';
+      targetId: string;
+      blockTarget: UkkBlockTarget;
+      blockId: string;
+      axis: 'both' | 'height';
+      minWidth?: number;
+      maxWidth?: number;
+      minHeight?: number;
+      maxHeight?: number;
+    }
+  ) => {
+    if (!isAdmin || !structureEditMode) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const targetEl = e.currentTarget.closest('[data-ukk-resizable]') as HTMLElement | null;
+    if (!targetEl) return;
+
+    const zoomFactor = localZoom / 100;
+    const rect = targetEl.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const initialW = Math.round(rect.width / zoomFactor);
+    const initialH = Math.round(rect.height / zoomFactor);
+    const minW = opts.minWidth ?? 240;
+    const maxW = opts.maxWidth ?? 1200;
+    const minH = opts.minHeight ?? 64;
+    const maxH = opts.maxHeight ?? 900;
+
+    let latestW = opts.axis === 'both' ? initialW : undefined;
+    let latestH = initialH;
+
+    setActiveResize({
+      targetType: opts.targetType,
+      targetId: opts.targetId,
+      blockTarget: opts.blockTarget,
+      blockId: opts.blockId,
+      axis: opts.axis,
+      widthPx: latestW,
+      minHeightPx: latestH,
+    });
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const dx = (moveEvent.clientX - startX) / zoomFactor;
+      const dy = (moveEvent.clientY - startY) / zoomFactor;
+      if (opts.axis === 'both') {
+        latestW = Math.round(Math.min(maxW, Math.max(minW, initialW + dx)));
+      }
+      latestH = Math.round(Math.min(maxH, Math.max(minH, initialH + dy)));
+      setActiveResize({
+        targetType: opts.targetType,
+        targetId: opts.targetId,
+        blockTarget: opts.blockTarget,
+        blockId: opts.blockId,
+        axis: opts.axis,
+        widthPx: latestW,
+        minHeightPx: latestH,
+      });
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      setActiveResize(null);
+
+      const current = organigrammRef.current;
+      const next =
+        opts.targetType === 'block'
+          ? updateBlockDimensions(current, opts.blockTarget, opts.blockId, (b) => ({
+              ...b,
+              ...(latestW !== undefined ? { widthPx: latestW } : {}),
+              minHeightPx: latestH,
+            }))
+          : mapBlockSlots(
+              opts.blockTarget,
+              opts.blockId,
+              (slots) =>
+                slots.map((s) =>
+                  s.id === opts.targetId
+                    ? {
+                        ...s,
+                        ...(latestW !== undefined ? { widthPx: latestW } : {}),
+                        minHeightPx: latestH,
+                      }
+                    : s
+                ),
+              current
+            );
+      void commitFullOrganigramm(next, 'Größe gespeichert.');
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const clearDragState = () => {
+    setDragItem(null);
+    setDropTarget(null);
+  };
+
+  const handleDropFachbereich = (targetBlockId: string) => {
+    if (!dragItem || dragItem.kind !== 'fachbereich' || dragItem.blockId === targetBlockId) {
+      clearDragState();
+      return;
+    }
+    const list = [...organigramm.fachbereiche];
+    const fromIdx = list.findIndex((fb) => fb.id === dragItem.blockId);
+    const toIdx = list.findIndex((fb) => fb.id === targetBlockId);
+    if (fromIdx === -1 || toIdx === -1) {
+      clearDragState();
+      return;
+    }
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    clearDragState();
+    void commitFullOrganigramm({ ...organigramm, fachbereiche: list }, 'Fachbereich verschoben.');
+  };
+
+  const handleDropSlot = (
+    targetBlockTarget: UkkBlockTarget,
+    targetBlockId: string,
+    targetSlotId?: string
+  ) => {
+    if (!dragItem || dragItem.kind !== 'slot') {
+      clearDragState();
+      return;
+    }
+    if (
+      targetSlotId &&
+      dragItem.slotId === targetSlotId &&
+      dragItem.fromTarget === targetBlockTarget &&
+      dragItem.fromBlockId === targetBlockId
+    ) {
+      clearDragState();
+      return;
+    }
+
+    let movedSlot: UkkOrgSlot | null = null;
+    const stripped = mapBlockSlots(
+      dragItem.fromTarget,
+      dragItem.fromBlockId,
+      (slots) => {
+        const idx = slots.findIndex((s) => s.id === dragItem.slotId);
+        if (idx === -1) return slots;
+        const copy = [...slots];
+        [movedSlot] = copy.splice(idx, 1);
+        return copy;
+      },
+      organigramm
+    );
+
+    if (!movedSlot) {
+      clearDragState();
+      return;
+    }
+    const slotToInsert = movedSlot;
+
+    const next = mapBlockSlots(
+      targetBlockTarget,
+      targetBlockId,
+      (slots) => {
+        const copy = [...slots];
+        if (targetSlotId) {
+          const idx = copy.findIndex((s) => s.id === targetSlotId);
+          if (idx !== -1) {
+            copy.splice(idx, 0, slotToInsert);
+            return copy;
+          }
+        }
+        copy.push(slotToInsert);
+        return copy;
+      },
+      stripped
+    );
+
+    clearDragState();
+    void commitFullOrganigramm(next, 'Position per Drag & Drop verschoben.');
+  };
+
+  const getEffectiveSize = (
+    targetType: 'block' | 'slot',
+    targetId: string,
+    storedWidth?: number,
+    storedMinHeight?: number
+  ) => {
+    if (
+      activeResize &&
+      activeResize.targetType === targetType &&
+      activeResize.targetId === targetId
+    ) {
+      return {
+        widthPx: activeResize.widthPx ?? storedWidth,
+        minHeightPx: activeResize.minHeightPx ?? storedMinHeight,
+        isResizing: true,
+      };
+    }
+    return { widthPx: storedWidth, minHeightPx: storedMinHeight, isResizing: false };
+  };
 
   const openSlotModal = (
     slot: UkkOrgSlot,
@@ -496,82 +810,143 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
   ) => {
     const matches = slotMatchesQuery(slot, block.title);
     const hasContact = hasAnyContactData(slot.contact);
+    const canDrag = isAdmin && structureEditMode && !activeResize;
+    const isSlotDragged = dragItem?.kind === 'slot' && dragItem.slotId === slot.id;
+    const isSlotDropTarget = dropTarget?.kind === 'slot' && dropTarget.slotId === slot.id;
+    const slotSize = getEffectiveSize('slot', slot.id, slot.widthPx, slot.minHeightPx);
 
     return (
       <div
         key={slot.id}
-        className={`group relative px-4 py-3 transition-colors hover:bg-slate-100/80 dark:hover:bg-slate-800/70 ${
-          normalizedQuery && !matches ? 'opacity-30' : 'opacity-100'
-        }`}
+        data-ukk-resizable="true"
+        draggable={canDrag}
+        onDragStart={(e) => {
+          if (!canDrag) return;
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', `ukk_slot:${slot.id}`);
+          setDragItem({
+            kind: 'slot',
+            slotId: slot.id,
+            fromTarget: blockTarget,
+            fromBlockId: block.id,
+          });
+        }}
+        onDragEnd={clearDragState}
+        onDragOver={(e) => {
+          if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot') return;
+          if (dragItem.slotId === slot.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'move';
+          setDropTarget({
+            kind: 'slot',
+            blockTarget,
+            blockId: block.id,
+            slotId: slot.id,
+          });
+        }}
+        onDrop={(e) => {
+          if (!isAdmin || !structureEditMode || dragItem?.kind !== 'slot') return;
+          e.preventDefault();
+          e.stopPropagation();
+          handleDropSlot(blockTarget, block.id, slot.id);
+        }}
+        style={slotSize.minHeightPx ? { minHeight: `${slotSize.minHeightPx}px` } : undefined}
+        className={`group relative px-4 py-3 transition-all hover:bg-slate-100/80 dark:hover:bg-slate-800/70 ${
+          isSlotDropTarget ? 'bg-amber-50/90 dark:bg-amber-950/50 ring-2 ring-inset ring-amber-500' : ''
+        } ${isSlotDragged ? 'opacity-40' : normalizedQuery && !matches ? 'opacity-30' : 'opacity-100'}`}
       >
-        <button
-          type="button"
-          onClick={() => openSlotModal(slot, block.title, blockTarget, block.id, false)}
-          className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded"
-        >
-          <div className="flex items-center justify-between gap-2 pr-14">
-            <div className="flex items-baseline gap-2 min-w-0">
-              <span className="font-mono text-xs font-bold text-[#C8102E] dark:text-rose-400 tabular-nums shrink-0">
-                {slot.code}
-              </span>
-              <span className="text-slate-400 shrink-0">·</span>
-              <span
-                className={`text-sm font-semibold truncate ${
-                  slot.vacant
-                    ? 'text-slate-500 italic'
-                    : 'text-slate-900 dark:text-white group-hover:text-[#C8102E] dark:group-hover:text-rose-300 transition-colors'
-                }`}
-              >
-                {slot.name}
-              </span>
+        <div className="flex items-start gap-2">
+          {isAdmin && structureEditMode && (
+            <GripVertical
+              className="no-print w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 shrink-0 mt-1 cursor-grab active:cursor-grabbing"
+              aria-hidden="true"
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => openSlotModal(slot, block.title, blockTarget, block.id, false)}
+            className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded"
+          >
+            <div className="flex items-center justify-between gap-2 pr-14">
+              <div className="flex items-baseline gap-2 min-w-0">
+                <span className="font-mono text-xs font-bold text-[#C8102E] dark:text-rose-400 tabular-nums shrink-0">
+                  {slot.code}
+                </span>
+                <span className="text-slate-400 shrink-0">·</span>
+                <span
+                  className={`text-sm font-semibold truncate ${
+                    slot.vacant
+                      ? 'text-slate-500 italic'
+                      : 'text-slate-900 dark:text-white group-hover:text-[#C8102E] dark:group-hover:text-rose-300 transition-colors'
+                  }`}
+                >
+                  {slot.name}
+                </span>
+              </div>
+              {hasContact && !slot.vacant && (
+                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
+                  Kontakt
+                </span>
+              )}
             </div>
-            {hasContact && !slot.vacant && (
-              <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
-                Kontakt
-              </span>
+
+            {slot.roleTitle && slot.roleTitle.toUpperCase() !== block.title.toUpperCase() && (
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate pr-12">
+                {slot.roleTitle}
+              </div>
             )}
-          </div>
 
-          {slot.roleTitle && slot.roleTitle.toUpperCase() !== block.title.toUpperCase() && (
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate pr-12">
-              {slot.roleTitle}
-            </div>
-          )}
-
-          {showContactsOnTiles && !slot.vacant && hasContact && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-slate-600 dark:text-slate-400">
-              {slot.contact.phone && (
-                <span className="inline-flex items-center gap-1">
-                  <Phone className="w-3 h-3" />
-                  {slot.contact.phone}
-                </span>
-              )}
-              {slot.contact.radioCallsign && (
-                <span className="inline-flex items-center gap-1">
-                  <Radio className="w-3 h-3 text-rose-600 dark:text-rose-400" />
-                  {slot.contact.radioCallsign}
-                </span>
-              )}
-              {slot.contact.discord && (
-                <span className="inline-flex items-center gap-1">
-                  <MessageSquare className="w-3 h-3 text-indigo-500" />
-                  {slot.contact.discord}
-                </span>
-              )}
-              {(slot.contact.customFields || []).slice(0, 2).map((cf) => (
-                <span key={cf.id} className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-                  <Tag className="w-3 h-3" />
-                  {cf.label ? `${cf.label}: ${cf.value}` : cf.value}
-                </span>
-              ))}
-            </div>
-          )}
-        </button>
+            {showContactsOnTiles && !slot.vacant && hasContact && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-slate-600 dark:text-slate-400">
+                {slot.contact.phone && (
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="w-3 h-3" />
+                    {slot.contact.phone}
+                  </span>
+                )}
+                {slot.contact.radioCallsign && (
+                  <span className="inline-flex items-center gap-1">
+                    <Radio className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                    {slot.contact.radioCallsign}
+                  </span>
+                )}
+                {slot.contact.discord && (
+                  <span className="inline-flex items-center gap-1">
+                    <MessageSquare className="w-3 h-3 text-indigo-500" />
+                    {slot.contact.discord}
+                  </span>
+                )}
+                {(slot.contact.customFields || []).slice(0, 2).map((cf) => (
+                  <span
+                    key={cf.id}
+                    className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"
+                  >
+                    <Tag className="w-3 h-3" />
+                    {cf.label ? `${cf.label}: ${cf.value}` : cf.value}
+                  </span>
+                ))}
+              </div>
+            )}
+          </button>
+        </div>
 
         {isAdmin && (
           <div className="no-print absolute top-2 right-2 flex items-center gap-0.5">
             {structureEditMode && (
               <>
+                {slot.minHeightPx && (
+                  <button
+                    type="button"
+                    disabled={structureBusy}
+                    onClick={() => handleResetSlotSize(blockTarget, block.id, slot.id)}
+                    title="Höhe zurücksetzen"
+                    className="p-1 rounded text-amber-600 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={structureBusy || slotIdx === 0}
@@ -615,6 +990,28 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
             )}
           </div>
         )}
+
+        {isAdmin && structureEditMode && (
+          <div
+            draggable={false}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) =>
+              startResize(e, {
+                targetType: 'slot',
+                targetId: slot.id,
+                blockTarget,
+                blockId: block.id,
+                axis: 'height',
+                minHeight: 52,
+                maxHeight: 500,
+              })
+            }
+            title="Ziehen, um Höhe anzupassen"
+            className="no-print absolute bottom-0 inset-x-6 h-2 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+          >
+            <span className="w-10 h-1 rounded-full bg-amber-500/80" />
+          </div>
+        )}
       </div>
     );
   };
@@ -631,19 +1028,79 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
       block.subtitle.toLowerCase().includes(normalizedQuery) ||
       block.slots.some((s) => slotMatchesQuery(s, block.title));
 
+    const canDragBlock =
+      isAdmin && structureEditMode && !activeResize && blockTarget === 'fachbereich';
+    const isBlockDragged =
+      dragItem?.kind === 'fachbereich' && dragItem.blockId === block.id;
+    const isBlockDropTarget =
+      (dropTarget?.kind === 'fachbereich' && dropTarget.blockId === block.id) ||
+      (dropTarget?.kind === 'block-slots' && dropTarget.blockId === block.id);
+    const blockSize = getEffectiveSize('block', block.id, block.widthPx, block.minHeightPx);
+    const hasCustomBlockSize = Boolean(block.widthPx || block.minHeightPx);
+
     return (
       <article
-        className={`rounded-xl border border-slate-300/90 dark:border-slate-700/90 bg-white dark:bg-slate-900 shadow-sm overflow-hidden transition-opacity ${
-          blockMatches ? 'opacity-100' : 'opacity-30'
+        data-ukk-resizable="true"
+        draggable={canDragBlock}
+        onDragStart={(e) => {
+          if (!canDragBlock) return;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', `ukk_fb:${block.id}`);
+          setDragItem({ kind: 'fachbereich', blockId: block.id });
+        }}
+        onDragEnd={clearDragState}
+        onDragOver={(e) => {
+          if (!isAdmin || !structureEditMode || !dragItem) return;
+          if (
+            dragItem.kind === 'fachbereich' &&
+            blockTarget === 'fachbereich' &&
+            dragItem.blockId !== block.id
+          ) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            setDropTarget({ kind: 'fachbereich', blockId: block.id });
+          } else if (dragItem.kind === 'slot') {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            setDropTarget({ kind: 'block-slots', blockTarget, blockId: block.id });
+          }
+        }}
+        onDrop={(e) => {
+          if (!isAdmin || !structureEditMode || !dragItem) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (dragItem.kind === 'fachbereich' && blockTarget === 'fachbereich') {
+            handleDropFachbereich(block.id);
+          } else if (dragItem.kind === 'slot') {
+            handleDropSlot(blockTarget, block.id);
+          }
+        }}
+        style={{
+          ...(blockSize.widthPx ? { width: `${blockSize.widthPx}px`, maxWidth: '100%' } : {}),
+          ...(blockSize.minHeightPx ? { minHeight: `${blockSize.minHeightPx}px` } : {}),
+        }}
+        className={`relative flex flex-col mx-auto rounded-xl border bg-white dark:bg-slate-900 shadow-sm overflow-hidden transition-all ${
+          isBlockDropTarget
+            ? 'border-amber-500 ring-2 ring-amber-400/80 shadow-md'
+            : 'border-slate-300/90 dark:border-slate-700/90'
+        } ${
+          isBlockDragged ? 'opacity-45 scale-[0.99]' : blockMatches ? 'opacity-100' : 'opacity-30'
         }`}
       >
         {/* UKK Crimson Header Bar */}
-        <div className="bg-gradient-to-b from-[#9E0B1D] to-[#5B0611] px-4 py-2.5 flex items-center justify-between gap-2 border-b border-rose-950/70">
+        <div
+          className={`bg-gradient-to-b from-[#9E0B1D] to-[#5B0611] px-4 py-2.5 flex items-center justify-between gap-2 border-b border-rose-950/70 ${
+            canDragBlock ? 'cursor-grab active:cursor-grabbing' : ''
+          }`}
+        >
           <div
             className={`flex items-center gap-2 min-w-0 ${
               isAdmin && structureEditMode ? '' : 'w-full justify-center'
             }`}
           >
+            {canDragBlock && (
+              <GripVertical className="no-print w-3.5 h-3.5 text-rose-200/85 shrink-0" />
+            )}
             {renderBlockIcon(block.icon)}
             <h3 className="font-display text-xs sm:text-sm font-bold tracking-wider uppercase text-white truncate">
               {block.title}
@@ -651,6 +1108,17 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
           </div>
           {isAdmin && structureEditMode && (
             <div className="no-print flex items-center gap-0.5 shrink-0">
+              {hasCustomBlockSize && (
+                <button
+                  type="button"
+                  disabled={structureBusy}
+                  onClick={() => handleResetBlockSize(blockTarget, block.id)}
+                  title="Bereichsgröße zurücksetzen"
+                  className="p-1 rounded text-amber-200 hover:bg-white/15"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
+              )}
               {blockTarget === 'fachbereich' && typeof fachbereichIndex === 'number' && (
                 <>
                   <button
@@ -710,13 +1178,23 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
 
         {/* Slots */}
         {layout === 'horizontal' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
+            {block.slots.length === 0 && isAdmin && structureEditMode && (
+              <div className="col-span-full px-4 py-4 text-center text-[11px] text-slate-500">
+                Position hierher ziehen oder unten neu hinzufügen
+              </div>
+            )}
             {block.slots.map((s, idx) =>
               renderSlotButton(s, idx, block.slots.length, block, blockTarget)
             )}
           </div>
         ) : (
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="flex-1 divide-y divide-slate-200 dark:divide-slate-800">
+            {block.slots.length === 0 && isAdmin && structureEditMode && (
+              <div className="px-4 py-4 text-center text-[11px] text-slate-500">
+                Position hierher ziehen oder unten neu hinzufügen
+              </div>
+            )}
             {block.slots.map((s, idx) =>
               renderSlotButton(s, idx, block.slots.length, block, blockTarget)
             )}
@@ -724,7 +1202,7 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
         )}
 
         {isAdmin && structureEditMode && (
-          <div className="no-print border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 px-3 py-2">
+          <div className="no-print border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 px-3 py-2 pr-8">
             <button
               type="button"
               disabled={structureBusy}
@@ -734,6 +1212,45 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
               <Plus className="w-3.5 h-3.5" />
               <span>Neues Feld / Position hinzufügen</span>
             </button>
+          </div>
+        )}
+
+        {isAdmin && structureEditMode && (
+          <button
+            type="button"
+            draggable={false}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) =>
+              startResize(e, {
+                targetType: 'block',
+                targetId: block.id,
+                blockTarget,
+                blockId: block.id,
+                axis: 'both',
+                minWidth: 240,
+                maxWidth: 1200,
+                minHeight: 90,
+                maxHeight: 900,
+              })
+            }
+            title="Ecke ziehen, um Breite & Höhe des Bereichs anzupassen"
+            aria-label="Bereich Größe ändern"
+            className="no-print absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1 text-amber-600 dark:text-amber-400 hover:text-[#C8102E]"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M11 1L1 11M11 5.5L5.5 11M11 9.5L9.5 11"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        )}
+
+        {blockSize.isResizing && (
+          <div className="no-print pointer-events-none absolute bottom-2 left-2 rounded bg-slate-900/90 text-white text-[10px] font-mono px-2 py-0.5">
+            {blockSize.widthPx ?? 'Auto'} × {blockSize.minHeightPx ?? 'Auto'} px
           </div>
         )}
       </article>
@@ -843,29 +1360,40 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
         {isAdmin && structureEditMode && (
           <div className="no-print mt-4 rounded-lg border border-amber-400/60 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-amber-900 dark:text-amber-200">
-              <strong>Bearbeitungsmodus aktiv:</strong> Du kannst Fachbereiche, Positionen, Namen,
-              Kennziffern und eigene Zusatzfelder frei hinzufügen, umbenennen, sortieren oder
-              löschen.
+              <strong>Bearbeitungsmodus aktiv:</strong> Ziehe Fachbereiche und Positionen per{' '}
+              <strong>Drag &amp; Drop</strong> (auch zwischen Bereichen) und passe jede Kachel
+              direkt am <strong>Größen-Griff</strong> in der Ecke an.
             </div>
-            <button
-              type="button"
-              disabled={structureBusy}
-              onClick={() =>
-                setSectionModal({
-                  kind: 'block',
-                  target: 'fachbereich',
-                  isNew: true,
-                  id: '',
-                  title: 'NEUER FACHBEREICH',
-                  subtitle: '',
-                  icon: 'aerztlich',
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8102E] hover:bg-rose-600 text-xs font-semibold text-white transition-colors disabled:opacity-50"
-            >
-              <FolderPlus className="w-3.5 h-3.5" />
-              <span>Neuer Fachbereich</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={structureBusy}
+                onClick={handleResetAllSizes}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-400/70 dark:border-amber-700 bg-white/85 dark:bg-slate-900/85 text-amber-950 dark:text-amber-100 hover:bg-white dark:hover:bg-slate-900 text-xs font-medium"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Alle Größen zurücksetzen</span>
+              </button>
+              <button
+                type="button"
+                disabled={structureBusy}
+                onClick={() =>
+                  setSectionModal({
+                    kind: 'block',
+                    target: 'fachbereich',
+                    isNew: true,
+                    id: '',
+                    title: 'NEUER FACHBEREICH',
+                    subtitle: '',
+                    icon: 'aerztlich',
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8102E] hover:bg-rose-600 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+                <span>Neuer Fachbereich</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -875,7 +1403,7 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
           </div>
         )}
 
-        {/* Suchleiste + Stand + Reset */}
+        {/* Suchleiste + Zoom + Stand + Reset */}
         <div className="no-print mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[240px] max-w-md">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -898,7 +1426,43 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+            <div
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-1.5 py-1"
+              title={
+                isAdmin && structureEditMode
+                  ? 'Größe für alle Benutzer anpassen'
+                  : 'Ansichtsgröße anpassen'
+              }
+            >
+              <button
+                type="button"
+                onClick={() => handleZoomChange(localZoom - 5)}
+                disabled={localZoom <= 65}
+                aria-label="Verkleinern"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-35"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleZoomChange(100)}
+                className="px-1.5 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 font-mono font-semibold text-slate-800 dark:text-slate-200 tabular-nums min-w-[44px] text-center"
+                title="Auf 100% zurücksetzen"
+              >
+                {localZoom}%
+              </button>
+              <button
+                type="button"
+                onClick={() => handleZoomChange(localZoom + 5)}
+                disabled={localZoom >= 140}
+                aria-label="Vergrößern"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-35"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             {organigramm.updatedAt && (
               <span>
                 Stand: {new Date(organigramm.updatedAt).toLocaleDateString('de-DE')}
@@ -955,74 +1519,102 @@ export const UkkOrganigrammView: React.FC<UkkOrganigrammViewProps> = ({
           ))}
         </div>
       ) : (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5 sm:p-7">
-          <div className="flex items-center justify-center gap-4 mb-6">
-            <span className="h-[2px] w-16 sm:w-28 bg-gradient-to-r from-transparent to-[#C8102E]" />
-            <span className="font-display text-xs sm:text-sm font-semibold tracking-[0.35em] uppercase text-slate-700 dark:text-slate-300">
-              ORGANIGRAMM
-            </span>
-            <span className="h-[2px] w-16 sm:w-28 bg-gradient-to-l from-transparent to-[#C8102E]" />
-          </div>
-
-          <div className="flex flex-col items-center">
-            {/* EBENE 1: KLINIKLEITUNG */}
-            <div className="w-full max-w-2xl">
-              {renderTreeBlock(organigramm.klinikleitung, 'horizontal', 'klinikleitung')}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5 sm:p-7 overflow-x-auto">
+          <div style={localZoom !== 100 ? { zoom: localZoom / 100 } : undefined}>
+            <div className="flex items-center justify-center gap-4 mb-6">
+              <span className="h-[2px] w-16 sm:w-28 bg-gradient-to-r from-transparent to-[#C8102E]" />
+              <span className="font-display text-xs sm:text-sm font-semibold tracking-[0.35em] uppercase text-slate-700 dark:text-slate-300">
+                ORGANIGRAMM
+              </span>
+              <span className="h-[2px] w-16 sm:w-28 bg-gradient-to-l from-transparent to-[#C8102E]" />
             </div>
 
-            <div aria-hidden="true" className="w-[2px] h-7 bg-slate-400 dark:bg-slate-600" />
-
-            {/* EBENE 2: VERWALTUNGSDIREKTOR */}
-            <div className="w-full max-w-md">
-              {renderTreeBlock(organigramm.verwaltung, 'single', 'verwaltung')}
-            </div>
-
-            <div aria-hidden="true" className="w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
-            {organigramm.fachbereiche.length === 3 && (
-              <div className="hidden lg:block w-full max-w-5xl px-[16.66%]">
-                <div className="h-[2px] bg-slate-400 dark:bg-slate-600 relative">
-                  <div className="absolute left-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
-                  <div className="absolute left-1/2 -translate-x-1/2 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
-                  <div className="absolute right-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
-                </div>
+            <div className="flex flex-col items-center">
+              {/* EBENE 1: KLINIKLEITUNG */}
+              <div
+                className={`w-full ${
+                  organigramm.klinikleitung.widthPx ||
+                  (activeResize?.targetType === 'block' &&
+                    activeResize.targetId === organigramm.klinikleitung.id)
+                    ? ''
+                    : 'max-w-2xl'
+                }`}
+              >
+                {renderTreeBlock(organigramm.klinikleitung, 'horizontal', 'klinikleitung')}
               </div>
-            )}
 
-            {/* EBENE 3: FACHBEREICHE */}
-            <div
-              className={`w-full max-w-5xl ${
-                organigramm.fachbereiche.length === 3 ? 'lg:mt-6' : ''
-              } grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5`}
-            >
-              {organigramm.fachbereiche.map((block, idx) => (
-                <div key={block.id}>{renderTreeBlock(block, 'vertical', 'fachbereich', idx)}</div>
-              ))}
-            </div>
+              <div aria-hidden="true" className="w-[2px] h-7 bg-slate-400 dark:bg-slate-600" />
 
-            {organigramm.fachbereiche.length === 3 && (
-              <div className="hidden lg:block w-full max-w-5xl px-[16.66%]">
-                <div className="h-6 relative">
-                  <div className="absolute left-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
-                  <div className="absolute left-1/2 -translate-x-1/2 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
-                  <div className="absolute right-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
-                </div>
-                <div className="h-[2px] bg-slate-400 dark:bg-slate-600" />
+              {/* EBENE 2: VERWALTUNGSDIREKTOR */}
+              <div
+                className={`w-full ${
+                  organigramm.verwaltung.widthPx ||
+                  (activeResize?.targetType === 'block' &&
+                    activeResize.targetId === organigramm.verwaltung.id)
+                    ? ''
+                    : 'max-w-md'
+                }`}
+              >
+                {renderTreeBlock(organigramm.verwaltung, 'single', 'verwaltung')}
               </div>
-            )}
-            <div aria-hidden="true" className="w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
 
-            {/* EBENE 4: SCHULLEITUNG */}
-            <div className="w-full max-w-2xl">
-              {renderTreeBlock(organigramm.schulleitung, 'horizontal', 'schulleitung')}
-            </div>
-          </div>
+              <div aria-hidden="true" className="w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+              {organigramm.fachbereiche.length === 3 && (
+                <div className="hidden lg:block w-full max-w-5xl px-[16.66%]">
+                  <div className="h-[2px] bg-slate-400 dark:bg-slate-600 relative">
+                    <div className="absolute left-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+                    <div className="absolute left-1/2 -translate-x-1/2 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+                    <div className="absolute right-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+                  </div>
+                </div>
+              )}
 
-          {/* Fußleiste mit Leitspruch */}
-          <div className="mt-8 pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
-            <div className="text-sm sm:text-base font-medium text-slate-700 dark:text-slate-200">
-              {organigramm.tagline}
+              {/* EBENE 3: FACHBEREICHE */}
+              <div
+                className={`w-full max-w-5xl ${
+                  organigramm.fachbereiche.length === 3 ? 'lg:mt-6' : ''
+                } grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start`}
+              >
+                {organigramm.fachbereiche.map((block, idx) => (
+                  <div key={block.id}>
+                    {renderTreeBlock(block, 'vertical', 'fachbereich', idx)}
+                  </div>
+                ))}
+              </div>
+
+              {organigramm.fachbereiche.length === 3 && (
+                <div className="hidden lg:block w-full max-w-5xl px-[16.66%]">
+                  <div className="h-6 relative">
+                    <div className="absolute left-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+                    <div className="absolute left-1/2 -translate-x-1/2 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+                    <div className="absolute right-0 top-0 w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+                  </div>
+                  <div className="h-[2px] bg-slate-400 dark:bg-slate-600" />
+                </div>
+              )}
+              <div aria-hidden="true" className="w-[2px] h-6 bg-slate-400 dark:bg-slate-600" />
+
+              {/* EBENE 4: SCHULLEITUNG */}
+              <div
+                className={`w-full ${
+                  organigramm.schulleitung.widthPx ||
+                  (activeResize?.targetType === 'block' &&
+                    activeResize.targetId === organigramm.schulleitung.id)
+                    ? ''
+                    : 'max-w-2xl'
+                }`}
+              >
+                {renderTreeBlock(organigramm.schulleitung, 'horizontal', 'schulleitung')}
+              </div>
             </div>
-            <UkkLogo variant="mark" className="w-8 h-8" />
+
+            {/* Fußleiste mit Leitspruch */}
+            <div className="mt-8 pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+              <div className="text-sm sm:text-base font-medium text-slate-700 dark:text-slate-200">
+                {organigramm.tagline}
+              </div>
+              <UkkLogo variant="mark" className="w-8 h-8" />
+            </div>
           </div>
         </section>
       )}
