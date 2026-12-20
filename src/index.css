@@ -442,7 +442,29 @@
   will-change: transform, opacity;
 }
 
+@keyframes gentle-snow-fall {
+  0% {
+    transform: translate3d(0, -16px, 0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 16px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-drift, 16px) * -0.4), 104vh, 0);
+  }
+}
+
+.gentle-snowflake {
+  animation-name: gentle-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .gentle-snow-layer {
+    display: none;
+  }
   .festive-marquee-track,
   .blaulicht-led-double,
   .blaulicht-flash,

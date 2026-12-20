@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-
-const BANNER_TRUCK_IMAGE = '/assets/aistudio/image_ef00eabf-Photoroom_ce26bd76.png';
+import { SnowfallOverlay } from './SnowfallOverlay';
 
 // Die drei neuen Einsatzfahrzeuge (16:9 transparent PNG)
 const HLF_MAN_IMAGE = '/assets/aistudio/image_5a9af52a_19dfb157.png';
@@ -40,30 +39,76 @@ function pickNextWaveMode(previous: WaveMode | null): WaveMode {
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-function FireTruckGraphic() {
+function SantaHatGraphic({ className = '' }: { className?: string }) {
   return (
-    <img
-      src={BANNER_TRUCK_IMAGE}
-      alt=""
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
       aria-hidden="true"
-      referrerPolicy="no-referrer"
-      className="h-7 sm:h-8 w-auto object-contain shrink-0 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] select-none pointer-events-none"
-    />
+      className={`h-5 w-5 sm:h-6 sm:w-6 shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] select-none pointer-events-none ${className}`}
+    >
+      {/* Rote Zipfelmütze */}
+      <path
+        d="M5.5 22.5C6.5 13 12 6.5 19.5 6.5C23.2 6.5 25.8 8.3 27 11.4C24.5 10.6 22.2 11.2 21.2 13.1C20.4 14.7 21.8 18.2 24.5 22.5H5.5Z"
+        fill="#DC2626"
+        stroke="#7F1D1D"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      {/* Sanfter Glanzstreifen auf der Mütze */}
+      <path
+        d="M10.2 19.5C11.2 13.8 14.5 9.8 19.2 9.1"
+        stroke="#FCA5A5"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
+      {/* Weißer Bommel */}
+      <circle
+        cx="27.2"
+        cy="12.2"
+        r="3.2"
+        fill="#FFFFFF"
+        stroke="#E2E8F0"
+        strokeWidth="1"
+      />
+      {/* Weißer Plüschrand */}
+      <rect
+        x="3.5"
+        y="21"
+        width="23"
+        height="5.2"
+        rx="2.6"
+        fill="#FFFFFF"
+        stroke="#E2E8F0"
+        strokeWidth="1"
+      />
+    </svg>
+  );
+}
+
+function SantaHatTriple() {
+  return (
+    <span className="inline-flex items-center gap-1.5 shrink-0" aria-hidden="true">
+      <SantaHatGraphic className="-rotate-6" />
+      <SantaHatGraphic />
+      <SantaHatGraphic className="rotate-6" />
+    </span>
   );
 }
 
 function TickerSegment() {
   return (
     <div className="inline-flex items-center gap-4 px-8 shrink-0">
-      <FireTruckGraphic />
+      <SantaHatTriple />
 
-      <span className="font-display text-xs sm:text-sm font-extrabold tracking-[0.08em] text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)] whitespace-nowrap">
-        Ist jetzt Lage oder is ernst?
+      <span className="font-display text-xs sm:text-sm font-extrabold tracking-[0.06em] text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] whitespace-nowrap">
+        Werner wünscht Euch schöne Weihnachten
       </span>
 
-      <FireTruckGraphic />
+      <SantaHatTriple />
 
-      <span className="text-amber-300/60 px-2 select-none" aria-hidden="true">
+      <span className="text-amber-300/75 px-2 select-none" aria-hidden="true">
         ✦
       </span>
     </div>
@@ -788,28 +833,31 @@ function EmergencyVehiclesRoadStrip() {
 
 export const FestiveTickerBanner: React.FC = () => {
   return (
-    <div className="no-print sticky top-0 z-50 w-full select-none">
-      <div
-        className="w-full h-9 overflow-hidden border-b border-amber-400/35 bg-gradient-to-r from-red-950 via-red-800 to-red-950 shadow-[0_2px_12px_rgba(127,29,29,0.45)] flex items-center"
-        role="region"
-        aria-label="Einsatz-Banner"
-      >
-        <div className="festive-marquee-track flex items-center w-max">
-          <div className="flex items-center shrink-0">
-            <TickerSegment />
-            <TickerSegment />
-            <TickerSegment />
-          </div>
-          <div className="flex items-center shrink-0" aria-hidden="true">
-            <TickerSegment />
-            <TickerSegment />
-            <TickerSegment />
+    <>
+      <SnowfallOverlay />
+      <div className="no-print sticky top-0 z-50 w-full select-none">
+        <div
+          className="w-full h-9 overflow-hidden border-b border-amber-400/45 bg-gradient-to-r from-red-950 via-red-800 to-red-950 shadow-[0_2px_12px_rgba(127,29,29,0.5)] flex items-center"
+          role="region"
+          aria-label="Weihnachts-Banner"
+        >
+          <div className="festive-marquee-track flex items-center w-max">
+            <div className="flex items-center shrink-0">
+              <TickerSegment />
+              <TickerSegment />
+              <TickerSegment />
+            </div>
+            <div className="flex items-center shrink-0" aria-hidden="true">
+              <TickerSegment />
+              <TickerSegment />
+              <TickerSegment />
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Silent driving emergency vehicles with overtaking & asynchronous LED Doppelblitz directly under the banner */}
-      <EmergencyVehiclesRoadStrip />
-    </div>
+        {/* Silent driving emergency vehicles with overtaking & asynchronous LED Doppelblitz directly under the banner */}
+        <EmergencyVehiclesRoadStrip />
+      </div>
+    </>
   );
 };

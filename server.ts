@@ -964,7 +964,7 @@ async function ensureWeeklyRollover(onRolledOver?: () => void) {
   return info;
 }
 
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const revokedTokens = new Set<string>();
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 

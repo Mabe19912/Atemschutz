@@ -355,6 +355,58 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
 ];
 
 const THEME_STORAGE_KEY = 'bf_koeln_theme_v1';
+const RP_SESSION_STORAGE_KEY = 'bf_koeln_rp_session_v1';
+
+interface StoredRpSession {
+  token: string;
+  user: RpUser;
+  activePortal?: 'bf' | 'ukk';
+  activeTab?: ActiveTab;
+  ukkTab?: UkkTab;
+}
+
+function loadStoredRpSession(): StoredRpSession | null {
+  try {
+    const raw = localStorage.getItem(RP_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredRpSession> | null;
+    if (
+      !parsed ||
+      typeof parsed.token !== 'string' ||
+      !parsed.token.trim() ||
+      !parsed.user ||
+      typeof parsed.user.id !== 'string' ||
+      typeof parsed.user.rpName !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      token: parsed.token,
+      user: parsed.user,
+      activePortal: parsed.activePortal === 'ukk' ? 'ukk' : 'bf',
+      activeTab: parsed.activeTab,
+      ukkTab: parsed.ukkTab,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredRpSession(session: StoredRpSession): void {
+  try {
+    localStorage.setItem(RP_SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage quota/privacy restrictions
+  }
+}
+
+function clearStoredRpSession(): void {
+  try {
+    localStorage.removeItem(RP_SESSION_STORAGE_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+}
 
 const DEFAULT_FALLBACK_VEHICLES: VehicleRecord[] = CALLSIGN_PRESETS.map((callsign, idx) => {
   const crewSize = callsign.includes('HLF')
@@ -399,9 +451,18 @@ export default function App() {
     totalSubmittedCount: number;
     temporaryAccountsCount: number;
   }>({ pendingCount: 0, totalSubmittedCount: 0, temporaryAccountsCount: 0 });
-  const [activePortal, setActivePortal] = useState<'bf' | 'ukk'>('bf');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [ukkTab, setUkkTab] = useState<UkkTab>('ukk_home');
+  const [initialRpSession] = useState<StoredRpSession | null>(() => loadStoredRpSession());
+  const [activePortal, setActivePortal] = useState<'bf' | 'ukk'>(() => {
+    if (initialRpSession?.user?.isTemporary) return 'bf';
+    if (initialRpSession?.activePortal === 'ukk') return 'ukk';
+    if (initialRpSession?.activePortal === 'bf') return 'bf';
+    return initialRpSession?.user?.org === 'ukk' ? 'ukk' : 'bf';
+  });
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (initialRpSession?.user?.isTemporary) return 'pruefungen';
+    return initialRpSession?.activeTab || 'home';
+  });
+  const [ukkTab, setUkkTab] = useState<UkkTab>(() => initialRpSession?.ukkTab || 'ukk_home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -419,8 +480,8 @@ export default function App() {
     setOpenNavGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
   const [user, setUser] = useState<User | null>(null);
-  const [rpToken, setRpToken] = useState<string | null>(null);
-  const [rpUser, setRpUser] = useState<RpUser | null>(null);
+  const [rpToken, setRpToken] = useState<string | null>(() => initialRpSession?.token ?? null);
+  const [rpUser, setRpUser] = useState<RpUser | null>(() => initialRpSession?.user ?? null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -443,8 +504,21 @@ export default function App() {
   const asuInFlightPushCountRef = useRef<number>(0);
   const asuLastLocalEditMsRef = useRef<number>(0);
   const asuRetryTimerRef = useRef<number | null>(null);
-  const rpTokenRef = useRef<string | null>(null);
-  const rpTokenSourceRef = useRef<'rp' | 'firebase' | null>(null);
+  const rpTokenRef = useRef<string | null>(initialRpSession?.token ?? null);
+  const rpTokenSourceRef = useRef<'rp' | 'firebase' | null>(initialRpSession ? 'rp' : null);
+
+  // Persist RP session & active view in localStorage so page reloads keep users logged in
+  useEffect(() => {
+    if (rpToken && rpUser && rpTokenSourceRef.current === 'rp') {
+      saveStoredRpSession({
+        token: rpToken,
+        user: rpUser,
+        activePortal,
+        activeTab,
+        ukkTab,
+      });
+    }
+  }, [rpToken, rpUser, activePortal, activeTab, ukkTab]);
 
   // Modals
   const [showNewIncidentModal, setShowNewIncidentModal] = useState(false);
@@ -2014,6 +2088,7 @@ export default function App() {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.status === 401) {
+        clearStoredRpSession();
         setRpToken(null);
         setRpUser(null);
         rpHydratedRef.current = false;
@@ -2121,7 +2196,19 @@ export default function App() {
   };
 
   const handleRpLoginSuccess = async (token: string, nextRpUser: RpUser) => {
+    const nextPortal: 'bf' | 'ukk' =
+      nextRpUser.isTemporary ? 'bf' : nextRpUser.org === 'ukk' ? 'ukk' : 'bf';
+    const nextBfTab: ActiveTab = nextRpUser.isTemporary ? 'pruefungen' : 'home';
+    const nextUkkTab: UkkTab = 'ukk_home';
     rpTokenSourceRef.current = 'rp';
+    rpTokenRef.current = token;
+    saveStoredRpSession({
+      token,
+      user: nextRpUser,
+      activePortal: nextPortal,
+      activeTab: nextBfTab,
+      ukkTab: nextUkkTab,
+    });
     setRpToken(token);
     setRpUser(nextRpUser);
     setShowLoginModal(false);
@@ -2267,6 +2354,7 @@ export default function App() {
         headers: { Authorization: `Bearer ${rpToken}` },
       });
       if (res.status === 401) {
+        clearStoredRpSession();
         setRpToken(null);
         setRpUser(null);
         rpHydratedRef.current = false;
@@ -2322,6 +2410,7 @@ export default function App() {
         headers: { Authorization: `Bearer ${rpToken}` },
       });
       if (res.status === 401) {
+        clearStoredRpSession();
         setRpToken(null);
         setRpUser(null);
         rpHydratedRef.current = false;
@@ -2392,6 +2481,7 @@ export default function App() {
         if (user) {
           await signOutUser().catch(() => {});
         }
+        clearStoredRpSession();
         setRpToken(null);
         setRpUser(null);
         rpHydratedRef.current = false;
