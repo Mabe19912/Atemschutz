@@ -45,6 +45,15 @@ import type {
   Squad,
 } from './src/types/asu.ts';
 import {
+  TRAINING_ROOMS,
+  isTrainingRoomId,
+  type TrainingRoomChatMessage,
+  type TrainingRoomId,
+  type TrainingRoomParticipant,
+  type TrainingRoomSnapshot,
+  type TrainingRoomSummary,
+} from './src/types/trainingRooms.ts';
+import {
   APPLICANT_EXAM_ID,
   APPLICANT_EXAM_RD_ID,
   canManageAdminRoles,
@@ -7182,6 +7191,181 @@ async function startServer() {
     }
   );
 
+  // ============================================================
+  // Live-Ausbildungsräume (Raum 1–3) · Server-authoritative Presence & WebRTC Signaling
+  // ============================================================
+  interface TrainingPeerEntry {
+    ws: WebSocket;
+    peerId: string;
+    userId: string;
+    rpName: string;
+    rank: string;
+    role: string;
+    sgMemberships: string[];
+    org: 'bf' | 'ukk';
+    roomId: TrainingRoomId | null;
+    isPresenting: boolean;
+    screenActive: boolean;
+    micActive: boolean;
+    handRaised: boolean;
+    joinedAt: string;
+  }
+
+  interface TrainingRoomRuntimeState {
+    roomId: TrainingRoomId;
+    topic: string;
+    presenterPeerId: string | null;
+    startedAt: string | null;
+    peers: Map<string, TrainingPeerEntry>;
+    messages: TrainingRoomChatMessage[];
+  }
+
+  const trainingRoomsState = new Map<TrainingRoomId, TrainingRoomRuntimeState>(
+    TRAINING_ROOMS.map((meta) => [
+      meta.id,
+      {
+        roomId: meta.id,
+        topic: '',
+        presenterPeerId: null,
+        startedAt: null,
+        peers: new Map(),
+        messages: [],
+      },
+    ])
+  );
+
+  const authedTrainingSockets = new Map<WebSocket, TrainingPeerEntry>();
+
+  const toParticipantDto = (p: TrainingPeerEntry): TrainingRoomParticipant => ({
+    peerId: p.peerId,
+    userId: p.userId,
+    rpName: p.rpName,
+    rank: p.rank,
+    role: p.role,
+    org: p.org,
+    isPresenting: p.isPresenting,
+    screenActive: p.screenActive,
+    micActive: p.micActive,
+    handRaised: p.handRaised,
+    joinedAt: p.joinedAt,
+  });
+
+  const getTrainingRoomsSummary = (): TrainingRoomSummary[] =>
+    TRAINING_ROOMS.map((meta) => {
+      const room = trainingRoomsState.get(meta.id)!;
+      const presenter = room.presenterPeerId ? room.peers.get(room.presenterPeerId) : undefined;
+      return {
+        roomId: meta.id,
+        participantCount: room.peers.size,
+        isLive: Boolean(presenter && presenter.isPresenting),
+        presenterName: presenter?.rpName ?? null,
+        presenterRank: presenter?.rank ?? null,
+        topic: room.topic,
+        screenActive: Boolean(presenter?.screenActive),
+        micActive: Boolean(presenter?.micActive),
+        startedAt: presenter ? room.startedAt : null,
+      };
+    });
+
+  const getTrainingRoomSnapshot = (roomId: TrainingRoomId): TrainingRoomSnapshot => {
+    const room = trainingRoomsState.get(roomId)!;
+    return {
+      roomId,
+      topic: room.topic,
+      presenterPeerId: room.presenterPeerId,
+      startedAt: room.startedAt,
+      participants: Array.from(room.peers.values()).map(toParticipantDto),
+      messages: room.messages,
+    };
+  };
+
+  const sendToTrainingPeer = (peer: TrainingPeerEntry | undefined, payload: Record<string, unknown>) => {
+    if (!peer || peer.ws.readyState !== WebSocket.OPEN) return;
+    try {
+      peer.ws.send(JSON.stringify(payload));
+    } catch {
+      // ignore closed socket
+    }
+  };
+
+  const broadcastToTrainingRoom = (
+    roomId: TrainingRoomId,
+    payload: Record<string, unknown>,
+    excludePeerId?: string
+  ) => {
+    const room = trainingRoomsState.get(roomId);
+    if (!room) return;
+    const serialized = JSON.stringify(payload);
+    for (const peer of room.peers.values()) {
+      if (excludePeerId && peer.peerId === excludePeerId) continue;
+      if (peer.ws.readyState === WebSocket.OPEN) {
+        try {
+          peer.ws.send(serialized);
+        } catch {
+          // ignore closed socket
+        }
+      }
+    }
+  };
+
+  const broadcastTrainingRoomsSummary = () => {
+    const rooms = getTrainingRoomsSummary();
+    broadcastEvent({ type: 'training:rooms:updated', rooms });
+    const serialized = JSON.stringify({ type: 'training:rooms:updated', rooms });
+    for (const peer of authedTrainingSockets.values()) {
+      if (peer.ws.readyState === WebSocket.OPEN) {
+        try {
+          peer.ws.send(serialized);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+
+  const leaveCurrentTrainingRoom = (peer: TrainingPeerEntry) => {
+    if (!peer.roomId) return;
+    const prevRoomId = peer.roomId;
+    const room = trainingRoomsState.get(prevRoomId);
+    peer.roomId = null;
+    const wasPresenting = peer.isPresenting;
+    peer.isPresenting = false;
+    peer.screenActive = false;
+    peer.micActive = false;
+    peer.handRaised = false;
+    if (!room) return;
+
+    room.peers.delete(peer.peerId);
+    if (room.presenterPeerId === peer.peerId || wasPresenting) {
+      room.presenterPeerId = null;
+      room.startedAt = null;
+      broadcastToTrainingRoom(prevRoomId, {
+        type: 'training:present_stopped',
+        roomId: prevRoomId,
+        reason: 'presenter_left',
+      });
+    }
+    broadcastToTrainingRoom(prevRoomId, {
+      type: 'training:peer_left',
+      roomId: prevRoomId,
+      peerId: peer.peerId,
+    });
+    broadcastToTrainingRoom(prevRoomId, {
+      type: 'training:room_state',
+      snapshot: getTrainingRoomSnapshot(prevRoomId),
+    });
+    broadcastTrainingRoomsSummary();
+  };
+
+  app.get('/api/training-rooms', requireRpAuth, (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.rpUser?.isTemporary) {
+      res.json({ rooms: [] });
+      return;
+    }
+    res.json({ rooms: getTrainingRoomsSummary() });
+  });
+
   app.get(
     '/api/sg1-ticker',
     requireRpAuth,
@@ -9260,6 +9444,8 @@ async function startServer() {
     next();
   });
 
+  const server = http.createServer(app);
+
   if (!IS_PROD) {
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method === 'GET' && (req.path === '/' || req.path.endsWith('.html'))) {
@@ -9268,8 +9454,14 @@ async function startServer() {
       next();
     });
     const { createServer: createViteServer } = await import('vite');
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: !disableHmr,
+        ws: { server },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -9290,8 +9482,24 @@ async function startServer() {
     });
   }
 
-  const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws/chat' });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
+  const trainingWss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+  server.on('upgrade', (req, socket, head) => {
+    try {
+      const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+      if (pathname === '/ws/chat') {
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          wss.emit('connection', ws, req);
+        });
+      } else if (pathname === '/ws/training') {
+        trainingWss.handleUpgrade(req, socket, head, (ws) => {
+          trainingWss.emit('connection', ws, req);
+        });
+      }
+    } catch {
+      socket.destroy();
+    }
+  });
 
   wss.on('connection', (ws) => {
     const authTimer = setTimeout(() => {
@@ -9327,6 +9535,7 @@ async function startServer() {
           const activeBroadcast = await loadActiveOwnerBroadcast().catch(() => null);
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'chat:init', messages: recent }));
+            ws.send(JSON.stringify({ type: 'training:rooms:updated', rooms: getTrainingRoomsSummary() }));
             if (activeBroadcast) {
               ws.send(JSON.stringify({ type: 'owner:broadcast', broadcast: activeBroadcast }));
             }
@@ -9363,6 +9572,349 @@ async function startServer() {
     ws.on('error', () => {
       clearTimeout(authTimer);
       authedChatSockets.delete(ws);
+    });
+  });
+
+  trainingWss.on('connection', (ws) => {
+    const authTimer = setTimeout(() => {
+      if (!authedTrainingSockets.has(ws) && ws.readyState === WebSocket.OPEN) {
+        ws.close(4001, 'Auth timeout');
+      }
+    }, 8000);
+
+    ws.on('message', (rawData) => {
+      void (async () => {
+        let parsed: Record<string, unknown> | null = null;
+        try {
+          parsed = JSON.parse(rawData.toString()) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (!parsed || typeof parsed.type !== 'string') return;
+
+        if (parsed.type === 'auth') {
+          const token = typeof parsed.token === 'string' ? parsed.token.trim() : '';
+          const authedUser = await resolveUserFromToken(token).catch(() => null);
+          if (!authedUser || authedUser.isTemporary) {
+            ws.close(
+              authedUser?.isTemporary ? 4003 : 4001,
+              authedUser?.isTemporary ? 'Temporary account restricted' : 'Unauthorized'
+            );
+            return;
+          }
+          clearTimeout(authTimer);
+          const peer: TrainingPeerEntry = {
+            ws,
+            peerId: crypto.randomUUID(),
+            userId: authedUser.id,
+            rpName: authedUser.rpName,
+            rank: authedUser.rank || '',
+            role: authedUser.role || 'user',
+            sgMemberships: Array.isArray(authedUser.sgMemberships) ? authedUser.sgMemberships : [],
+            org: authedUser.org === 'ukk' ? 'ukk' : 'bf',
+            roomId: null,
+            isPresenting: false,
+            screenActive: false,
+            micActive: false,
+            handRaised: false,
+            joinedAt: new Date().toISOString(),
+          };
+          authedTrainingSockets.set(ws, peer);
+          sendToTrainingPeer(peer, {
+            type: 'training:authed',
+            peerId: peer.peerId,
+            rooms: getTrainingRoomsSummary(),
+          });
+          return;
+        }
+
+        const peer = authedTrainingSockets.get(ws);
+        if (!peer) {
+          ws.close(4001, 'Unauthorized');
+          return;
+        }
+
+        if (parsed.type === 'training:join') {
+          const roomId = parsed.roomId;
+          if (!isTrainingRoomId(roomId)) return;
+          if (peer.roomId === roomId) {
+            sendToTrainingPeer(peer, {
+              type: 'training:room_state',
+              snapshot: getTrainingRoomSnapshot(roomId),
+            });
+            return;
+          }
+          leaveCurrentTrainingRoom(peer);
+          const room = trainingRoomsState.get(roomId)!;
+          peer.roomId = roomId;
+          peer.joinedAt = new Date().toISOString();
+          peer.isPresenting = false;
+          peer.screenActive = false;
+          peer.micActive = false;
+          peer.handRaised = false;
+          room.peers.set(peer.peerId, peer);
+
+          broadcastToTrainingRoom(roomId, {
+            type: 'training:room_state',
+            snapshot: getTrainingRoomSnapshot(roomId),
+          });
+          broadcastTrainingRoomsSummary();
+
+          // If someone is already live in this room, notify presenter to send WebRTC offer immediately
+          if (room.presenterPeerId && room.presenterPeerId !== peer.peerId) {
+            const presenter = room.peers.get(room.presenterPeerId);
+            if (presenter && presenter.isPresenting) {
+              sendToTrainingPeer(presenter, {
+                type: 'training:viewer_joined',
+                roomId,
+                viewerPeerId: peer.peerId,
+                viewerName: peer.rpName,
+              });
+            }
+          }
+          return;
+        }
+
+        if (parsed.type === 'training:leave') {
+          leaveCurrentTrainingRoom(peer);
+          return;
+        }
+
+        if (!peer.roomId) return;
+        const room = trainingRoomsState.get(peer.roomId);
+        if (!room) return;
+
+        if (parsed.type === 'training:start_present') {
+          const topic =
+            typeof parsed.topic === 'string'
+              ? parsed.topic.replace(/\s+/g, ' ').trim().slice(0, 120)
+              : '';
+          const screenActive = Boolean(parsed.screenActive);
+          const micActive = Boolean(parsed.micActive);
+          const canModerate =
+            hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
+            isAdminOrHigher(peer.role);
+
+          if (
+            room.presenterPeerId &&
+            room.presenterPeerId !== peer.peerId &&
+            !(parsed.takeover === true && canModerate)
+          ) {
+            const currentPresenter = room.peers.get(room.presenterPeerId);
+            sendToTrainingPeer(peer, {
+              type: 'training:error',
+              error: `In diesem Raum überträgt bereits ${currentPresenter?.rpName || 'ein anderer Ausbilder'}.`,
+            });
+            return;
+          }
+
+          if (room.presenterPeerId && room.presenterPeerId !== peer.peerId) {
+            const oldPresenter = room.peers.get(room.presenterPeerId);
+            if (oldPresenter) {
+              oldPresenter.isPresenting = false;
+              oldPresenter.screenActive = false;
+              oldPresenter.micActive = false;
+              sendToTrainingPeer(oldPresenter, {
+                type: 'training:present_stopped',
+                roomId: room.roomId,
+                reason: 'takeover',
+              });
+            }
+          }
+
+          room.presenterPeerId = peer.peerId;
+          room.topic = topic;
+          room.startedAt = new Date().toISOString();
+          peer.isPresenting = true;
+          peer.screenActive = screenActive;
+          peer.micActive = micActive;
+          peer.handRaised = false;
+
+          const viewerPeerIds = Array.from(room.peers.keys()).filter((id) => id !== peer.peerId);
+          sendToTrainingPeer(peer, {
+            type: 'training:present_started',
+            roomId: room.roomId,
+            viewerPeerIds,
+          });
+          broadcastToTrainingRoom(room.roomId, {
+            type: 'training:room_state',
+            snapshot: getTrainingRoomSnapshot(room.roomId),
+          });
+          broadcastTrainingRoomsSummary();
+          return;
+        }
+
+        if (parsed.type === 'training:update_media') {
+          if (room.presenterPeerId !== peer.peerId) return;
+          if (typeof parsed.screenActive === 'boolean') {
+            peer.screenActive = parsed.screenActive;
+          }
+          if (typeof parsed.micActive === 'boolean') {
+            peer.micActive = parsed.micActive;
+          }
+          if (typeof parsed.topic === 'string') {
+            room.topic = parsed.topic.replace(/\s+/g, ' ').trim().slice(0, 120);
+          }
+          broadcastToTrainingRoom(room.roomId, {
+            type: 'training:room_state',
+            snapshot: getTrainingRoomSnapshot(room.roomId),
+          });
+          broadcastTrainingRoomsSummary();
+          return;
+        }
+
+        if (parsed.type === 'training:stop_present') {
+          const canModerate =
+            hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
+            isAdminOrHigher(peer.role);
+          if (!room.presenterPeerId) return;
+          if (room.presenterPeerId !== peer.peerId && !canModerate) return;
+
+          const activePresenter = room.peers.get(room.presenterPeerId);
+          if (activePresenter) {
+            activePresenter.isPresenting = false;
+            activePresenter.screenActive = false;
+            activePresenter.micActive = false;
+          }
+          room.presenterPeerId = null;
+          room.startedAt = null;
+
+          broadcastToTrainingRoom(room.roomId, {
+            type: 'training:present_stopped',
+            roomId: room.roomId,
+            reason: activePresenter && activePresenter.peerId !== peer.peerId ? 'moderated' : 'stopped',
+          });
+          broadcastToTrainingRoom(room.roomId, {
+            type: 'training:room_state',
+            snapshot: getTrainingRoomSnapshot(room.roomId),
+          });
+          broadcastTrainingRoomsSummary();
+          return;
+        }
+
+        if (parsed.type === 'training:watch_request') {
+          if (room.presenterPeerId && room.presenterPeerId !== peer.peerId) {
+            const presenter = room.peers.get(room.presenterPeerId);
+            if (presenter && presenter.isPresenting) {
+              sendToTrainingPeer(presenter, {
+                type: 'training:viewer_joined',
+                roomId: room.roomId,
+                viewerPeerId: peer.peerId,
+                viewerName: peer.rpName,
+              });
+            }
+          }
+          return;
+        }
+
+        if (
+          parsed.type === 'training:rtc_offer' ||
+          parsed.type === 'training:rtc_answer' ||
+          parsed.type === 'training:rtc_ice'
+        ) {
+          const targetPeerId = typeof parsed.targetPeerId === 'string' ? parsed.targetPeerId : '';
+          if (!targetPeerId || targetPeerId === peer.peerId) return;
+          const target = room.peers.get(targetPeerId);
+          if (!target) return;
+
+          if (parsed.type === 'training:rtc_offer') {
+            // Only the active presenter sends offers to viewers in the same room
+            if (room.presenterPeerId !== peer.peerId) return;
+            if (!parsed.sdp || typeof parsed.sdp !== 'object') return;
+            sendToTrainingPeer(target, {
+              type: 'training:rtc_offer',
+              roomId: room.roomId,
+              fromPeerId: peer.peerId,
+              sdp: parsed.sdp,
+            });
+          } else if (parsed.type === 'training:rtc_answer') {
+            // Only answers directed to the active presenter are relayed
+            if (room.presenterPeerId !== target.peerId) return;
+            if (!parsed.sdp || typeof parsed.sdp !== 'object') return;
+            sendToTrainingPeer(target, {
+              type: 'training:rtc_answer',
+              roomId: room.roomId,
+              fromPeerId: peer.peerId,
+              sdp: parsed.sdp,
+            });
+          } else if (parsed.type === 'training:rtc_ice') {
+            // ICE candidates only between presenter and viewers in the same room
+            if (room.presenterPeerId !== peer.peerId && room.presenterPeerId !== target.peerId) return;
+            if (!parsed.candidate || typeof parsed.candidate !== 'object') return;
+            sendToTrainingPeer(target, {
+              type: 'training:rtc_ice',
+              roomId: room.roomId,
+              fromPeerId: peer.peerId,
+              candidate: parsed.candidate,
+            });
+          }
+          return;
+        }
+
+        if (parsed.type === 'training:hand') {
+          peer.handRaised = typeof parsed.raised === 'boolean' ? parsed.raised : !peer.handRaised;
+          broadcastToTrainingRoom(room.roomId, {
+            type: 'training:room_state',
+            snapshot: getTrainingRoomSnapshot(room.roomId),
+          });
+          return;
+        }
+
+        if (parsed.type === 'training:chat') {
+          const text =
+            typeof parsed.text === 'string' ? parsed.text.replace(/\r\n/g, '\n').trim().slice(0, 500) : '';
+          if (!text) return;
+          const message: TrainingRoomChatMessage = {
+            id: crypto.randomUUID(),
+            senderPeerId: peer.peerId,
+            senderId: peer.userId,
+            senderName: peer.rpName,
+            senderRank: peer.rank,
+            text,
+            createdAt: new Date().toISOString(),
+          };
+          room.messages = [...room.messages, message].slice(-60);
+          broadcastToTrainingRoom(room.roomId, {
+            type: 'training:chat_message',
+            roomId: room.roomId,
+            message,
+          });
+          return;
+        }
+
+        if (parsed.type === 'training:chat_clear') {
+          const canModerate =
+            room.presenterPeerId === peer.peerId ||
+            hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
+            isAdminOrHigher(peer.role);
+          if (!canModerate) return;
+          room.messages = [];
+          broadcastToTrainingRoom(room.roomId, {
+            type: 'training:room_state',
+            snapshot: getTrainingRoomSnapshot(room.roomId),
+          });
+        }
+      })().catch((err) => {
+        console.error('Training WebSocket message error:', err);
+      });
+    });
+
+    ws.on('close', () => {
+      clearTimeout(authTimer);
+      const peer = authedTrainingSockets.get(ws);
+      authedTrainingSockets.delete(ws);
+      if (peer) {
+        leaveCurrentTrainingRoom(peer);
+      }
+    });
+
+    ws.on('error', () => {
+      clearTimeout(authTimer);
+      const peer = authedTrainingSockets.get(ws);
+      authedTrainingSockets.delete(ws);
+      if (peer) {
+        leaveCurrentTrainingRoom(peer);
+      }
     });
   });
 

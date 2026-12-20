@@ -32,6 +32,7 @@ import {
   Medal,
   Megaphone,
   Menu,
+  Monitor,
   Moon,
   Network,
   Pencil,
@@ -117,6 +118,8 @@ import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
 import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
 import { UserManualView } from './components/UserManualView';
 import { OwnerBroadcastComposer, OwnerBroadcastOverlay } from './components/OwnerBroadcastBar';
+import { TrainingRoomView } from './components/TrainingRoomView';
+import type { TrainingRoomId, TrainingRoomSummary } from './types/trainingRooms';
 import { APP_UPDATES_META, APP_UPDATE_ITEMS, type AppUpdateEntry } from './data/appUpdates';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
 import {
@@ -233,12 +236,16 @@ type ActiveTab =
   | 'create_vehicle'
   | 'create_user'
   | 'archive'
+  | 'ausbildungsraum_1'
+  | 'ausbildungsraum_2'
+  | 'ausbildungsraum_3'
   | 'feedback_inbox'
   | 'admin';
 
 type NavSection = 'einsatz' | 'verwaltung';
 
 type NavGroupId =
+  | 'ausbildungsraeume'
   | 'bf_leitstelle'
   | 'bf_lage'
   | 'bf_wache'
@@ -259,6 +266,7 @@ interface NavGroupMeta {
 }
 
 const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
+  ausbildungsraeume: { id: 'ausbildungsraeume', label: 'Ausbildungsräume' },
   bf_leitstelle: { id: 'bf_leitstelle', label: 'Einsatz & Leitstelle' },
   bf_lage: { id: 'bf_lage', label: 'Lagekarten & Gefahrstoffe' },
   bf_wache: { id: 'bf_wache', label: 'Wache & Fahrzeuge' },
@@ -273,9 +281,14 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
   administration: { id: 'administration', label: 'Administration & Feedback' },
 };
 
-const BF_LEFT_GROUP_ORDER: NavGroupId[] = ['bf_leitstelle', 'bf_lage', 'bf_wache'];
+const BF_LEFT_GROUP_ORDER: NavGroupId[] = [
+  'ausbildungsraeume',
+  'bf_leitstelle',
+  'bf_lage',
+  'bf_wache',
+];
 const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
-const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ukk_rd', 'ukk_gefahr'];
+const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ausbildungsraeume', 'ukk_rd', 'ukk_gefahr'];
 const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['ukk_bereiche', 'ukk_docs', 'personal_dienst', 'administration'];
 
 type NavItemDef<K extends string> = {
@@ -293,9 +306,12 @@ type NavItemDef<K extends string> = {
 };
 
 const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
-  // Linke Taskleiste: Einsatzdienst
+  // Linke Taskleiste: Einsatzdienst & Live-Ausbildungsräume
   { key: 'home', label: 'Startseite', icon: Home, section: 'einsatz' },
   { key: 'manual', label: 'Benutzerhandbuch', icon: BookOpen, section: 'einsatz' },
+  { key: 'ausbildungsraum_1', label: 'Ausbildungsraum 1', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
+  { key: 'ausbildungsraum_2', label: 'Ausbildungsraum 2', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
+  { key: 'ausbildungsraum_3', label: 'Ausbildungsraum 3', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
   { key: 'dispatch', label: 'Leitstelle', icon: BellRing, section: 'einsatz', group: 'bf_leitstelle' },
   { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall, section: 'einsatz', group: 'bf_leitstelle' },
   { key: 'monitor', label: 'Überwachung', icon: Activity, section: 'einsatz', group: 'bf_leitstelle' },
@@ -336,9 +352,12 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
 ];
 
 const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
-  // Linke Taskleiste: Einsatzdienst (UKK)
+  // Linke Taskleiste: Einsatzdienst (UKK) & Live-Ausbildungsräume
   { key: 'ukk_home', label: 'Startseite UKK', icon: Home, section: 'einsatz' },
   { key: 'ukk_manual', label: 'Benutzerhandbuch', icon: BookOpen, section: 'einsatz' },
+  { key: 'ukk_ausbildungsraum_1', label: 'Ausbildungsraum 1', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
+  { key: 'ukk_ausbildungsraum_2', label: 'Ausbildungsraum 2', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
+  { key: 'ukk_ausbildungsraum_3', label: 'Ausbildungsraum 3', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
   { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz', group: 'ukk_rd' },
@@ -451,6 +470,7 @@ export default function App() {
   });
   const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({
     sg1: true,
+    ausbildungsraeume: true,
   });
   const [applicantExamSummary, setApplicantExamSummary] = useState<{
     pendingCount: number;
@@ -592,6 +612,7 @@ export default function App() {
     null
   );
   const [dismissedOwnerBroadcastId, setDismissedOwnerBroadcastId] = useState<string | null>(null);
+  const [trainingRoomSummaries, setTrainingRoomSummaries] = useState<TrainingRoomSummary[]>([]);
   const [sgTodosRefreshSignal, setSgTodosRefreshSignal] = useState(0);
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
@@ -1969,6 +1990,21 @@ export default function App() {
     return () => window.clearTimeout(timerId);
   }, [activeOwnerBroadcast]);
 
+  const refreshTrainingRooms = async (token: string) => {
+    try {
+      const res = await fetch('/api/training-rooms', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { rooms?: TrainingRoomSummary[] };
+      if (Array.isArray(data.rooms)) {
+        setTrainingRoomSummaries(data.rooms);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  };
+
   const lastForegroundSyncRef = useRef<number>(0);
   const triggerSilentLiveSync = (token: string, force = false) => {
     const now = Date.now();
@@ -1977,6 +2013,7 @@ export default function App() {
     void refreshCurrentRpUser(token);
     if (rpUserRef.current?.isTemporary) return;
     void refreshOwnerBroadcast(token);
+    void refreshTrainingRooms(token);
     void refreshClockedInUsers(token);
     void refreshRegisteredUsers(token);
     void refreshVehicles(token, true);
@@ -2002,10 +2039,12 @@ export default function App() {
   useEffect(() => {
     if (!rpToken) {
       setActiveOwnerBroadcast(null);
+      setTrainingRoomSummaries([]);
       return;
     }
     if (rpUser?.isTemporary) {
       setActiveOwnerBroadcast(null);
+      setTrainingRoomSummaries([]);
       void refreshCurrentRpUser(rpToken);
       const tempPollId = window.setInterval(() => {
         void refreshCurrentRpUser(rpToken);
@@ -2014,6 +2053,7 @@ export default function App() {
     }
     void refreshCurrentRpUser(rpToken);
     void refreshOwnerBroadcast(rpToken);
+    void refreshTrainingRooms(rpToken);
     void refreshClockedInUsers(rpToken);
     void refreshRegisteredUsers(rpToken);
     void refreshVehicles(rpToken, false);
@@ -4487,6 +4527,34 @@ export default function App() {
                 {applicantExamSummary.temporaryAccountsCount}
               </span>
             )}
+          {(() => {
+            const roomMatch: TrainingRoomId | null =
+              item.key === 'ausbildungsraum_1' || item.key === 'ukk_ausbildungsraum_1'
+                ? 'raum_1'
+                : item.key === 'ausbildungsraum_2' || item.key === 'ukk_ausbildungsraum_2'
+                ? 'raum_2'
+                : item.key === 'ausbildungsraum_3' || item.key === 'ukk_ausbildungsraum_3'
+                ? 'raum_3'
+                : null;
+            if (!roomMatch) return null;
+            const summary = trainingRoomSummaries.find((r) => r.roomId === roomMatch);
+            if (!summary || (!summary.isLive && summary.participantCount === 0)) return null;
+            return summary.isLive ? (
+              <span
+                title={`Live-Ausbildung aktiv (${summary.presenterName || 'Ausbilder'}) · ${summary.participantCount} Teilnehmer`}
+                className="font-mono text-[10px] font-bold text-red-600 dark:text-red-400 tabular-nums shrink-0"
+              >
+                LIVE · {summary.participantCount}
+              </span>
+            ) : (
+              <span
+                title={`${summary.participantCount} Teilnehmer im Raum`}
+                className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0"
+              >
+                {summary.participantCount}
+              </span>
+            );
+          })()}
         </button>
       );
     };
@@ -5344,6 +5412,35 @@ export default function App() {
                 />
               )}
 
+              {(ukkTab === 'ukk_ausbildungsraum_1' ||
+                ukkTab === 'ukk_ausbildungsraum_2' ||
+                ukkTab === 'ukk_ausbildungsraum_3') && (
+                <TrainingRoomView
+                  roomId={
+                    ukkTab === 'ukk_ausbildungsraum_1'
+                      ? 'raum_1'
+                      : ukkTab === 'ukk_ausbildungsraum_2'
+                      ? 'raum_2'
+                      : 'raum_3'
+                  }
+                  rpToken={rpToken}
+                  rpUser={rpUser}
+                  nowMs={nowMs}
+                  roomSummaries={trainingRoomSummaries}
+                  onRoomSummariesChange={setTrainingRoomSummaries}
+                  onSelectRoom={(nextRoom) =>
+                    selectUkkTab(
+                      nextRoom === 'raum_1'
+                        ? 'ukk_ausbildungsraum_1'
+                        : nextRoom === 'raum_2'
+                        ? 'ukk_ausbildungsraum_2'
+                        : 'ukk_ausbildungsraum_3'
+                    )
+                  }
+                  onRequireLogin={() => setShowLoginModal(true)}
+                />
+              )}
+
               {ukkTab === 'ukk_feedback_inbox' && <FeedbackInboxView rpToken={rpToken} />}
 
               {ukkTab === 'ukk_admin' && rpUser && isAdminOrHigher(rpUser.role) && rpToken && (
@@ -6174,6 +6271,35 @@ export default function App() {
             />
           )}
 
+          {(activeTab === 'ausbildungsraum_1' ||
+            activeTab === 'ausbildungsraum_2' ||
+            activeTab === 'ausbildungsraum_3') && (
+            <TrainingRoomView
+              roomId={
+                activeTab === 'ausbildungsraum_1'
+                  ? 'raum_1'
+                  : activeTab === 'ausbildungsraum_2'
+                  ? 'raum_2'
+                  : 'raum_3'
+              }
+              rpToken={rpToken}
+              rpUser={rpUser}
+              nowMs={nowMs}
+              roomSummaries={trainingRoomSummaries}
+              onRoomSummariesChange={setTrainingRoomSummaries}
+              onSelectRoom={(nextRoom) =>
+                selectTab(
+                  nextRoom === 'raum_1'
+                    ? 'ausbildungsraum_1'
+                    : nextRoom === 'raum_2'
+                    ? 'ausbildungsraum_2'
+                    : 'ausbildungsraum_3'
+                )
+              }
+              onRequireLogin={() => setShowLoginModal(true)}
+            />
+          )}
+
           {activeTab === 'gefahrgut' && <HazmatDatabaseView />}
 
           {activeTab === 'archive' && <ArchiveAndCalculatorView archive={archive} />}
@@ -6436,6 +6562,7 @@ export default function App() {
         onRealtimeEvent={handleRealtimeEvent}
         onFmeAlarm={handleIncomingFmeAlarm}
         onOwnerBroadcast={handleIncomingOwnerBroadcast}
+        onTrainingRoomsUpdated={setTrainingRoomSummaries}
         onConnected={() => {
           if (rpToken) {
             triggerSilentLiveSync(rpToken);

@@ -9,6 +9,7 @@ import {
 import { playChatNotificationTone } from '../utils/soundAlerts';
 import type { DispatchAlarm } from '../types/dispatch';
 import type { OwnerBroadcastMessage } from '../types/sg1AndExams';
+import type { TrainingRoomSummary } from '../types/trainingRooms';
 
 export interface ChatMessage {
   id: string;
@@ -48,6 +49,7 @@ interface MiniChatWidgetProps {
   ) => void;
   onFmeAlarm?: (alarm: DispatchAlarm) => void;
   onOwnerBroadcast?: (broadcast: OwnerBroadcastMessage | null) => void;
+  onTrainingRoomsUpdated?: (rooms: TrainingRoomSummary[]) => void;
   onConnected?: () => void;
 }
 
@@ -59,6 +61,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   onRealtimeEvent,
   onFmeAlarm,
   onOwnerBroadcast,
+  onTrainingRoomsUpdated,
   onConnected,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -78,6 +81,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   const onRealtimeEventRef = useRef(onRealtimeEvent);
   const onFmeAlarmRef = useRef(onFmeAlarm);
   const onOwnerBroadcastRef = useRef(onOwnerBroadcast);
+  const onTrainingRoomsUpdatedRef = useRef(onTrainingRoomsUpdated);
   const onConnectedRef = useRef(onConnected);
 
   useEffect(() => {
@@ -102,6 +106,10 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
   useEffect(() => {
     onOwnerBroadcastRef.current = onOwnerBroadcast;
   }, [onOwnerBroadcast]);
+
+  useEffect(() => {
+    onTrainingRoomsUpdatedRef.current = onTrainingRoomsUpdated;
+  }, [onTrainingRoomsUpdated]);
 
   useEffect(() => {
     onConnectedRef.current = onConnected;
@@ -141,6 +149,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             message?: ChatMessage;
             alarm?: DispatchAlarm;
             broadcast?: OwnerBroadcastMessage;
+            rooms?: TrainingRoomSummary[];
           };
 
           if (payload.type === 'chat:init' && Array.isArray(payload.messages)) {
@@ -172,6 +181,8 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             onOwnerBroadcastRef.current?.(payload.broadcast);
           } else if (payload.type === 'owner:broadcast:cleared') {
             onOwnerBroadcastRef.current?.(null);
+          } else if (payload.type === 'training:rooms:updated' && Array.isArray(payload.rooms)) {
+            onTrainingRoomsUpdatedRef.current?.(payload.rooms);
           } else if (
             payload.type === 'users:updated' ||
             payload.type === 'vehicles:updated' ||
