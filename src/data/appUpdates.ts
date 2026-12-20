@@ -7,7 +7,7 @@ export interface AppUpdateEntry {
 }
 
 export const APP_UPDATES_META = {
-  version: 'Update 16.12.2026',
+  version: 'Update 20.12.2026',
   label: 'BF Köln & Unfallklinikum Köln',
 };
 
@@ -16,6 +16,20 @@ export const APP_UPDATES_META = {
  * Wird bei jedem App-Update automatisch mitgepflegt und oben angezeigt.
  */
 export const APP_UPDATE_ITEMS: AppUpdateEntry[] = [
+  {
+    id: 'einstellungstests-dual-rd-temp-zugang',
+    accent: 'sky',
+    title: 'Einstellungstests (Dual & Rettungsdienst):',
+    description:
+      'Temporärer Zugang unterscheidet jetzt zwischen Dualem Mitarbeiter (Test BF) und Rettungsdienst Mitarbeiter (Test RD) – inkl. SG 1–3 Bearbeitung, Bewertung & Freischaltung.',
+  },
+  {
+    id: 'sg123-todo-urkunden-fahrzeuge',
+    accent: 'amber',
+    title: 'SG 1–3 ToDo-Liste, Urkunden & Fuhrpark:',
+    description:
+      'Neue 3-Spalten-ToDo-Liste (SG 1, 2 & 3) auf den Startseiten, aktualisierte Urkundengeneratoren für SG 1 & SG 2 sowie neue Kölner Fahrzeug-Grafiken.',
+  },
   {
     id: 'sg-bf-und-ukk-bereiche-grundgeruest',
     accent: 'rose',

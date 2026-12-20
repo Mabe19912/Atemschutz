@@ -63,7 +63,7 @@ const CATEGORY_META: Record<Sg1TickerCategory, CategoryMeta> = {
   },
 };
 
-const MAX_LIVE_SG1_TICKER_ITEMS = 4;
+const MAX_LIVE_SG1_TICKER_ITEMS = 2;
 
 function shortenSg1Message(text: string, maxLen = 110): string {
   const clean = text.replace(/\s+/g, ' ').trim();

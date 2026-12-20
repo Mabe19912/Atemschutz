@@ -3813,7 +3813,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
         <FestiveTickerBanner />
-        <div className="max-w-2xl w-full mx-auto px-6 pt-4">
+        <div className="max-w-5xl w-full mx-auto px-6 pt-4">
           <section className="rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
               <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
@@ -3845,7 +3845,7 @@ export default function App() {
               </div>
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-              {APP_UPDATE_ITEMS.slice(0, 4).map((item) => (
+              {APP_UPDATE_ITEMS.slice(0, 2).map((item) => (
                 <li
                   key={item.id}
                   className={`flex items-start gap-2 ${item.wide ? 'sm:col-span-2' : ''}`}

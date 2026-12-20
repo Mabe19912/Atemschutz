@@ -226,7 +226,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
   const displayError = error || authError;
 
   const employeeCard = (
-    <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 md:p-7 space-y-5">
+    <div className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 md:p-7 space-y-5 flex flex-col">
       <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-600 dark:text-amber-400">
@@ -503,7 +503,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
   );
 
   const temporaryApplicantCard = (
-    <div className="w-full max-w-md rounded-xl border border-sky-300/90 dark:border-sky-800/80 bg-white dark:bg-slate-900 p-6 space-y-4">
+    <div className="w-full rounded-xl border border-sky-300/90 dark:border-sky-800/80 bg-white dark:bg-slate-900 p-6 md:p-7 space-y-4 flex flex-col">
       <div className="space-y-1.5 border-b border-slate-200 dark:border-slate-800 pb-3.5">
         <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-sky-600 dark:text-sky-400">
           <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
@@ -690,9 +690,11 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
           </span>
         </div>
 
-        <main className="flex-1 flex flex-col items-center justify-center gap-5 py-8">
-          {employeeCard}
-          {temporaryApplicantCard}
+        <main className="flex-1 flex items-center justify-center py-6">
+          <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+            {employeeCard}
+            {temporaryApplicantCard}
+          </div>
         </main>
 
         <footer className="max-w-5xl w-full mx-auto flex justify-end">
@@ -706,7 +708,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-md space-y-4 my-auto py-4">
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch my-auto py-4">
         {employeeCard}
         {temporaryApplicantCard}
       </div>
