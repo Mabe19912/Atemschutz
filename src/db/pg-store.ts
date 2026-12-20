@@ -28,16 +28,23 @@ export class PgStore implements AppStore {
   readonly backendName = 'postgres' as const;
 
   async init(defaultVehicles: DefaultVehicleSeed[]): Promise<void> {
-    // 1. Ensure Werner Prinz always holds owner (Inhaber) role and Florian Schuhmann holds superadmin role if present
+    // 1. Ensure Werner Prinz always holds owner (Inhaber) role if present
     await db
       .update(users)
       .set({ role: 'owner', deletedAt: '' })
       .where(sql`LOWER(${users.rpName}) LIKE '%werner%prinz%'`);
 
-    await db
-      .update(users)
-      .set({ role: 'superadmin', deletedAt: '' })
-      .where(sql`LOWER(${users.rpName}) LIKE '%florian%schuhman%'`);
+    // One-time removal of former BF member Schuhmann
+    const cleanupFlag = await this.getMeta('cleanup_schuhmann_v1');
+    if (!cleanupFlag) {
+      await db
+        .delete(users)
+        .where(sql`LOWER(${users.rpName}) LIKE '%schuhman%'`);
+      await db
+        .delete(firefighters)
+        .where(sql`LOWER(${firefighters.name}) LIKE '%schuhman%'`);
+      await this.setMeta('cleanup_schuhmann_v1', '1');
+    }
 
     // 2. Safety net: if active users exist and none is owner/superadmin/admin, promote earliest active user
     const activeAdmins = await db

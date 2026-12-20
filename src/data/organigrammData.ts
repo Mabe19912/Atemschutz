@@ -111,7 +111,7 @@ export function createDefaultOrganigrammState(): OrganigrammState {
         layout: 'pair',
         slots: [
           slot('obr_1', 'Oberbrandrat/-rätin', 'Silas Schneider'),
-          slot('obr_2', 'Oberbrandrat/-rätin', 'Florian Schuhmann'),
+          slot('obr_2', 'Oberbrandrat/-rätin', 'Aktuell Unbesetzt', true),
         ],
       },
       {
@@ -138,7 +138,7 @@ export function createDefaultOrganigrammState(): OrganigrammState {
         description: 'Aus- und Fortbildung, Lehrgänge, Prüfungswesen & vorbeugender Brandschutz',
         slots: [
           slot('sg1_leitung', 'Leitung SG 1 BF', 'Werner Prinz'),
-          slot('sg1_stv', 'Stv. Leitung SG 1 BF', 'Florian Schuhmann'),
+          slot('sg1_stv', 'Stv. Leitung SG 1 BF', 'Aktuell Unbesetzt', true),
         ],
       },
       {

@@ -558,14 +558,8 @@ function isOwnerName(name: string): boolean {
   return lower.includes('werner') && lower.includes('prinz');
 }
 
-function isDesignatedSuperAdminName(name: string): boolean {
-  const lower = (name || '').toLowerCase();
-  return lower.includes('florian') && lower.includes('schuhman');
-}
-
 function resolveDesignatedRole(name: string, fallbackRole: UserRole): UserRole {
   if (isOwnerName(name)) return 'owner';
-  if (isDesignatedSuperAdminName(name)) return 'superadmin';
   return fallbackRole;
 }
 
@@ -658,10 +652,51 @@ async function loadOrganigramm(): Promise<OrganigrammState> {
         departments: parsed.departments,
       };
       const migrated = migrateLegacyBfOrganigramm(baseState);
-      if (migrated.changed) {
-        await store.setMeta('bf_organigramm', JSON.stringify(migrated.state));
+      let nextState = migrated.state;
+      let changed = migrated.changed;
+
+      // Einmalige Bereinigung: ausgeschiedenen Nutzer Schuhmann aus Organigramm-Positionen entfernen
+      const cleanedFlag = await store.getMeta('cleanup_schuhmann_org_v1');
+      if (!cleanedFlag) {
+        const vacateSchuhmann = (slots: OrganigrammState['departments'][number]['slots']) =>
+          slots.map((s) => {
+            if (!s.vacant && (s.name || '').toLowerCase().includes('schuhman')) {
+              changed = true;
+              return {
+                ...s,
+                name: 'Aktuell Unbesetzt',
+                vacant: true,
+                contact: {
+                  phone: '',
+                  radioCallsign: '',
+                  discord: '',
+                  email: '',
+                  office: '',
+                  note: '',
+                  customFields: [],
+                },
+              };
+            }
+            return s;
+          });
+        nextState = {
+          ...nextState,
+          hierarchyLevels: nextState.hierarchyLevels.map((lvl) => ({
+            ...lvl,
+            slots: vacateSchuhmann(lvl.slots || []),
+          })),
+          departments: nextState.departments.map((dept) => ({
+            ...dept,
+            slots: vacateSchuhmann(dept.slots || []),
+          })),
+        };
+        await store.setMeta('cleanup_schuhmann_org_v1', '1');
       }
-      return migrated.state;
+
+      if (changed) {
+        await store.setMeta('bf_organigramm', JSON.stringify(nextState));
+      }
+      return nextState;
     }
   } catch {
     // fall back to default state
@@ -3353,7 +3388,7 @@ async function startServer() {
       }
 
       const role: UserRole = isTemporary ? 'user' : resolveDesignatedRole(rpName, requestedRole);
-      if (role === 'superadmin' && !isDesignatedSuperAdminName(rpName)) {
+      if (role === 'superadmin') {
         const currentSuperAdmins = await countActiveSuperAdmins(store);
         if (currentSuperAdmins >= MAX_SUPERADMINS) {
           res.status(400).json({
@@ -4100,7 +4135,7 @@ async function startServer() {
         ) {
           parsedRole = 'user';
         }
-        if (parsedRole === 'superadmin' && !isDesignatedSuperAdminName(rpName)) {
+        if (parsedRole === 'superadmin') {
           const saCount = await countActiveSuperAdmins(store);
           if (saCount >= MAX_SUPERADMINS) {
             parsedRole = 'admin';

@@ -255,9 +255,16 @@ export class SqliteStore implements AppStore {
       "UPDATE users SET role = 'owner', deleted_at = '' WHERE LOWER(rp_name) LIKE '%werner%prinz%'"
     ).run();
 
-    db.prepare(
-      "UPDATE users SET role = 'superadmin', deleted_at = '' WHERE LOWER(rp_name) LIKE '%florian%schuhman%'"
-    ).run();
+    const cleanupRow = db
+      .prepare("SELECT value FROM app_meta WHERE key = 'cleanup_schuhmann_v1'")
+      .get() as { value: string } | undefined;
+    if (!cleanupRow) {
+      db.prepare("DELETE FROM users WHERE LOWER(rp_name) LIKE '%schuhman%'").run();
+      db.prepare("DELETE FROM firefighters WHERE LOWER(name) LIKE '%schuhman%'").run();
+      db.prepare(
+        "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('cleanup_schuhmann_v1', '1')"
+      ).run();
+    }
 
     const adminCount = (
       db

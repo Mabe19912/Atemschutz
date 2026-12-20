@@ -1032,7 +1032,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                     list="exam-archive-users-list"
                     value={instructorName}
                     onChange={(e) => setInstructorName(e.target.value)}
-                    placeholder="z. B. Florian Schuhmann"
+                    placeholder="z. B. Werner Prinz"
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
                   />
                 </div>
@@ -1047,7 +1047,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
                     list="exam-archive-users-list"
                     value={examinerName}
                     onChange={(e) => setExaminerName(e.target.value)}
-                    placeholder="z. B. Florian Schuhmann"
+                    placeholder="z. B. Werner Prinz"
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
                   />
                 </div>

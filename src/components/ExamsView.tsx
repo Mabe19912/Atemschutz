@@ -1161,7 +1161,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
               setInstructorName(e.target.value);
               if (error) setError(null);
             }}
-            placeholder={isActiveApplicantExam ? 'Optional – z. B. Name im Ticket' : 'z. B. Florian Schuhmann'}
+            placeholder={isActiveApplicantExam ? 'Optional – z. B. Name im Ticket' : 'z. B. Werner Prinz'}
             className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
           />
           <datalist id="exam-instructor-users-list">
