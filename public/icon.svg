@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BF Köln">
+  <rect width="512" height="512" rx="96" fill="#0f172a"/>
+  <path d="M96 80h320v196c0 96-68 152-160 180-92-28-160-84-160-180V80z" fill="#b91c1c" stroke="#f59e0b" stroke-width="16"/>
+  <path d="M128 228h256v48c0 72-50 116-128 140-78-24-128-68-128-140v-48z" fill="#f8fafc"/>
+  <g fill="#f59e0b">
+    <path d="M148 184l10-38 18 16 14-24 14 24 18-16 10 38z"/>
+    <path d="M214 184l10-38 18 16 14-24 14 24 18-16 10 38z"/>
+    <path d="M280 184l10-38 18 16 14-24 14 24 18-16 10 38z"/>
+  </g>
+  <text x="256" y="330" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="78" fill="#0f172a">112</text>
+</svg>

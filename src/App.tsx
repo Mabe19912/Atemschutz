@@ -84,6 +84,7 @@ import { NotrufabfrageView, type TriageTransferPayload } from './components/Notr
 import { OrganigrammView } from './components/OrganigrammView';
 import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { Sg1FilesView } from './components/Sg1FilesView';
 import { Sg1UpdateTickerBar, Sg1UpdateTickerView } from './components/Sg1UpdateTicker';
 import { Sg2TemporaryAccountsView } from './components/Sg2TemporaryAccountsView';
@@ -3820,10 +3821,11 @@ export default function App() {
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>Aktuelles Update · {APP_UPDATES_META.version}</span>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                   {APP_UPDATES_META.label}
                 </span>
+                <PWAInstallButton compact />
                 <button
                   type="button"
                   onClick={toggleTheme}
@@ -3869,6 +3871,7 @@ export default function App() {
             onGoogleSync={() => void handleGoogleSync()}
           />
         </div>
+        <OfflineIndicator />
       </div>
     );
   }
@@ -4357,6 +4360,7 @@ export default function App() {
                 : renderCollapsibleNav(visibleUkkRightNavItems, UKK_RIGHT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
             </nav>
             <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <PWAInstallButton fullWidth />
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -4527,6 +4531,7 @@ export default function App() {
                 </button>
               )}
               <span>{new Date(nowMs).toLocaleTimeString('de-DE')}</span>
+              <PWAInstallButton compact className="hidden md:inline-flex" />
               <button
                 type="button"
                 onClick={() => openManualAtChapter(null)}
@@ -5983,6 +5988,7 @@ export default function App() {
           setClockInEasterEgg((cur) => (cur?.id === doneId ? null : cur))
         }
       />
+      <OfflineIndicator />
       </div>
     </div>
   );
