@@ -18,7 +18,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { RpUser } from './RpLoginModal';
-import { hasSg1Access, isAdminOrHigher } from '../types/sg1AndExams';
+import {
+  hasSg1Access,
+  hasSg2Access,
+  hasSg3Access,
+  isAdminOrHigher,
+} from '../types/sg1AndExams';
 import {
   TRAINING_ROOMS,
   type TrainingRoomChatMessage,
@@ -33,6 +38,7 @@ interface TrainingRoomViewProps {
   rpUser: RpUser | null;
   nowMs: number;
   roomSummaries: TrainingRoomSummary[];
+  allowedRoomIds?: TrainingRoomId[];
   onRoomSummariesChange?: (rooms: TrainingRoomSummary[]) => void;
   onSelectRoom: (roomId: TrainingRoomId) => void;
   onRequireLogin?: () => void;
@@ -65,6 +71,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   rpUser,
   nowMs,
   roomSummaries,
+  allowedRoomIds,
   onRoomSummariesChange,
   onSelectRoom,
   onRequireLogin,
@@ -73,6 +80,13 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     () => TRAINING_ROOMS.find((r) => r.id === roomId) || TRAINING_ROOMS[0],
     [roomId]
   );
+  const isTrainingCategory = roomMeta.category === 'ausbildung';
+  const switchableRooms = useMemo(() => {
+    const base = allowedRoomIds
+      ? TRAINING_ROOMS.filter((r) => allowedRoomIds.includes(r.id))
+      : TRAINING_ROOMS.filter((r) => r.category === roomMeta.category);
+    return base.length > 0 ? base : [roomMeta];
+  }, [allowedRoomIds, roomMeta]);
 
   const [wsConnected, setWsConnected] = useState(false);
   const [myPeerId, setMyPeerId] = useState<string | null>(null);
@@ -142,7 +156,10 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const canModerate = Boolean(
     rpUser &&
       !rpUser.isTemporary &&
-      (isAdminOrHigher(rpUser.role) || hasSg1Access(rpUser.role, rpUser.sgMemberships))
+      (isAdminOrHigher(rpUser.role) ||
+        hasSg1Access(rpUser.role, rpUser.sgMemberships) ||
+        (roomId === 'raum_sg2' && hasSg2Access(rpUser.role, rpUser.sgMemberships)) ||
+        (roomId === 'raum_sg3' && hasSg3Access(rpUser.role, rpUser.sgMemberships)))
   );
 
   useEffect(() => {
@@ -1109,7 +1126,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                 <>
                   <span aria-hidden="true">·</span>
                   <span>
-                    Ausbilder:{' '}
+                    {isTrainingCategory ? 'Ausbilder' : 'Sprecher'}:{' '}
                     <strong className="text-slate-800 dark:text-slate-200">
                       {activePresenter.rank ? `${activePresenter.rank} ` : ''}
                       {activePresenter.rpName}
@@ -1132,13 +1149,13 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
             </div>
           </div>
 
-          {/* 3-Room Segmented Switcher */}
+          {/* Room Segmented Switcher */}
           <div
             role="tablist"
-            aria-label="Ausbildungsraum wechseln"
-            className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shrink-0 self-start lg:self-auto"
+            aria-label="Raum wechseln"
+            className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shrink-0 self-start lg:self-auto"
           >
-            {TRAINING_ROOMS.map((room) => {
+            {switchableRooms.map((room) => {
               const summary = roomSummaries.find((s) => s.roomId === room.id);
               const isCurrent = room.id === roomId;
               return (
@@ -1292,20 +1309,22 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                       <Monitor className="w-7 h-7" />
                     </div>
                     <h3 className="text-lg font-semibold text-white">
-                      {roomMeta.label} · Warte auf Ausbilder
+                      {roomMeta.label} · Warte auf {isTrainingCategory ? 'Ausbilder' : 'Übertragung'}
                     </h3>
                     <p className="text-xs sm:text-sm text-slate-400">
-                      Sobald ein Ausbilder in diesem Raum seine Bildschirmpräsentation oder seinen Ton startet, siehst und hörst du die Live-Ausbildung hier automatisch.
+                      Sobald jemand in diesem Raum eine Bildschirmpräsentation oder seinen Ton startet, siehst und hörst du die Live-Übertragung hier automatisch.
                     </p>
                   </div>
                 ) : (
                   <>
                     <div className="space-y-1.5">
                       <h3 className="text-lg font-semibold text-white">
-                        Bereit für Live-Ausbildung in {roomMeta.label}
+                        {isTrainingCategory
+                          ? `Bereit für Live-Ausbildung in ${roomMeta.label}`
+                          : `Willkommen in ${roomMeta.label}`}
                       </h3>
                       <p className="text-xs sm:text-sm text-slate-400">
-                        Starte deine Bildschirmpräsentation mit eigenem Mikrofon-Ton – alle Kollegen können jederzeit direkt reinseppen, zuschauen und zuhören.
+                        Starte deine Bildschirmpräsentation oder deinen Mikrofon-Ton – alle Kollegen können jederzeit direkt reinseppen, zuschauen und zuhören.
                       </p>
                     </div>
 
@@ -1692,7 +1711,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
                 {snapshot.messages.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                    Noch keine Fragen im {roomMeta.shortLabel}. Schreib eine Nachricht an Ausbilder und Teilnehmer.
+                    Noch keine Nachrichten in {roomMeta.shortLabel}. Schreib eine Nachricht an alle im Raum.
                   </div>
                 ) : (
                   snapshot.messages.map((msg) => {

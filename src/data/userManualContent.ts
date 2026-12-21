@@ -855,4 +855,36 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'Eingegangenes Feedback der Kollegen zentral prüfen (Inhaber-Zugang).',
     manualChapterId: 'admin-rollen',
   },
+  raum_sg1: {
+    summary: 'Live-Besprechungsraum SG 1 BF: Bildschirmpräsentation, Mikrofon-Ton & Raum-Chat in Echtzeit.',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  raum_sg2: {
+    summary: 'Live-Besprechungsraum SG 2 BF: Bildschirmpräsentation, Mikrofon-Ton & Raum-Chat in Echtzeit.',
+    manualChapterId: 'sg2-personal',
+  },
+  raum_sg3: {
+    summary: 'Live-Besprechungsraum SG 3 BF: Bildschirmpräsentation, Mikrofon-Ton & Raum-Chat in Echtzeit.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
+  raum_fuehrung: {
+    summary: 'Live-Führungsraum: Einsatz- und Wachleitung, Besprechungen mit Bildschirm & Ton.',
+    manualChapterId: 'admin-rollen',
+  },
+  raum_direktion: {
+    summary: 'Live-Direktionsraum: Amtsleitung, Koordination & Besprechungen mit Bildschirm & Ton.',
+    manualChapterId: 'admin-rollen',
+  },
+  raum_quatschecke: {
+    summary: 'Quatschecke: Offener Aufenthalts- & Pausenraum mit Live-Audio, Bildschirmfreigabe und Chat.',
+    manualChapterId: 'schnellstart',
+  },
+  ukk_raum_quatschecke: {
+    summary: 'Quatschecke: Offener Aufenthalts- & Pausenraum mit Live-Audio, Bildschirmfreigabe und Chat.',
+    manualChapterId: 'schnellstart',
+  },
+  sg_chat: {
+    summary: 'Interner Sachgebiets-Chat für SG 1 BF, SG 2 BF und SG 3 BF – getrennt nach Fachbereich in Echtzeit.',
+    manualChapterId: 'sg1-pruefungen',
+  },
 };

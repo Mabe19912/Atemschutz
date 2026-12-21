@@ -67,6 +67,7 @@ import {
   hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
+  hasSg3Access,
   isAdminOrHigher,
   isApplicantExamDef,
   isApplicantExamId,
@@ -1724,6 +1725,28 @@ async function listRecentDispatchAlarms() {
   return (await store.listRecentDispatchAlarms(40)).map(mapDispatchAlarmRow);
 }
 
+type ChatChannelId = 'general' | 'sg1' | 'sg2' | 'sg3';
+type SgChatChannelId = 'sg1' | 'sg2' | 'sg3';
+
+const SG_CHAT_CHANNELS: readonly SgChatChannelId[] = ['sg1', 'sg2', 'sg3'];
+
+function normalizeChatChannel(raw: unknown): ChatChannelId {
+  if (raw === 'sg1' || raw === 'sg2' || raw === 'sg3') return raw;
+  return 'general';
+}
+
+function canUserAccessChatChannel(
+  role: unknown,
+  sgMemberships: readonly SgMembership[] | null | undefined,
+  channel: ChatChannelId
+): boolean {
+  if (channel === 'general') return true;
+  if (channel === 'sg1') return hasSg1Access(role, sgMemberships);
+  if (channel === 'sg2') return hasSg2Access(role, sgMemberships);
+  if (channel === 'sg3') return hasSg3Access(role, sgMemberships);
+  return false;
+}
+
 async function loadRecentChatMessages(): Promise<ChatMessageRow[]> {
   const store = await ensureStore();
   return store.listRecentChatMessages(100);
@@ -1746,6 +1769,61 @@ async function insertChatMessage(
   };
   await store.insertChatMessage(record, 150);
   return record;
+}
+
+async function loadSgChatMessages(channel: SgChatChannelId): Promise<ChatMessageRow[]> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(`sg_chat_messages_${channel}`);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((m): m is ChatMessageRow => Boolean(m && typeof m === 'object' && typeof (m as ChatMessageRow).id === 'string' && typeof (m as ChatMessageRow).text === 'string'))
+      .slice(-150);
+  } catch {
+    return [];
+  }
+}
+
+async function insertSgChatMessage(
+  channel: SgChatChannelId,
+  senderId: string,
+  senderName: string,
+  senderRank: string,
+  text: string
+): Promise<ChatMessageRow> {
+  const store = await ensureStore();
+  const existing = await loadSgChatMessages(channel);
+  const record: ChatMessageRow = {
+    id: `sgmsg_${channel}_${crypto.randomBytes(8).toString('hex')}`,
+    senderId,
+    senderName,
+    senderRank,
+    text: text.trim().slice(0, 600),
+    createdAt: new Date().toISOString(),
+  };
+  const next = [...existing, record].slice(-150);
+  await store.setMeta(`sg_chat_messages_${channel}`, JSON.stringify(next));
+  return record;
+}
+
+async function clearSgChatMessages(channel: SgChatChannelId): Promise<void> {
+  const store = await ensureStore();
+  await store.setMeta(`sg_chat_messages_${channel}`, '[]');
+}
+
+async function loadAccessibleSgChats(
+  role: unknown,
+  sgMemberships: readonly SgMembership[] | null | undefined
+): Promise<Partial<Record<SgChatChannelId, ChatMessageRow[]>>> {
+  const result: Partial<Record<SgChatChannelId, ChatMessageRow[]>> = {};
+  for (const ch of SG_CHAT_CHANNELS) {
+    if (canUserAccessChatChannel(role, sgMemberships, ch)) {
+      result[ch] = await loadSgChatMessages(ch).catch(() => []);
+    }
+  }
+  return result;
 }
 
 async function buildWatchRosterPayload() {
@@ -1818,13 +1896,23 @@ async function startServer() {
 
   const authedChatSockets = new Map<
     WebSocket,
-    { id: string; rpName: string; rank: string }
+    { id: string; rpName: string; rank: string; role: string; sgMemberships: SgMembership[]; token: string }
   >();
 
   const broadcastEvent = (payload: Record<string, unknown>) => {
     const serialized = JSON.stringify(payload);
     for (const [client] of authedChatSockets) {
       if (client.readyState === WebSocket.OPEN) {
+        client.send(serialized);
+      }
+    }
+  };
+
+  const broadcastToSgChatChannel = (channel: SgChatChannelId, payload: Record<string, unknown>) => {
+    const serialized = JSON.stringify(payload);
+    for (const [client, meta] of authedChatSockets) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      if (canUserAccessChatChannel(meta.role, meta.sgMemberships, channel)) {
         client.send(serialized);
       }
     }
@@ -4877,11 +4965,22 @@ async function startServer() {
     }
   });
 
-  // --- CHAT ---
+  // --- CHAT (Allgemeiner Funk-Chat + SG 1 / SG 2 / SG 3 Fachbereichs-Chat) ---
 
-  app.get('/api/chat', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+  app.get('/api/chat', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
-      res.json({ messages: await loadRecentChatMessages() });
+      const channel = normalizeChatChannel(req.query.channel);
+      const user = req.rpUser!;
+      if (!canUserAccessChatChannel(user.role, user.sgMemberships, channel)) {
+        res.status(403).json({ error: 'Kein Zugriff auf diesen Sachgebiets-Chat.' });
+        return;
+      }
+      if (channel === 'general') {
+        const sgMessages = await loadAccessibleSgChats(user.role, user.sgMemberships);
+        res.json({ channel, messages: await loadRecentChatMessages(), sgMessages });
+        return;
+      }
+      res.json({ channel, messages: await loadSgChatMessages(channel) });
     } catch (error) {
       console.error('Chat load error:', error);
       res.status(500).json({ error: 'Chat konnte nicht geladen werden.' });
@@ -4892,14 +4991,25 @@ async function startServer() {
     try {
       const body = (req.body || {}) as Record<string, unknown>;
       const text = typeof body.text === 'string' ? body.text.trim() : '';
+      const channel = normalizeChatChannel(body.channel);
       if (!text) {
         res.status(400).json({ error: 'Nachricht darf nicht leer sein.' });
         return;
       }
       const user = req.rpUser!;
-      const message = await insertChatMessage(user.id, user.rpName, user.rank || '', text);
-      broadcastEvent({ type: 'chat:message', message });
-      res.status(201).json({ message });
+      if (!canUserAccessChatChannel(user.role, user.sgMemberships, channel)) {
+        res.status(403).json({ error: 'Kein Zugriff auf diesen Sachgebiets-Chat.' });
+        return;
+      }
+      if (channel === 'general') {
+        const message = await insertChatMessage(user.id, user.rpName, user.rank || '', text);
+        broadcastEvent({ type: 'chat:message', channel: 'general', message });
+        res.status(201).json({ channel, message });
+        return;
+      }
+      const message = await insertSgChatMessage(channel, user.id, user.rpName, user.rank || '', text);
+      broadcastToSgChatChannel(channel, { type: 'sg_chat:message', channel, message });
+      res.status(201).json({ channel, message });
     } catch (error) {
       console.error('Chat send error:', error);
       res.status(500).json({ error: 'Nachricht konnte nicht gesendet werden.' });
@@ -4908,10 +5018,26 @@ async function startServer() {
 
   app.delete('/api/chat', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
-      const store = await ensureStore();
-      await store.clearChatMessages();
-      broadcastEvent({ type: 'chat:cleared', clearedBy: req.rpUser?.rpName || 'Unbekannt' });
-      res.json({ ok: true });
+      const channel = normalizeChatChannel(req.query.channel);
+      const user = req.rpUser!;
+      if (!canUserAccessChatChannel(user.role, user.sgMemberships, channel)) {
+        res.status(403).json({ error: 'Kein Zugriff auf diesen Sachgebiets-Chat.' });
+        return;
+      }
+      if (channel === 'general') {
+        const store = await ensureStore();
+        await store.clearChatMessages();
+        broadcastEvent({ type: 'chat:cleared', channel: 'general', clearedBy: user.rpName || 'Unbekannt' });
+        res.json({ ok: true, channel });
+        return;
+      }
+      await clearSgChatMessages(channel);
+      broadcastToSgChatChannel(channel, {
+        type: 'sg_chat:cleared',
+        channel,
+        clearedBy: user.rpName || 'Unbekannt',
+      });
+      res.json({ ok: true, channel });
     } catch (error) {
       console.error('Chat clear error:', error);
       res.status(500).json({ error: 'Chat konnte nicht geleert werden.' });
@@ -10487,11 +10613,18 @@ async function startServer() {
             id: authedUser.id,
             rpName: authedUser.rpName,
             rank: authedUser.rank,
+            role: authedUser.role,
+            sgMemberships: Array.isArray(authedUser.sgMemberships) ? authedUser.sgMemberships : [],
+            token,
           });
           const recent = await loadRecentChatMessages().catch(() => []);
+          const sgMessages = await loadAccessibleSgChats(
+            authedUser.role,
+            authedUser.sgMemberships
+          ).catch(() => ({}));
           const activeBroadcast = await loadActiveOwnerBroadcast().catch(() => null);
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'chat:init', messages: recent }));
+            ws.send(JSON.stringify({ type: 'chat:init', messages: recent, sgMessages }));
             ws.send(JSON.stringify({ type: 'training:rooms:updated', rooms: getTrainingRoomsSummary() }));
             if (activeBroadcast) {
               ws.send(JSON.stringify({ type: 'owner:broadcast', broadcast: activeBroadcast }));
@@ -10506,15 +10639,82 @@ async function startServer() {
           return;
         }
 
-        if (parsed.type === 'chat:send') {
+        if (parsed.type === 'sg_chat:sync') {
+          const freshUser = await resolveUserFromToken(sender.token).catch(() => null);
+          if (freshUser && !freshUser.isTemporary) {
+            sender.role = freshUser.role;
+            sender.sgMemberships = Array.isArray(freshUser.sgMemberships)
+              ? freshUser.sgMemberships
+              : [];
+            sender.rpName = freshUser.rpName;
+            sender.rank = freshUser.rank;
+          }
+          const sgMessages = await loadAccessibleSgChats(
+            sender.role,
+            sender.sgMemberships
+          ).catch(() => ({}));
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'sg_chat:init', sgMessages }));
+          }
+        } else if (parsed.type === 'chat:send') {
           const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
           if (!text) return;
-          const message = await insertChatMessage(sender.id, sender.rpName, sender.rank, text);
-          broadcastEvent({ type: 'chat:message', message });
+          const channel = normalizeChatChannel(parsed.channel);
+          if (channel === 'general') {
+            const message = await insertChatMessage(sender.id, sender.rpName, sender.rank, text);
+            broadcastEvent({ type: 'chat:message', channel: 'general', message });
+          } else {
+            // Re-verify fresh SG permissions just-in-time
+            const freshUser = await resolveUserFromToken(sender.token).catch(() => null);
+            if (freshUser && !freshUser.isTemporary) {
+              sender.role = freshUser.role;
+              sender.sgMemberships = Array.isArray(freshUser.sgMemberships)
+                ? freshUser.sgMemberships
+                : [];
+            }
+            if (!canUserAccessChatChannel(sender.role, sender.sgMemberships, channel)) {
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(
+                  JSON.stringify({
+                    type: 'chat:error',
+                    channel,
+                    error: 'Kein Zugriff auf diesen Sachgebiets-Chat.',
+                  })
+                );
+              }
+              return;
+            }
+            const message = await insertSgChatMessage(
+              channel,
+              sender.id,
+              sender.rpName,
+              sender.rank,
+              text
+            );
+            broadcastToSgChatChannel(channel, { type: 'sg_chat:message', channel, message });
+          }
         } else if (parsed.type === 'chat:clear') {
-          const store = await ensureStore();
-          await store.clearChatMessages();
-          broadcastEvent({ type: 'chat:cleared', clearedBy: sender.rpName });
+          const channel = normalizeChatChannel(parsed.channel);
+          if (channel === 'general') {
+            const store = await ensureStore();
+            await store.clearChatMessages();
+            broadcastEvent({ type: 'chat:cleared', channel: 'general', clearedBy: sender.rpName });
+          } else {
+            const freshUser = await resolveUserFromToken(sender.token).catch(() => null);
+            if (freshUser && !freshUser.isTemporary) {
+              sender.role = freshUser.role;
+              sender.sgMemberships = Array.isArray(freshUser.sgMemberships)
+                ? freshUser.sgMemberships
+                : [];
+            }
+            if (!canUserAccessChatChannel(sender.role, sender.sgMemberships, channel)) return;
+            await clearSgChatMessages(channel);
+            broadcastToSgChatChannel(channel, {
+              type: 'sg_chat:cleared',
+              channel,
+              clearedBy: sender.rpName,
+            });
+          }
         }
       })().catch((err) => {
         console.error('WebSocket message error:', err);
@@ -10653,9 +10853,12 @@ async function startServer() {
               : '';
           const screenActive = Boolean(parsed.screenActive);
           const micActive = Boolean(parsed.micActive);
+          const sgs = peer.sgMemberships as SgMembership[];
           const canModerate =
             !peer.isTemporary &&
-            (hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
+            (hasSg1Access(peer.role, sgs) ||
+              (room.roomId === 'raum_sg2' && hasSg2Access(peer.role, sgs)) ||
+              (room.roomId === 'raum_sg3' && hasSg3Access(peer.role, sgs)) ||
               isAdminOrHigher(peer.role));
 
           if (
@@ -10727,8 +10930,11 @@ async function startServer() {
         }
 
         if (parsed.type === 'training:stop_present') {
+          const sgs = peer.sgMemberships as SgMembership[];
           const canModerate =
-            hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
+            hasSg1Access(peer.role, sgs) ||
+            (room.roomId === 'raum_sg2' && hasSg2Access(peer.role, sgs)) ||
+            (room.roomId === 'raum_sg3' && hasSg3Access(peer.role, sgs)) ||
             isAdminOrHigher(peer.role);
           if (!room.presenterPeerId) return;
           if (room.presenterPeerId !== peer.peerId && !canModerate) return;
@@ -10846,9 +11052,12 @@ async function startServer() {
         }
 
         if (parsed.type === 'training:chat_clear') {
+          const sgs = peer.sgMemberships as SgMembership[];
           const canModerate =
             room.presenterPeerId === peer.peerId ||
-            hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
+            hasSg1Access(peer.role, sgs) ||
+            (room.roomId === 'raum_sg2' && hasSg2Access(peer.role, sgs)) ||
+            (room.roomId === 'raum_sg3' && hasSg3Access(peer.role, sgs)) ||
             isAdminOrHigher(peer.role);
           if (!canModerate) return;
           room.messages = [];

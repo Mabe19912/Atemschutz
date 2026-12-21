@@ -87,6 +87,7 @@ export type UkkTab =
   | 'ukk_ausbildungsraum_1'
   | 'ukk_ausbildungsraum_2'
   | 'ukk_ausbildungsraum_3'
+  | 'ukk_raum_quatschecke'
   | 'ukk_duty_times'
   | 'ukk_feedback_inbox'
   | 'ukk_admin';

@@ -33,6 +33,7 @@ import {
   Medal,
   Megaphone,
   Menu,
+  MessageSquare,
   Monitor,
   Moon,
   Network,
@@ -82,7 +83,11 @@ import { FmePagerModal } from './components/FmePagerModal';
 import { HazmatDatabaseView } from './components/HazmatDatabaseView';
 import { IncidentLogPanel } from './components/IncidentLogPanel';
 import { LeitstelleView } from './components/LeitstelleView';
-import { MiniChatWidget } from './components/MiniChatWidget';
+import {
+  MiniChatWidget,
+  type SgChatChannelId,
+  type SgChatMessagesMap,
+} from './components/MiniChatWidget';
 import { NewIncidentModal } from './components/NewIncidentModal';
 import { NotrufabfrageView, type TriageTransferPayload } from './components/NotrufabfrageView';
 import { OrganigrammView } from './components/OrganigrammView';
@@ -94,6 +99,7 @@ import { Sg1ListsView } from './components/Sg1ListsView';
 import { Sg1ProtocolGeneratorView } from './components/Sg1ProtocolGeneratorView';
 import { Sg1UpdateTickerBar, Sg1UpdateTickerView } from './components/Sg1UpdateTicker';
 import { Sg2TemporaryAccountsView } from './components/Sg2TemporaryAccountsView';
+import { SgChatView } from './components/SgChatView';
 import { SgTodoBoard } from './components/SgTodoBoard';
 import { SquadCard } from './components/SquadCard';
 import { StartPageView } from './components/StartPageView';
@@ -247,6 +253,13 @@ type ActiveTab =
   | 'ausbildungsraum_1'
   | 'ausbildungsraum_2'
   | 'ausbildungsraum_3'
+  | 'raum_sg1'
+  | 'raum_sg2'
+  | 'raum_sg3'
+  | 'raum_fuehrung'
+  | 'raum_direktion'
+  | 'raum_quatschecke'
+  | 'sg_chat'
   | 'feedback_inbox'
   | 'admin';
 
@@ -254,6 +267,7 @@ type NavSection = 'einsatz' | 'verwaltung';
 
 type NavGroupId =
   | 'ausbildungsraeume'
+  | 'besprechungsraeume'
   | 'bf_leitstelle'
   | 'bf_lage'
   | 'bf_wache'
@@ -275,6 +289,7 @@ interface NavGroupMeta {
 
 const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
   ausbildungsraeume: { id: 'ausbildungsraeume', label: 'Ausbildungsräume' },
+  besprechungsraeume: { id: 'besprechungsraeume', label: 'Räume & Quatschecke' },
   bf_leitstelle: { id: 'bf_leitstelle', label: 'Einsatz & Leitstelle' },
   bf_lage: { id: 'bf_lage', label: 'Lagekarten & Gefahrstoffe' },
   bf_wache: { id: 'bf_wache', label: 'Wache & Fahrzeuge' },
@@ -291,12 +306,13 @@ const NAV_GROUPS: Record<NavGroupId, NavGroupMeta> = {
 
 const BF_LEFT_GROUP_ORDER: NavGroupId[] = [
   'ausbildungsraeume',
+  'besprechungsraeume',
   'bf_leitstelle',
   'bf_lage',
   'bf_wache',
 ];
 const BF_RIGHT_GROUP_ORDER: NavGroupId[] = ['sg1', 'sg2', 'sg3', 'personal_dienst', 'administration'];
-const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ausbildungsraeume', 'ukk_rd', 'ukk_gefahr'];
+const UKK_LEFT_GROUP_ORDER: NavGroupId[] = ['ausbildungsraeume', 'besprechungsraeume', 'ukk_rd', 'ukk_gefahr'];
 const UKK_RIGHT_GROUP_ORDER: NavGroupId[] = ['ukk_bereiche', 'ukk_docs', 'personal_dienst', 'administration'];
 
 type NavItemDef<K extends string> = {
@@ -310,7 +326,36 @@ type NavItemDef<K extends string> = {
   sg1Only?: boolean;
   sg2Only?: boolean;
   sg1OrSg2Only?: boolean;
+  sgAnyOnly?: boolean;
   applicantReviewOnly?: boolean;
+};
+
+const TAB_TO_ROOM_ID: Partial<Record<string, TrainingRoomId>> = {
+  ausbildungsraum_1: 'raum_1',
+  ausbildungsraum_2: 'raum_2',
+  ausbildungsraum_3: 'raum_3',
+  ukk_ausbildungsraum_1: 'raum_1',
+  ukk_ausbildungsraum_2: 'raum_2',
+  ukk_ausbildungsraum_3: 'raum_3',
+  raum_sg1: 'raum_sg1',
+  raum_sg2: 'raum_sg2',
+  raum_sg3: 'raum_sg3',
+  raum_fuehrung: 'raum_fuehrung',
+  raum_direktion: 'raum_direktion',
+  raum_quatschecke: 'raum_quatschecke',
+  ukk_raum_quatschecke: 'raum_quatschecke',
+};
+
+const ROOM_ID_TO_BF_TAB: Record<TrainingRoomId, ActiveTab> = {
+  raum_1: 'ausbildungsraum_1',
+  raum_2: 'ausbildungsraum_2',
+  raum_3: 'ausbildungsraum_3',
+  raum_sg1: 'raum_sg1',
+  raum_sg2: 'raum_sg2',
+  raum_sg3: 'raum_sg3',
+  raum_fuehrung: 'raum_fuehrung',
+  raum_direktion: 'raum_direktion',
+  raum_quatschecke: 'raum_quatschecke',
 };
 
 const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
@@ -320,6 +365,12 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'ausbildungsraum_1', label: 'Ausbildungsraum 1', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
   { key: 'ausbildungsraum_2', label: 'Ausbildungsraum 2', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
   { key: 'ausbildungsraum_3', label: 'Ausbildungsraum 3', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
+  { key: 'raum_sg1', label: 'SG 1', icon: Radio, section: 'einsatz', group: 'besprechungsraeume' },
+  { key: 'raum_sg2', label: 'SG 2', icon: Radio, section: 'einsatz', group: 'besprechungsraeume' },
+  { key: 'raum_sg3', label: 'SG 3', icon: Radio, section: 'einsatz', group: 'besprechungsraeume' },
+  { key: 'raum_fuehrung', label: 'Führung', icon: Shield, section: 'einsatz', group: 'besprechungsraeume' },
+  { key: 'raum_direktion', label: 'Direktion', icon: Building2, section: 'einsatz', group: 'besprechungsraeume' },
+  { key: 'raum_quatschecke', label: 'Quatschecke', icon: MessageSquare, section: 'einsatz', group: 'besprechungsraeume' },
   { key: 'dispatch', label: 'Leitstelle', icon: BellRing, section: 'einsatz', group: 'bf_leitstelle' },
   { key: 'notrufabfrage', label: 'Notrufabfrage', icon: PhoneCall, section: 'einsatz', group: 'bf_leitstelle' },
   { key: 'monitor', label: 'Überwachung', icon: Activity, section: 'einsatz', group: 'bf_leitstelle' },
@@ -332,7 +383,8 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz', group: 'bf_wache' },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz', group: 'bf_wache' },
 
-  // Rechte Taskleiste: Verwaltung (Einstellungstest immer sichtbar als Extra-Punkte + Sachgebiete)
+  // Rechte Taskleiste: Verwaltung (SG-Chat + Einstellungstest + Sachgebiete)
+  { key: 'sg_chat', label: 'SG-Chat (SG 1–3)', icon: MessageSquare, section: 'verwaltung', sgAnyOnly: true },
   { key: 'einstellungstest_bearbeiten', label: 'Einstellungstest bearbeiten', icon: Pencil, section: 'verwaltung', applicantReviewOnly: true },
   { key: 'einstellungstest_bewerten', label: 'Einstellungstest bewerten', icon: ClipboardCheck, section: 'verwaltung', applicantReviewOnly: true },
   { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', applicantReviewOnly: true },
@@ -368,6 +420,7 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_ausbildungsraum_1', label: 'Ausbildungsraum 1', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
   { key: 'ukk_ausbildungsraum_2', label: 'Ausbildungsraum 2', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
   { key: 'ukk_ausbildungsraum_3', label: 'Ausbildungsraum 3', icon: Monitor, section: 'einsatz', group: 'ausbildungsraeume' },
+  { key: 'ukk_raum_quatschecke', label: 'Quatschecke', icon: MessageSquare, section: 'einsatz', group: 'besprechungsraeume' },
   { key: 'ukk_lagekarte_rd', label: 'Lagekarte RD', icon: HeartPulse, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_roster', label: 'Fahrzeugeinteilung RD', icon: Network, section: 'einsatz', group: 'ukk_rd' },
   { key: 'ukk_notruf', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'einsatz', group: 'ukk_rd' },
@@ -481,6 +534,7 @@ export default function App() {
   const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({
     sg1: true,
     ausbildungsraeume: true,
+    besprechungsraeume: true,
   });
   const [applicantExamSummary, setApplicantExamSummary] = useState<{
     pendingCount: number;
@@ -627,6 +681,14 @@ export default function App() {
   );
   const [dismissedOwnerBroadcastId, setDismissedOwnerBroadcastId] = useState<string | null>(null);
   const [trainingRoomSummaries, setTrainingRoomSummaries] = useState<TrainingRoomSummary[]>([]);
+  const [sgChatMessages, setSgChatMessages] = useState<SgChatMessagesMap>({
+    sg1: [],
+    sg2: [],
+    sg3: [],
+  });
+  const [sgChatInitialChannel, setSgChatInitialChannel] = useState<SgChatChannelId | undefined>(
+    undefined
+  );
   const [sgTodosRefreshSignal, setSgTodosRefreshSignal] = useState(0);
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
@@ -4052,7 +4114,8 @@ export default function App() {
     if (
       (tab === 'einstellungstest_bearbeiten' ||
         tab === 'einstellungstest_bewerten' ||
-        tab === 'sg2_temp_accounts') &&
+        tab === 'sg2_temp_accounts' ||
+        tab === 'sg_chat') &&
       !hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships)
     ) {
       return;
@@ -4128,7 +4191,8 @@ export default function App() {
         !hasSg2Access(role, sgs)) ||
       ((activeTab === 'einstellungstest_bearbeiten' ||
         activeTab === 'einstellungstest_bewerten' ||
-        activeTab === 'sg2_temp_accounts') &&
+        activeTab === 'sg2_temp_accounts' ||
+        activeTab === 'sg_chat') &&
         !hasApplicantReviewAccess(role, sgs)) ||
       ((activeTab === 'befoerderungsurkunden' ||
         activeTab === 'verleihungsurkunden' ||
@@ -4231,6 +4295,7 @@ export default function App() {
       (!item.sg1Only || userHasSg1) &&
       (!item.sg2Only || userHasSg2) &&
       (!item.sg1OrSg2Only || userHasSg1 || userHasSg2) &&
+      (!item.sgAnyOnly || userHasApplicantReview) &&
       (!item.applicantReviewOnly || userHasApplicantReview)
   ).map((item) => {
     if (item.key === 'pruefungen' && !userHasSg1) {
@@ -4540,8 +4605,13 @@ export default function App() {
               rpUser={rpUser}
               nowMs={nowMs}
               roomSummaries={trainingRoomSummaries}
+              allowedRoomIds={['raum_1', 'raum_2', 'raum_3']}
               onRoomSummariesChange={setTrainingRoomSummaries}
-              onSelectRoom={(nextRoom) => setTempActiveView(nextRoom)}
+              onSelectRoom={(nextRoom) => {
+                if (nextRoom === 'raum_1' || nextRoom === 'raum_2' || nextRoom === 'raum_3') {
+                  setTempActiveView(nextRoom);
+                }
+              }}
             />
           )}
         </main>
@@ -4645,14 +4715,7 @@ export default function App() {
               </span>
             )}
           {(() => {
-            const roomMatch: TrainingRoomId | null =
-              item.key === 'ausbildungsraum_1' || item.key === 'ukk_ausbildungsraum_1'
-                ? 'raum_1'
-                : item.key === 'ausbildungsraum_2' || item.key === 'ukk_ausbildungsraum_2'
-                ? 'raum_2'
-                : item.key === 'ausbildungsraum_3' || item.key === 'ukk_ausbildungsraum_3'
-                ? 'raum_3'
-                : null;
+            const roomMatch: TrainingRoomId | null = TAB_TO_ROOM_ID[item.key] || null;
             if (!roomMatch) return null;
             const summary = trainingRoomSummaries.find((r) => r.roomId === roomMatch);
             if (!summary || (!summary.isLive && summary.participantCount === 0)) return null;
@@ -5285,11 +5348,11 @@ export default function App() {
               </div>
             )}
 
-          {/* Gemeinsame ToDo-Liste für Sachgebiet 1, 2 & 3 auf den Startseiten (ersetzt Welt-Nachrichten & Einsatzticker) */}
+          {/* Gemeinsame ToDo-Liste für UKK-Startseite (auf BF-Startseite jetzt aufgeräumt im Reiter „SG-Aufgaben“) */}
           {rpToken &&
             rpUser &&
-            ((activePortal === 'bf' && activeTab === 'home') ||
-              (activePortal === 'ukk' && ukkTab === 'ukk_home')) && (
+            activePortal === 'ukk' &&
+            ukkTab === 'ukk_home' && (
               <div className="max-w-[1200px] w-full mx-auto px-6">
                 <SgTodoBoard
                   rpToken={rpToken}
@@ -5556,23 +5619,25 @@ export default function App() {
 
               {(ukkTab === 'ukk_ausbildungsraum_1' ||
                 ukkTab === 'ukk_ausbildungsraum_2' ||
-                ukkTab === 'ukk_ausbildungsraum_3') && (
+                ukkTab === 'ukk_ausbildungsraum_3' ||
+                ukkTab === 'ukk_raum_quatschecke') && (
                 <TrainingRoomView
-                  roomId={
-                    ukkTab === 'ukk_ausbildungsraum_1'
-                      ? 'raum_1'
-                      : ukkTab === 'ukk_ausbildungsraum_2'
-                      ? 'raum_2'
-                      : 'raum_3'
-                  }
+                  roomId={TAB_TO_ROOM_ID[ukkTab] || 'raum_1'}
                   rpToken={rpToken}
                   rpUser={rpUser}
                   nowMs={nowMs}
                   roomSummaries={trainingRoomSummaries}
+                  allowedRoomIds={
+                    ukkTab === 'ukk_raum_quatschecke'
+                      ? ['raum_quatschecke']
+                      : ['raum_1', 'raum_2', 'raum_3']
+                  }
                   onRoomSummariesChange={setTrainingRoomSummaries}
                   onSelectRoom={(nextRoom) =>
                     selectUkkTab(
-                      nextRoom === 'raum_1'
+                      nextRoom === 'raum_quatschecke'
+                        ? 'ukk_raum_quatschecke'
+                        : nextRoom === 'raum_1'
                         ? 'ukk_ausbildungsraum_1'
                         : nextRoom === 'raum_2'
                         ? 'ukk_ausbildungsraum_2'
@@ -5614,7 +5679,10 @@ export default function App() {
               archive={archive}
               isCloudMode={isCloudMode}
               userEmail={user?.email}
+              rpToken={rpToken}
               rpUser={rpUser}
+              sgTodosRefreshSignal={sgTodosRefreshSignal}
+              trainingRoomSummaries={trainingRoomSummaries}
               isDutyClockedIn={isDutyClockedIn}
               dutyClockedInAt={effectiveClockedInAt}
               clockedInUsers={bfClockedInUsers}
@@ -5634,6 +5702,7 @@ export default function App() {
               onAssignVehicleCrew={handleAssignVehicleCrew}
               onRemoveVehicleCrew={handleRemoveVehicleCrew}
               onNavigate={(tab) => selectTab(tab)}
+              onSelectRoom={(roomId) => selectTab(ROOM_ID_TO_BF_TAB[roomId])}
               onSelectOpenIncident={handleSelectOpenIncident}
               onOpenNewIncident={() => setShowNewIncidentModal(true)}
               onLoadDemoIncident={() => void handleLoadDemoIncident()}
@@ -6432,31 +6501,28 @@ export default function App() {
             />
           )}
 
-          {(activeTab === 'ausbildungsraum_1' ||
-            activeTab === 'ausbildungsraum_2' ||
-            activeTab === 'ausbildungsraum_3') && (
+          {activeTab === 'sg_chat' &&
+            hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) &&
+            rpToken &&
+            rpUser && (
+              <SgChatView
+                rpToken={rpToken}
+                rpUser={rpUser}
+                initialChannel={sgChatInitialChannel}
+                messagesByChannel={sgChatMessages}
+                onMessagesChange={setSgChatMessages}
+              />
+            )}
+
+          {TAB_TO_ROOM_ID[activeTab] && (
             <TrainingRoomView
-              roomId={
-                activeTab === 'ausbildungsraum_1'
-                  ? 'raum_1'
-                  : activeTab === 'ausbildungsraum_2'
-                  ? 'raum_2'
-                  : 'raum_3'
-              }
+              roomId={TAB_TO_ROOM_ID[activeTab]!}
               rpToken={rpToken}
               rpUser={rpUser}
               nowMs={nowMs}
               roomSummaries={trainingRoomSummaries}
               onRoomSummariesChange={setTrainingRoomSummaries}
-              onSelectRoom={(nextRoom) =>
-                selectTab(
-                  nextRoom === 'raum_1'
-                    ? 'ausbildungsraum_1'
-                    : nextRoom === 'raum_2'
-                    ? 'ausbildungsraum_2'
-                    : 'ausbildungsraum_3'
-                )
-              }
+              onSelectRoom={(nextRoom) => selectTab(ROOM_ID_TO_BF_TAB[nextRoom])}
               onRequireLogin={() => setShowLoginModal(true)}
             />
           )}
@@ -6717,9 +6783,15 @@ export default function App() {
 
       <MiniChatWidget
         rpToken={rpToken}
+        rpUser={rpUser}
         currentUserId={rpUser?.id}
         nowMs={nowMs}
         soundEnabled={soundEnabled}
+        onSgChatMessagesChange={setSgChatMessages}
+        onOpenFullSgChat={(ch) => {
+          setSgChatInitialChannel(ch);
+          selectTab('sg_chat');
+        }}
         onRealtimeEvent={handleRealtimeEvent}
         onFmeAlarm={handleIncomingFmeAlarm}
         onOwnerBroadcast={handleIncomingOwnerBroadcast}
