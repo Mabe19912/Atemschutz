@@ -133,6 +133,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   const shiftRows = useMemo(() => getDutyShiftRows(orgFilter), [orgFilter]);
 
   const [viewMode, setViewMode] = useState<'schedule' | 'times'>('schedule');
+  const [selectedDayFilter, setSelectedDayFilter] = useState<'all' | DutyWeekdayKey>('all');
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'scba'>('all');
   const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
@@ -520,6 +521,52 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
     ? 'text-rose-600 dark:text-rose-400'
     : 'text-amber-600 dark:text-amber-400';
 
+  const visibleWeekdays = useMemo(
+    () =>
+      selectedDayFilter === 'all'
+        ? DUTY_WEEKDAYS
+        : DUTY_WEEKDAYS.filter((d) => d.key === selectedDayFilter),
+    [selectedDayFilter]
+  );
+
+  // BF Organigramm-Struktur für Dienstplanung (Führung oben -> WA 1 | WA 2 | WA 3 darunter)
+  const bfScheduleOrg = useMemo(() => {
+    const fuehrung = shiftRows.find((r) => r.id === 'bf_fuehrung') || null;
+    const wachabteilungen = shiftRows.filter((r) => r.id !== 'bf_fuehrung');
+    return { fuehrung, wachabteilungen };
+  }, [shiftRows]);
+
+  // BF Organigramm-Struktur für Dienstzeiten (Führung -> SG 1 | SG 2 | SG 3 -> Einsatzdienst)
+  const bfTimesOrg = useMemo(() => {
+    const roleWeight = (role: UserRole) => {
+      if (role === 'owner') return 0;
+      if (role === 'superadmin') return 1;
+      if (role === 'admin') return 2;
+      return 3;
+    };
+    const leadership = filtered
+      .filter((e) => e.role === 'owner' || e.role === 'superadmin' || e.role === 'admin')
+      .sort((a, b) => {
+        const diff = roleWeight(a.role) - roleWeight(b.role);
+        if (diff !== 0) return diff;
+        if (a.clockedIn !== b.clockedIn) return a.clockedIn ? -1 : 1;
+        return b.totalDutySec - a.totalDutySec;
+      });
+    const sg1 = filtered.filter((e) => e.role === 'sg1');
+    const sg2 = filtered.filter((e) => e.role === 'sg2');
+    const sg3 = filtered.filter((e) => e.role === 'sg3');
+    const crew = filtered.filter(
+      (e) =>
+        e.role !== 'owner' &&
+        e.role !== 'superadmin' &&
+        e.role !== 'admin' &&
+        e.role !== 'sg1' &&
+        e.role !== 'sg2' &&
+        e.role !== 'sg3'
+    );
+    return { leadership, sg1, sg2, sg3, crew };
+  }, [filtered]);
+
   return (
     <div className="space-y-5">
       {/* Header mit klarer Trennung BF vs. UKK */}
@@ -634,7 +681,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         </div>
       )}
 
-      {/* ANSICHT 1: GETRENNTE WOCHEN-DIENSTPLANUNG (BF vs. UKK) */}
+      {/* ANSICHT 1: WOCHEN-DIENSTPLANUNG (BF als Organigramm, UKK als Tabelle) */}
       {viewMode === 'schedule' && (
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
@@ -642,7 +689,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 {isUkk
                   ? 'Schicht- & Dienstplan · Unfallkliniken Köln (Früh / Spät / Nacht / Notarzt)'
-                  : 'Wachabteilungs- & Dienstplan · Berufsfeuerwehr Köln (WA 1–3 / Führung)'}
+                  : 'Dienstplan-Organigramm · Berufsfeuerwehr Köln (Führung → WA 1–3)'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Klicke in einem Tag auf „+“, um dich direkt einzutragen
@@ -650,160 +697,470 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
               </p>
             </div>
 
-            {isAdmin && (
-              <div className="no-print flex items-center gap-2 text-xs">
-                {confirmClearPlan ? (
-                  <div className="inline-flex items-center gap-2">
-                    <span className="text-amber-700 dark:text-amber-300">
-                      Gesamten {isUkk ? 'UKK' : 'BF'}-Plan leeren?
-                    </span>
-                    <button
-                      type="button"
-                      disabled={scheduleBusy}
-                      onClick={() => void handleClearSchedule()}
-                      className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold"
-                    >
-                      Ja, leeren
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearPlan(false)}
-                      className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300"
-                    >
-                      Abbrechen
-                    </button>
-                  </div>
-                ) : (
+            <div className="no-print flex flex-wrap items-center gap-2 text-xs">
+              {!isUkk && (
+                <div className="inline-flex items-center gap-0.5 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
-                    onClick={() => setConfirmClearPlan(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                    onClick={() => setSelectedDayFilter('all')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      selectedDayFilter === 'all'
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Neue Woche starten</span>
+                    Mo–So
                   </button>
-                )}
-              </div>
-            )}
+                  {DUTY_WEEKDAYS.map((day) => (
+                    <button
+                      key={day.key}
+                      type="button"
+                      onClick={() => setSelectedDayFilter(day.key)}
+                      className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        selectedDayFilter === day.key
+                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {day.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {isAdmin && (
+                <div className="flex items-center gap-2">
+                  {confirmClearPlan ? (
+                    <div className="inline-flex items-center gap-2">
+                      <span className="text-amber-700 dark:text-amber-300">
+                        Gesamten {isUkk ? 'UKK' : 'BF'}-Plan leeren?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={scheduleBusy}
+                        onClick={() => void handleClearSchedule()}
+                        className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold"
+                      >
+                        Ja, leeren
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearPlan(false)}
+                        className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                      >
+                        Abbrechen
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearPlan(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Neue Woche starten</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                  <th className="py-3 px-4 w-56">
-                    {isUkk ? 'UKK Schicht / Dienst' : 'BF Wachabteilung / Dienst'}
-                  </th>
-                  {DUTY_WEEKDAYS.map((day) => (
-                    <th key={day.key} className="py-3 px-2.5 text-center">
-                      <span className="text-slate-900 dark:text-white">{day.shortLabel}</span>
-                      <span className="block text-[10px] font-normal text-slate-500">
-                        {day.label}
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-                {shiftRows.map((row) => (
-                  <tr key={row.id} className="align-top">
-                    <td className="py-3.5 px-4 bg-slate-50/40 dark:bg-slate-950/30 border-r border-slate-200 dark:border-slate-800">
-                      <div className="font-semibold text-slate-900 dark:text-white">{row.label}</div>
-                      <div className={`font-mono text-[11px] mt-0.5 ${accentText}`}>
-                        {row.timeRange}
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-1 leading-snug">
-                        {row.description}
-                      </div>
-                    </td>
+          {isUkk ? (
+            /* UKK bleibt unverändert als Wochentabelle */
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[920px] text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                    <th className="py-3 px-4 w-56">UKK Schicht / Dienst</th>
+                    {DUTY_WEEKDAYS.map((day) => (
+                      <th key={day.key} className="py-3 px-2.5 text-center">
+                        <span className="text-slate-900 dark:text-white">{day.shortLabel}</span>
+                        <span className="block text-[10px] font-normal text-slate-500">
+                          {day.label}
+                        </span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                  {shiftRows.map((row) => (
+                    <tr key={row.id} className="align-top">
+                      <td className="py-3.5 px-4 bg-slate-50/40 dark:bg-slate-950/30 border-r border-slate-200 dark:border-slate-800">
+                        <div className="font-semibold text-slate-900 dark:text-white">{row.label}</div>
+                        <div className={`font-mono text-[11px] mt-0.5 ${accentText}`}>
+                          {row.timeRange}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1 leading-snug">
+                          {row.description}
+                        </div>
+                      </td>
 
-                    {DUTY_WEEKDAYS.map((day) => {
-                      const cellKey = `${row.id}:${day.key}`;
-                      const entries = schedule.cells[cellKey] || [];
-                      return (
-                        <td
-                          key={cellKey}
-                          className="p-2 border-r last:border-r-0 border-slate-200/70 dark:border-slate-800/70 min-w-[112px]"
-                        >
-                          <div className="space-y-1.5">
-                            {entries.map((item) => {
-                              const isOwn =
-                                Boolean(rpUser?.id && item.userId === rpUser.id) ||
-                                Boolean(
-                                  rpUser?.rpName &&
-                                    item.name.trim().toLowerCase() ===
-                                      rpUser.rpName.trim().toLowerCase()
-                                );
-                              const canRemove = isAdmin || isOwn;
-                              return (
-                                <div
-                                  key={item.id}
-                                  className={`group rounded-md border px-2 py-1.5 text-[11px] leading-tight ${
-                                    isOwn
-                                      ? isUkk
+                      {DUTY_WEEKDAYS.map((day) => {
+                        const cellKey = `${row.id}:${day.key}`;
+                        const entries = schedule.cells[cellKey] || [];
+                        return (
+                          <td
+                            key={cellKey}
+                            className="p-2 border-r last:border-r-0 border-slate-200/70 dark:border-slate-800/70 min-w-[112px]"
+                          >
+                            <div className="space-y-1.5">
+                              {entries.map((item) => {
+                                const isOwn =
+                                  Boolean(rpUser?.id && item.userId === rpUser.id) ||
+                                  Boolean(
+                                    rpUser?.rpName &&
+                                      item.name.trim().toLowerCase() ===
+                                        rpUser.rpName.trim().toLowerCase()
+                                  );
+                                const canRemove = isAdmin || isOwn;
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className={`group rounded-md border px-2 py-1.5 text-[11px] leading-tight ${
+                                      isOwn
                                         ? 'border-rose-400/70 bg-rose-50 dark:bg-rose-950/45 text-rose-950 dark:text-rose-100'
-                                        : 'border-amber-400/70 bg-amber-50 dark:bg-amber-950/45 text-amber-950 dark:text-amber-100'
-                                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200'
-                                  }`}
-                                >
-                                  <div className="flex items-start justify-between gap-1">
-                                    <span className="font-semibold break-words">{item.name}</span>
-                                    {canRemove && (
-                                      <button
-                                        type="button"
-                                        disabled={scheduleBusy}
-                                        onClick={() => void handleRemoveFromCell(cellKey, item)}
-                                        title="Eintrag entfernen"
-                                        aria-label={`${item.name} entfernen`}
-                                        className="no-print p-0.5 rounded text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
-                                      >
-                                        <Trash2 className="w-3 h-3" />
-                                      </button>
+                                        : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200'
+                                    }`}
+                                  >
+                                    <div className="flex items-start justify-between gap-1">
+                                      <span className="font-semibold break-words">{item.name}</span>
+                                      {canRemove && (
+                                        <button
+                                          type="button"
+                                          disabled={scheduleBusy}
+                                          onClick={() => void handleRemoveFromCell(cellKey, item)}
+                                          title="Eintrag entfernen"
+                                          aria-label={`${item.name} entfernen`}
+                                          className="no-print p-0.5 rounded text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+                                    {item.roleNote && (
+                                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                        {item.roleNote}
+                                      </div>
                                     )}
                                   </div>
-                                  {item.roleNote && (
-                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                      {item.roleNote}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
+                                );
+                              })}
 
-                            {rpToken && (
-                              <button
-                                type="button"
-                                disabled={scheduleBusy}
-                                onClick={() =>
-                                  isAdmin
-                                    ? openAssignModal(row.id, row.label, day.key, day.label)
-                                    : void handleQuickSelfAssign(
-                                        row.id,
-                                        row.label,
-                                        day.key,
-                                        day.label
-                                      )
-                                }
-                                title={
-                                  isAdmin
-                                    ? `Kollegen für ${row.label} (${day.label}) eintragen`
-                                    : `Selbst für ${row.label} (${day.label}) eintragen`
-                                }
-                                className="no-print w-full inline-flex items-center justify-center gap-1 py-1 rounded-md border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-500 text-[11px] text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50"
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>{entries.length === 0 ? 'Eintragen' : ''}</span>
-                              </button>
-                            )}
+                              {rpToken && (
+                                <button
+                                  type="button"
+                                  disabled={scheduleBusy}
+                                  onClick={() =>
+                                    isAdmin
+                                      ? openAssignModal(row.id, row.label, day.key, day.label)
+                                      : void handleQuickSelfAssign(
+                                          row.id,
+                                          row.label,
+                                          day.key,
+                                          day.label
+                                        )
+                                  }
+                                  title={
+                                    isAdmin
+                                      ? `Kollegen für ${row.label} (${day.label}) eintragen`
+                                      : `Selbst für ${row.label} (${day.label}) eintragen`
+                                  }
+                                  className="no-print w-full inline-flex items-center justify-center gap-1 py-1 rounded-md border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-500 text-[11px] text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>{entries.length === 0 ? 'Eintragen' : ''}</span>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            /* BF DIENSTPLANUNG ALS ORGANIGRAMM */
+            <div className="p-4 sm:p-6">
+              {/* EBENE 1: Führungs- & Tagesdienst (zentriert ganz oben) */}
+              {bfScheduleOrg.fuehrung && (() => {
+                const row = bfScheduleOrg.fuehrung;
+                const rowTotal = visibleWeekdays.reduce(
+                  (sum, d) => sum + (schedule.cells[`${row.id}:${d.key}`]?.length || 0),
+                  0
+                );
+                return (
+                  <div className="flex flex-col items-center">
+                    <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-2">
+                      Ebene 1 · Leitung &amp; Koordination
+                    </div>
+                    <div className="w-full max-w-4xl rounded-xl border border-amber-500/40 bg-slate-50/75 dark:bg-slate-950/75 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-amber-50/60 dark:bg-amber-950/25 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            {row.label}
                           </div>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                            {row.timeRange} · {row.description}
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-300 font-semibold">
+                          {rowTotal} {rowTotal === 1 ? 'Eintrag' : 'Einträge'}
+                        </span>
+                      </div>
+
+                      <div
+                        className={`p-3 grid gap-2 ${
+                          visibleWeekdays.length === 1
+                            ? 'grid-cols-1'
+                            : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'
+                        }`}
+                      >
+                        {visibleWeekdays.map((day) => {
+                          const cellKey = `${row.id}:${day.key}`;
+                          const entries = schedule.cells[cellKey] || [];
+                          return (
+                            <div
+                              key={cellKey}
+                              className="rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-2 flex flex-col justify-between gap-1.5"
+                            >
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px] pb-1 border-b border-slate-100 dark:border-slate-800">
+                                  <span className="font-semibold text-slate-900 dark:text-white">
+                                    {visibleWeekdays.length === 1 ? day.label : day.shortLabel}
+                                  </span>
+                                  <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                                    {entries.length}
+                                  </span>
+                                </div>
+                                {entries.length === 0 ? (
+                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 py-1">
+                                    Frei
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1">
+                                    {entries.map((item) => {
+                                      const isOwn =
+                                        Boolean(rpUser?.id && item.userId === rpUser.id) ||
+                                        Boolean(
+                                          rpUser?.rpName &&
+                                            item.name.trim().toLowerCase() ===
+                                              rpUser.rpName.trim().toLowerCase()
+                                        );
+                                      const canRemove = isAdmin || isOwn;
+                                      return (
+                                        <div
+                                          key={item.id}
+                                          className={`rounded border px-1.5 py-1 text-[11px] leading-tight ${
+                                            isOwn
+                                              ? 'border-amber-400/70 bg-amber-50 dark:bg-amber-950/45 text-amber-950 dark:text-amber-100'
+                                              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200'
+                                          }`}
+                                        >
+                                          <div className="flex items-start justify-between gap-1">
+                                            <span className="font-medium break-words min-w-0">
+                                              {item.name}
+                                            </span>
+                                            {canRemove && (
+                                              <button
+                                                type="button"
+                                                disabled={scheduleBusy}
+                                                onClick={() =>
+                                                  void handleRemoveFromCell(cellKey, item)
+                                                }
+                                                title="Eintrag entfernen"
+                                                aria-label={`${item.name} entfernen`}
+                                                className="no-print p-0.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                          </div>
+                                          {item.roleNote && (
+                                            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                              {item.roleNote}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+
+                              {rpToken && (
+                                <button
+                                  type="button"
+                                  disabled={scheduleBusy}
+                                  onClick={() =>
+                                    isAdmin
+                                      ? openAssignModal(row.id, row.label, day.key, day.label)
+                                      : void handleQuickSelfAssign(
+                                          row.id,
+                                          row.label,
+                                          day.key,
+                                          day.label
+                                        )
+                                  }
+                                  title={
+                                    isAdmin
+                                      ? `Kollegen für ${row.label} (${day.label}) eintragen`
+                                      : `Selbst für ${row.label} (${day.label}) eintragen`
+                                  }
+                                  className="no-print w-full inline-flex items-center justify-center gap-1 py-1 rounded border border-dashed border-slate-300 dark:border-slate-700 hover:border-amber-500 text-[10px] text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>Eintragen</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Organigramm-Verteilerbrücke Ebene 1 -> 3 Wachabteilungen */}
+              <div className="hidden lg:block relative h-8" aria-hidden="true">
+                <div className="absolute left-1/2 top-0 h-4 w-px -translate-x-1/2 bg-slate-300 dark:bg-slate-700" />
+                <div className="absolute top-4 left-[16.6667%] right-[16.6667%] h-px bg-slate-300 dark:bg-slate-700" />
+                <div className="absolute top-4 left-[16.6667%] h-4 w-px bg-slate-300 dark:bg-slate-700" />
+                <div className="absolute top-4 left-1/2 h-4 w-px -translate-x-1/2 bg-slate-300 dark:bg-slate-700" />
+                <div className="absolute top-4 right-[16.6667%] h-4 w-px bg-slate-300 dark:bg-slate-700" />
+              </div>
+              <div className="flex justify-center lg:hidden" aria-hidden="true">
+                <div className="h-5 w-px bg-slate-300 dark:bg-slate-700" />
+              </div>
+
+              {/* EBENE 2: Wachabteilung 1 | Wachabteilung 2 | Wachabteilung 3 in einer Linie */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+                {bfScheduleOrg.wachabteilungen.map((row) => {
+                  const rowTotal = visibleWeekdays.reduce(
+                    (sum, d) => sum + (schedule.cells[`${row.id}:${d.key}`]?.length || 0),
+                    0
+                  );
+                  return (
+                    <div
+                      key={row.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/75 overflow-hidden"
+                    >
+                      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                              {row.label}
+                            </div>
+                            <div className="font-mono text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
+                              {row.timeRange}
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                            {rowTotal} gepl.
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                          {row.description}
+                        </div>
+                      </div>
+
+                      <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
+                        {visibleWeekdays.map((day) => {
+                          const cellKey = `${row.id}:${day.key}`;
+                          const entries = schedule.cells[cellKey] || [];
+                          return (
+                            <div key={cellKey} className="px-3.5 py-2.5 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  {day.label}
+                                </span>
+                                {rpToken && (
+                                  <button
+                                    type="button"
+                                    disabled={scheduleBusy}
+                                    onClick={() =>
+                                      isAdmin
+                                        ? openAssignModal(row.id, row.label, day.key, day.label)
+                                        : void handleQuickSelfAssign(
+                                            row.id,
+                                            row.label,
+                                            day.key,
+                                            day.label
+                                          )
+                                    }
+                                    title={
+                                      isAdmin
+                                        ? `Kollegen für ${row.label} (${day.label}) eintragen`
+                                        : `Selbst für ${row.label} (${day.label}) eintragen`
+                                    }
+                                    className="no-print inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-amber-500 text-[10px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50"
+                                  >
+                                    <Plus className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                                    <span>Eintragen</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {entries.length === 0 ? (
+                                <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                                  Noch niemand eingetragen
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {entries.map((item) => {
+                                    const isOwn =
+                                      Boolean(rpUser?.id && item.userId === rpUser.id) ||
+                                      Boolean(
+                                        rpUser?.rpName &&
+                                          item.name.trim().toLowerCase() ===
+                                            rpUser.rpName.trim().toLowerCase()
+                                      );
+                                    const canRemove = isAdmin || isOwn;
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] leading-tight max-w-full ${
+                                          isOwn
+                                            ? 'border-amber-400/70 bg-amber-50 dark:bg-amber-950/45 text-amber-950 dark:text-amber-100'
+                                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+                                        }`}
+                                      >
+                                        <span className="font-medium truncate">
+                                          {item.name}
+                                          {item.roleNote ? ` · ${item.roleNote}` : ''}
+                                        </span>
+                                        {canRemove && (
+                                          <button
+                                            type="button"
+                                            disabled={scheduleBusy}
+                                            onClick={() =>
+                                              void handleRemoveFromCell(cellKey, item)
+                                            }
+                                            title="Eintrag entfernen"
+                                            aria-label={`${item.name} entfernen`}
+                                            className="no-print text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {schedule.updatedAt && (
             <div className="px-5 py-2.5 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
@@ -958,7 +1315,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
             </div>
           </div>
 
-          {/* Colleagues Weekly Duty Table */}
+          {/* Colleagues Weekly Duty: BF als Organigramm, UKK unverändert als Tabelle */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
             {!data && loading ? (
               <div className="p-10 text-center text-sm text-slate-600 dark:text-slate-400">
@@ -972,18 +1329,15 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                     : 'Noch keine registrierten BF-Kollegen gefunden. Sobald sich BF-Kräfte registrieren und anmelden, erscheinen sie hier.'
                   : 'Keine Kollegen passen zu deiner Suche oder Filterauswahl.'}
               </div>
-            ) : (
+            ) : isUkk ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-50/60 dark:bg-slate-950/60">
-                      <th className="py-3 px-4">{isUkk ? 'UKK-Kollege' : 'BF-Kollege'}</th>
-                      <th className="py-3 px-4">
-                        {isUkk ? 'Funktion & Bereich' : 'Dienstgrad & Wache'}
-                      </th>
+                      <th className="py-3 px-4">UKK-Kollege</th>
+                      <th className="py-3 px-4">Funktion &amp; Bereich</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4">Dienstzeit (Woche)</th>
-                      {!isUkk && <th className="py-3 px-4">Atemschutzzeit (Woche)</th>}
                       {canForceLogout && (
                         <th className="py-3 px-4 text-right">Admin-Aktion</th>
                       )}
@@ -996,7 +1350,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                         <tr
                           key={entry.id}
                           className={`hover:bg-slate-200/40 dark:hover:bg-slate-800/40 transition-colors ${
-                            isMe ? (isUkk ? 'bg-rose-500/5' : 'bg-amber-500/5') : ''
+                            isMe ? 'bg-rose-500/5' : ''
                           }`}
                         >
                           <td className="py-3.5 px-4">
@@ -1021,7 +1375,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                           <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
                             <div>{entry.rank || '—'}</div>
                             <div className="text-[11px] text-slate-500">
-                              {entry.station || (isUkk ? 'Unfallkliniken Köln (UKK)' : 'Feuerwache 2')}
+                              {entry.station || 'Unfallkliniken Köln (UKK)'}
                             </div>
                           </td>
 
@@ -1035,15 +1389,6 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                               ) : (
                                 <span className="text-slate-600 dark:text-slate-400">
                                   Außer Dienst
-                                </span>
-                              )}
-                              {!isUkk && entry.liveScbaSec > 0 && (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                                  <Flame className="w-3 h-3 text-amber-600 dark:text-amber-400 animate-pulse" />
-                                  <span>
-                                    AGT aktiv ({entry.activeScbaCallsign} ·{' '}
-                                    {formatHms(entry.liveScbaSec)})
-                                  </span>
                                 </span>
                               )}
                             </div>
@@ -1061,26 +1406,6 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                               diese Woche
                             </div>
                           </td>
-
-                          {!isUkk && (
-                            <td className="py-3.5 px-4">
-                              <div
-                                className={`font-mono text-sm font-semibold tabular-nums ${
-                                  entry.totalScbaSec > 0
-                                    ? 'text-amber-800 dark:text-amber-300'
-                                    : 'text-slate-500'
-                                }`}
-                              >
-                                {formatHms(entry.totalScbaSec)}
-                              </div>
-                              <div className="text-[11px] text-slate-500">
-                                {entry.scbaSessions + (entry.liveScbaSec > 0 ? 1 : 0)}{' '}
-                                {entry.scbaSessions + (entry.liveScbaSec > 0 ? 1 : 0) === 1
-                                  ? 'AGT-Einsatz'
-                                  : 'AGT-Einsätze'}
-                              </div>
-                            </td>
-                          )}
 
                           {canForceLogout && (
                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -1124,6 +1449,243 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                     })}
                   </tbody>
                 </table>
+              </div>
+            ) : (
+              /* BF DIENSTZEITEN ALS HIERARCHISCHES ORGANIGRAMM */
+              <div className="p-4 sm:p-6">
+                {(() => {
+                  const renderDutyPersonNode = (entry: (typeof filtered)[number]) => {
+                    const isMe = currentUserId && entry.id === currentUserId;
+                    const sessionCount = entry.dutySessions + (entry.clockedIn ? 1 : 0);
+                    const scbaCount = entry.scbaSessions + (entry.liveScbaSec > 0 ? 1 : 0);
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
+                          entry.clockedIn
+                            ? 'border-emerald-500/40 bg-emerald-50/35 dark:bg-emerald-950/15'
+                            : isMe
+                            ? 'border-amber-500/45 bg-amber-50/40 dark:bg-amber-950/20'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/75'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                                {entry.rpName}
+                              </span>
+                              {isMe && (
+                                <span className="text-[10px] font-mono text-amber-700 dark:text-amber-300">
+                                  · Du
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
+                              {entry.rank || 'BF Köln'} · {entry.station || 'Feuerwache 2'}
+                            </div>
+                            {isAdminOrHigher(entry.role) && (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 dark:text-amber-300 mt-0.5">
+                                <Shield className="w-2.5 h-2.5" />
+                                <span>{getUserRoleLabel(entry.role)}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            {entry.clockedIn ? (
+                              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                <span className="font-mono tabular-nums">
+                                  {formatHms(entry.liveDutySec)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Außer Dienst
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {entry.liveScbaSec > 0 && (
+                          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                            <Flame className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span>
+                              AGT aktiv ({entry.activeScbaCallsign} ·{' '}
+                              {formatHms(entry.liveScbaSec)})
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+                          <div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              Dienstzeit (Woche)
+                            </div>
+                            <div className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">
+                              {formatHms(entry.totalDutySec)}
+                            </div>
+                            <div className="text-[10px] text-slate-500 tabular-nums">
+                              {sessionCount} {sessionCount === 1 ? 'Schicht' : 'Schichten'}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              Atemschutzzeit
+                            </div>
+                            <div
+                              className={`font-mono text-xs font-semibold tabular-nums mt-0.5 ${
+                                entry.totalScbaSec > 0
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-500'
+                              }`}
+                            >
+                              {formatHms(entry.totalScbaSec)}
+                            </div>
+                            <div className="text-[10px] text-slate-500 tabular-nums">
+                              {scbaCount} {scbaCount === 1 ? 'AGT-Einsatz' : 'AGT-Einsätze'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {canForceLogout && (entry.clockedIn || !isMe) && (
+                          <div className="no-print flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+                            {entry.clockedIn && onClockOutUser && (
+                              <button
+                                type="button"
+                                disabled={busyLogoutId === entry.id}
+                                onClick={() => void handleClockOut(entry)}
+                                title="Dienstzeit sofort beenden und verbuchen"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-[11px] font-semibold text-slate-950 transition-colors disabled:opacity-50"
+                              >
+                                <StopCircle className="w-3 h-3" />
+                                <span>
+                                  {busyLogoutId === entry.id ? 'Beendet...' : 'Dienst beenden'}
+                                </span>
+                              </button>
+                            )}
+                            {!isMe && onForceLogoutUser && (
+                              <button
+                                type="button"
+                                disabled={busyLogoutId === entry.id}
+                                onClick={() => void handleForceLogout(entry)}
+                                title="Spieler komplett abmelden (inkl. Sitzung beenden)"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-amber-600/50 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition-colors disabled:opacity-50"
+                              >
+                                <LogOut className="w-3 h-3" />
+                                <span>Abmelden</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  };
+
+                  const hasLeadership = bfTimesOrg.leadership.length > 0;
+                  const hasAnySg =
+                    bfTimesOrg.sg1.length > 0 ||
+                    bfTimesOrg.sg2.length > 0 ||
+                    bfTimesOrg.sg3.length > 0;
+                  const hasCrew = bfTimesOrg.crew.length > 0;
+
+                  return (
+                    <div>
+                      {/* EBENE 1: Amtsleitung & Führung */}
+                      {hasLeadership && (
+                        <div className="flex flex-col items-center">
+                          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-2">
+                            Amtsleitung &amp; Administration ({bfTimesOrg.leadership.length})
+                          </div>
+                          <div
+                            className={`w-full grid gap-3 ${
+                              bfTimesOrg.leadership.length === 1
+                                ? 'max-w-sm grid-cols-1'
+                                : bfTimesOrg.leadership.length === 2
+                                ? 'max-w-2xl grid-cols-1 sm:grid-cols-2'
+                                : 'max-w-5xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                            }`}
+                          >
+                            {bfTimesOrg.leadership.map(renderDutyPersonNode)}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Verbindung Ebene 1 -> Sachgebiete */}
+                      {hasLeadership && (hasAnySg || hasCrew) && (
+                        <div className="flex justify-center" aria-hidden="true">
+                          <div className="h-6 w-px bg-slate-300 dark:bg-slate-700" />
+                        </div>
+                      )}
+
+                      {/* EBENE 2: Sachgebiete SG 1 | SG 2 | SG 3 */}
+                      {hasAnySg && (
+                        <div className="relative">
+                          <div className="hidden lg:block relative h-6" aria-hidden="true">
+                            <div className="absolute left-1/2 top-0 h-3 w-px -translate-x-1/2 bg-slate-300 dark:bg-slate-700" />
+                            <div className="absolute top-3 left-[16.6667%] right-[16.6667%] h-px bg-slate-300 dark:bg-slate-700" />
+                            <div className="absolute top-3 left-[16.6667%] h-3 w-px bg-slate-300 dark:bg-slate-700" />
+                            <div className="absolute top-3 left-1/2 h-3 w-px -translate-x-1/2 bg-slate-300 dark:bg-slate-700" />
+                            <div className="absolute top-3 right-[16.6667%] h-3 w-px bg-slate-300 dark:bg-slate-700" />
+                          </div>
+
+                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+                            {(
+                              [
+                                ['SG 1 BF · Feuerwehrschule', bfTimesOrg.sg1],
+                                ['SG 2 BF · Personal & Urkunden', bfTimesOrg.sg2],
+                                ['SG 3 BF · Rettungsdienst BF', bfTimesOrg.sg3],
+                              ] as const
+                            ).map(([branchTitle, branchEntries]) => (
+                              <div
+                                key={branchTitle}
+                                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5"
+                              >
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                                  <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                                    {branchTitle}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                    {branchEntries.length}
+                                  </span>
+                                </div>
+                                {branchEntries.length === 0 ? (
+                                  <div className="text-[11px] text-slate-400 dark:text-slate-500 py-3 text-center">
+                                    Keine Einträge
+                                  </div>
+                                ) : (
+                                  <div className="space-y-2.5">
+                                    {branchEntries.map(renderDutyPersonNode)}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Verbindung Sachgebiete -> Einsatzdienst */}
+                      {hasAnySg && hasCrew && (
+                        <div className="flex justify-center" aria-hidden="true">
+                          <div className="h-6 w-px bg-slate-300 dark:bg-slate-700" />
+                        </div>
+                      )}
+
+                      {/* EBENE 3: Einsatzdienst & Wachabteilung */}
+                      {hasCrew && (
+                        <div className="space-y-3">
+                          <div className="text-center text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Einsatzdienst &amp; Wachabteilungen ({bfTimesOrg.crew.length})
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
+                            {bfTimesOrg.crew.map(renderDutyPersonNode)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>
