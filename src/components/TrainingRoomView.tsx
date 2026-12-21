@@ -44,6 +44,8 @@ interface TrainingRoomViewProps {
   onRequireLogin?: () => void;
 }
 
+const BF_LOGO_SRC = '/assets/aistudio/ElevenLabs_Background_removal_c995a961.png';
+
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -99,6 +101,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     messages: [],
   });
   const [topicDraft, setTopicDraft] = useState('');
+  const [showPresentationOptions, setShowPresentationOptions] = useState(false);
+  const [logoLoadError, setLogoLoadError] = useState(false);
   const [isPresentingLocal, setIsPresentingLocal] = useState(false);
   const [localScreenActive, setLocalScreenActive] = useState(false);
   const [localMicActive, setLocalMicActive] = useState(false);
@@ -534,6 +538,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       const built = rebuildOutgoingStream();
       isPresentingRef.current = true;
       setIsPresentingLocal(true);
+      setShowPresentationOptions(false);
       setLocalScreenActive(built.hasVideo);
       setLocalMicActive(built.hasMic);
       setLocalMicMuted(false);
@@ -1012,6 +1017,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       }
       closeViewerPc();
       setErrorMsg(null);
+      setShowPresentationOptions(false);
       setUnreadChat(0);
       setSnapshot({
         roomId,
@@ -1242,56 +1248,85 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               }`}
             />
 
-            {/* Local Presenter: Audio-Only Stage */}
+            {/* Local Presenter: Audio-Only Stage (kein Bildschirm -> BF-Logo sichtbar) */}
             {isPresentingLocal && !localScreenActive && (
               <div className="flex flex-col items-center justify-center text-center px-6 py-8 max-w-md space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
-                  {localMicMuted ? <MicOff className="w-7 h-7 text-red-400" /> : <Mic className="w-7 h-7" />}
-                </div>
+                {!logoLoadError ? (
+                  <img
+                    src={BF_LOGO_SRC}
+                    alt="Wappen Berufsfeuerwehr Domstadt Köln"
+                    referrerPolicy="no-referrer"
+                    onError={() => setLogoLoadError(true)}
+                    className="h-24 sm:h-32 w-auto object-contain select-none drop-shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
+                    {localMicMuted ? <MicOff className="w-7 h-7 text-red-400" /> : <Mic className="w-7 h-7" />}
+                  </div>
+                )}
                 <div className="space-y-1">
                   <div className="text-base font-semibold text-white">
-                    Sprachübertragung aktiv
+                    {roomMeta.label} · Sprachrunde aktiv
                   </div>
                   <p className="text-xs text-slate-400">
-                    Alle Teilnehmer im Raum hören deinen Ton live. Du kannst jederzeit unten eine Bildschirmpräsentation zuschalten.
+                    Alle im Raum hören dich live – ohne Präsentation. Du kannst jederzeit eine Bildschirmpräsentation starten.
                   </p>
                 </div>
-                <div className="w-56 h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div className="w-52 h-1.5 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className="h-full bg-emerald-500 transition-transform duration-75 origin-left"
                     style={{ transform: `scaleX(${Math.max(0.03, micLevel / 100)})` }}
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleScreenWhileLive()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs sm:text-sm font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Monitor className="w-4 h-4" />
+                  <span>Präsentation starten</span>
+                </button>
               </div>
             )}
 
-            {/* Viewer: Audio-Only Stage (Presenter streaming mic without screen) */}
+            {/* Viewer: Audio-Only Stage (Sprecher ohne Bildschirm -> BF-Logo sichtbar) */}
             {!isPresentingLocal && activePresenter && (!hasRemoteStream || !remoteHasVideo) && (
-              <div className="flex flex-col items-center justify-center text-center px-6 py-8 max-w-md space-y-3">
-                <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
-                  {activePresenter.screenActive ? (
-                    <Monitor className="w-7 h-7" />
-                  ) : (
-                    <Volume2 className="w-7 h-7" />
-                  )}
-                </div>
+              <div className="flex flex-col items-center justify-center text-center px-6 py-8 max-w-md space-y-4">
+                {!logoLoadError ? (
+                  <img
+                    src={BF_LOGO_SRC}
+                    alt="Wappen Berufsfeuerwehr Domstadt Köln"
+                    referrerPolicy="no-referrer"
+                    onError={() => setLogoLoadError(true)}
+                    className="h-24 sm:h-32 w-auto object-contain select-none drop-shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
+                    {activePresenter.screenActive ? (
+                      <Monitor className="w-7 h-7" />
+                    ) : (
+                      <Volume2 className="w-7 h-7" />
+                    )}
+                  </div>
+                )}
                 <div className="space-y-1">
                   <div className="text-base font-semibold text-white">
                     {activePresenter.rank ? `${activePresenter.rank} ` : ''}
-                    {activePresenter.rpName} überträgt live
+                    {activePresenter.rpName}{' '}
+                    {activePresenter.screenActive ? 'überträgt live' : 'spricht im Raum'}
                   </div>
                   <p className="text-xs text-slate-400">
                     {streamStatusText ||
                       (activePresenter.screenActive
                         ? 'Bildschirmpräsentation wird geladen…'
-                        : 'Sprachvortrag aktiv (ohne Bildschirmfreigabe).')}
+                        : 'Gesprächsrunde aktiv (ohne Bildschirmpräsentation).')}
                   </p>
                 </div>
                 {!hasRemoteStream && (
                   <button
                     type="button"
                     onClick={() => sendWs({ type: 'training:watch_request' })}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Stream neu anfordern</span>
@@ -1300,78 +1335,94 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               </div>
             )}
 
-            {/* Standby State: No Broadcast Running */}
+            {/* Standby State: Berufsfeuerwehr-Logo + Button "Präsentation starten" (für alle Räume) */}
             {!isPresentingLocal && !activePresenter && (
               <div className="flex flex-col items-center justify-center text-center px-6 py-8 max-w-lg space-y-5">
-                {rpUser.isTemporary ? (
-                  <div className="space-y-2">
-                    <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
-                      <Monitor className="w-7 h-7" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-white">
-                      {roomMeta.label} · Warte auf {isTrainingCategory ? 'Ausbilder' : 'Übertragung'}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-400">
-                      Sobald jemand in diesem Raum eine Bildschirmpräsentation oder seinen Ton startet, siehst und hörst du die Live-Übertragung hier automatisch.
-                    </p>
-                  </div>
+                {!logoLoadError ? (
+                  <img
+                    src={BF_LOGO_SRC}
+                    alt="Wappen Berufsfeuerwehr Domstadt Köln"
+                    referrerPolicy="no-referrer"
+                    onError={() => setLogoLoadError(true)}
+                    className="h-28 sm:h-36 w-auto object-contain select-none drop-shadow-[0_12px_30px_rgba(0,0,0,0.6)]"
+                  />
                 ) : (
-                  <>
-                    <div className="space-y-1.5">
-                      <h3 className="text-lg font-semibold text-white">
-                        {isTrainingCategory
-                          ? `Bereit für Live-Ausbildung in ${roomMeta.label}`
-                          : `Willkommen in ${roomMeta.label}`}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-slate-400">
-                        Starte deine Bildschirmpräsentation oder deinen Mikrofon-Ton – alle Kollegen können jederzeit direkt reinseppen, zuschauen und zuhören.
-                      </p>
-                    </div>
+                  <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
+                    <Monitor className="w-7 h-7" />
+                  </div>
+                )}
 
-                    <div className="w-full max-w-md">
+                <div className="space-y-1">
+                  <h3 className="text-lg font-semibold text-white">
+                    {roomMeta.label}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-400">
+                    Berufsfeuerwehr Domstadt Köln · Offener Raum zum Quatschen &amp; Austauschen
+                  </p>
+                </div>
+
+                {!rpUser.isTemporary && (
+                  showPresentationOptions ? (
+                    <div className="w-full max-w-md space-y-3 rounded-xl border border-slate-800 bg-slate-900/90 p-4">
                       <input
                         type="text"
                         value={topicDraft}
                         onChange={(e) => setTopicDraft(e.target.value)}
                         maxLength={120}
-                        placeholder="Ausbildungsthema (optional, z. B. FwDV 7 Atemschutz)"
-                        aria-label="Ausbildungsthema"
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        placeholder="Thema (optional, z. B. FwDV 7 oder Dienstbesprechung)"
+                        aria-label="Präsentationsthema"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                       />
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!wsConnected || startingMedia}
+                          onClick={() => void startPresentation('screen_and_mic')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Monitor className="w-3.5 h-3.5" />
+                          <span>{startingMedia ? 'Startet…' : 'Bildschirm + Ton'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!wsConnected || startingMedia}
+                          onClick={() => void startPresentation('screen_only')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Monitor className="w-3.5 h-3.5" />
+                          <span>Nur Bildschirm</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowPresentationOptions(false)}
+                          className="px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                        >
+                          Abbrechen
+                        </button>
+                      </div>
                     </div>
-
+                  ) : (
                     <div className="flex flex-wrap items-center justify-center gap-2.5">
                       <button
                         type="button"
                         disabled={!wsConnected || startingMedia}
-                        onClick={() => void startPresentation('screen_and_mic')}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs sm:text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                        onClick={() => setShowPresentationOptions(true)}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-xs sm:text-sm font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
                       >
                         <Monitor className="w-4 h-4" />
-                        <span>
-                          {startingMedia ? 'Startet…' : 'Bildschirm + Ton übertragen'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!wsConnected || startingMedia}
-                        onClick={() => void startPresentation('screen_only')}
-                        className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs sm:text-sm font-medium text-slate-100 transition-colors whitespace-nowrap"
-                      >
-                        <Monitor className="w-4 h-4" />
-                        <span>Nur Bildschirm</span>
+                        <span>Präsentation starten</span>
                       </button>
                       <button
                         type="button"
                         disabled={!wsConnected || startingMedia}
                         onClick={() => void startPresentation('mic_only')}
-                        className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs sm:text-sm font-medium text-slate-100 transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs sm:text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
                       >
                         <Mic className="w-4 h-4" />
-                        <span>Nur Mikrofon</span>
+                        <span>{startingMedia ? 'Verbindet…' : 'Nur Mikrofon'}</span>
                       </button>
                     </div>
-                  </>
+                  )
                 )}
               </div>
             )}
