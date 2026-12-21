@@ -31,7 +31,7 @@ import {
 import {
   createDefaultDutySchedule,
   DUTY_WEEKDAYS,
-  getDutyShiftRows,
+  isValidDutyShiftId,
   type DutyOrg,
   type DutyScheduleAssignment,
   type DutyScheduleState,
@@ -6897,20 +6897,20 @@ async function startServer() {
         return;
       }
       const body = (req.body || {}) as Record<string, unknown>;
-      const shiftId = sanitizeOrgText(body.shiftId, 40);
+      const shiftId = sanitizeOrgText(body.shiftId, 64);
       const dayKey = sanitizeOrgText(body.dayKey, 10).toLowerCase();
-      const validShifts = new Set(getDutyShiftRows(org).map((r) => r.id));
       const validDays = new Set(DUTY_WEEKDAYS.map((d) => d.key));
-      if (!validShifts.has(shiftId) || !validDays.has(dayKey as (typeof DUTY_WEEKDAYS)[number]['key'])) {
+      if (!isValidDutyShiftId(org, shiftId) || !validDays.has(dayKey as (typeof DUTY_WEEKDAYS)[number]['key'])) {
         res.status(400).json({ error: 'Ungültige Schicht oder Wochentag.' });
         return;
       }
 
       const isAdmin = isAdminOrHigher(req.rpUser?.role);
+      const canAssignAnyName = isAdmin || org === 'bf';
       const rawName = sanitizeOrgText(body.name, 80);
-      const name = isAdmin && rawName.length >= 2 ? rawName : req.rpUser!.rpName;
-      const rank = isAdmin && typeof body.rank === 'string' ? sanitizeOrgText(body.rank, 60) : req.rpUser!.rank || '';
-      const userId = isAdmin && typeof body.userId === 'string' ? sanitizeOrgText(body.userId, 80) : req.rpUser!.id;
+      const name = canAssignAnyName && rawName.length >= 2 ? rawName : req.rpUser!.rpName;
+      const rank = canAssignAnyName && typeof body.rank === 'string' ? sanitizeOrgText(body.rank, 60) : req.rpUser!.rank || '';
+      const userId = canAssignAnyName && typeof body.userId === 'string' ? sanitizeOrgText(body.userId, 80) : req.rpUser!.id;
       const roleNote = sanitizeOrgText(body.roleNote, 80);
 
       const weekInfo = await ensureWeeklyRollover();
@@ -6919,7 +6919,7 @@ async function startServer() {
       const existingList = Array.isArray(current.cells[cellKey]) ? current.cells[cellKey] : [];
 
       if (existingList.some((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase())) {
-        res.status(409).json({ error: `${name} ist für diese Schicht bereits eingetragen.` });
+        res.status(409).json({ error: `${name} ist für diese Position bereits eingetragen.` });
         return;
       }
 
@@ -6982,7 +6982,7 @@ async function startServer() {
         (target.userId && target.userId === req.rpUser!.id) ||
         target.name.trim().toLowerCase() === req.rpUser!.rpName.trim().toLowerCase();
 
-      if (!isAdmin && !isSelf) {
+      if (!isAdmin && !isSelf && org !== 'bf') {
         res.status(403).json({ error: 'Du kannst nur deinen eigenen Dienstplaneintrag entfernen.' });
         return;
       }

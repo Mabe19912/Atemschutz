@@ -6314,6 +6314,9 @@ export default function App() {
               data={weeklyDutyData}
               loading={weeklyDutyLoading}
               squads={squads}
+              vehicles={vehicles}
+              firefighters={bfFirefighters}
+              clockedInUsers={bfClockedInUsers}
               nowMs={nowMs}
               currentUserId={rpUser?.id}
               rpUser={rpUser}

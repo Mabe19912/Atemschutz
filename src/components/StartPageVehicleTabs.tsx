@@ -63,7 +63,7 @@ const STATUS_META: Record<
   },
 };
 
-type OrganigrammSlotKey =
+export type OrganigrammSlotKey =
   | 'chef'
   | 'elw1'
   | 'hlf'
@@ -74,7 +74,7 @@ type OrganigrammSlotKey =
   | 'elw3'
   | 'other';
 
-function classifyVehicleOrganigrammSlot(v: VehicleRecord): OrganigrammSlotKey {
+export function classifyVehicleOrganigrammSlot(v: VehicleRecord): OrganigrammSlotKey {
   const combined = `${v.callsign || ''} ${v.vehicleType || ''}`
     .replace(/\s+/g, ' ')
     .trim();

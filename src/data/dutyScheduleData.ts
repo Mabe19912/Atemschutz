@@ -88,6 +88,151 @@ export const UKK_DUTY_SHIFT_ROWS: DutyShiftRowDef[] = [
   },
 ];
 
+export type BfOrgNodeAccent = 'yellow' | 'white' | 'red' | 'sky' | 'amber' | 'emerald' | 'slate';
+
+export type BfOrgVehicleSlotKey =
+  | 'chef'
+  | 'elw1'
+  | 'hlf'
+  | 'dlk'
+  | 'lf'
+  | 'gwl'
+  | 'tlf3000'
+  | 'elw3';
+
+export interface BfOrgScheduleNodeDef {
+  id: string;
+  tier: 1 | 2 | 3 | 4;
+  slotKey: BfOrgVehicleSlotKey;
+  shortCode: string;
+  label: string;
+  subtitle: string;
+  defaultMaxCrew: number;
+  accent: BfOrgNodeAccent;
+  roleSuggestions: string[];
+}
+
+export const BF_ORGANIGRAMM_NODES: BfOrgScheduleNodeDef[] = [
+  {
+    id: 'bf_org_direktion',
+    tier: 1,
+    slotKey: 'chef',
+    shortCode: 'A-Dienst',
+    label: 'Direktionsdienst',
+    subtitle: 'Auto vom Chef · Gesamtleitung & Amtsführung',
+    defaultMaxCrew: 2,
+    accent: 'yellow',
+    roleSuggestions: ['Direktionsdienst (A-Dienst)', 'Amtsleitung', 'Führungsassistent'],
+  },
+  {
+    id: 'bf_org_elw1',
+    tier: 2,
+    slotKey: 'elw1',
+    shortCode: 'ELW 1',
+    label: 'ELW 1 · Einsatzleitung',
+    subtitle: 'B-/C-Dienst · Zugführung & Führungsunterstützung',
+    defaultMaxCrew: 3,
+    accent: 'white',
+    roleSuggestions: [
+      'Einsatzleiter (B-Dienst)',
+      'Zugführer (C-Dienst)',
+      'Führungsassistent (FüAss)',
+      'Maschinist ELW',
+    ],
+  },
+  {
+    id: 'bf_org_hlf',
+    tier: 3,
+    slotKey: 'hlf',
+    shortCode: 'HLF',
+    label: 'HLF',
+    subtitle: 'Hilfeleistungslöschfahrzeug · Staffel 1/5',
+    defaultMaxCrew: 6,
+    accent: 'red',
+    roleSuggestions: [
+      'Gruppenführer (GF)',
+      'Maschinist (MA)',
+      'Angriffstruppführer (ATF)',
+      'Angriffstruppmann (ATM)',
+      'Wassertruppführer (WTF)',
+      'Wassertruppmann (WTM)',
+    ],
+  },
+  {
+    id: 'bf_org_dlk',
+    tier: 3,
+    slotKey: 'dlk',
+    shortCode: 'DLK',
+    label: 'DLK',
+    subtitle: 'Drehleiter DLK 23/12 · Trupp 1/2',
+    defaultMaxCrew: 3,
+    accent: 'sky',
+    roleSuggestions: ['Truppführer (TF)', 'Drehleitermaschinist (MA)', 'Korbmann (TM)'],
+  },
+  {
+    id: 'bf_org_lf',
+    tier: 3,
+    slotKey: 'lf',
+    shortCode: 'LF',
+    label: 'LF',
+    subtitle: 'Löschgruppenfahrzeug · Staffel 1/5',
+    defaultMaxCrew: 6,
+    accent: 'amber',
+    roleSuggestions: [
+      'Gruppenführer (GF)',
+      'Maschinist (MA)',
+      'Angriffstruppführer (ATF)',
+      'Angriffstruppmann (ATM)',
+      'Wassertruppführer (WTF)',
+      'Wassertruppmann (WTM)',
+    ],
+  },
+  {
+    id: 'bf_org_gwl',
+    tier: 4,
+    slotKey: 'gwl',
+    shortCode: 'GW-L',
+    label: 'GW-L',
+    subtitle: 'Gerätewagen Logistik · Nachschub & Technik',
+    defaultMaxCrew: 3,
+    accent: 'emerald',
+    roleSuggestions: ['Fahrzeugführer', 'Maschinist (MA)', 'Truppmann (TM)'],
+  },
+  {
+    id: 'bf_org_tlf3000',
+    tier: 4,
+    slotKey: 'tlf3000',
+    shortCode: 'TLF 3000',
+    label: 'TLF 3000',
+    subtitle: 'Tanklöschfahrzeug 3000 · Wasserförderung',
+    defaultMaxCrew: 3,
+    accent: 'emerald',
+    roleSuggestions: ['Truppführer (TF)', 'Maschinist (MA)', 'Truppmann (TM)'],
+  },
+  {
+    id: 'bf_org_elw3',
+    tier: 4,
+    slotKey: 'elw3',
+    shortCode: 'ELW 3',
+    label: 'ELW 3',
+    subtitle: 'Führungskomponente · Lage & ASÜ',
+    defaultMaxCrew: 4,
+    accent: 'slate',
+    roleSuggestions: ['Einsatzleiter', 'Führungsassistent', 'Fernmelder / Funk', 'ASÜ'],
+  },
+];
+
+export function isValidDutyShiftId(org: DutyOrg, shiftId: string): boolean {
+  const clean = shiftId.trim();
+  if (!clean) return false;
+  if (getDutyShiftRows(org).some((r) => r.id === clean)) return true;
+  if (org === 'bf') {
+    if (BF_ORGANIGRAMM_NODES.some((n) => n.id === clean)) return true;
+    if (/^bf_org_veh_[a-zA-Z0-9_-]{1,40}$/.test(clean)) return true;
+  }
+  return false;
+}
+
 export function getDutyShiftRows(org: DutyOrg): DutyShiftRowDef[] {
   return org === 'ukk' ? UKK_DUTY_SHIFT_ROWS : BF_DUTY_SHIFT_ROWS;
 }
@@ -124,7 +269,7 @@ export function createDefaultDutySchedule(org: DutyOrg, weekLabel = ''): DutySch
     notice:
       org === 'ukk'
         ? 'Getrennter UKK-Dienstplan für Klinik, Notaufnahme, Notarzt und Rettungsdienst.'
-        : 'Getrennter BF-Dienstplan für Wachabteilungen, 24h-Dienst und Führungsdienst.',
+        : 'Organigramm-Dienstplan der Berufsfeuerwehr Köln (Direktionsdienst → ELW 1 → Löschzug & Sonderfahrzeuge).',
     cells: {},
     updatedAt: '',
     updatedBy: '',
