@@ -112,6 +112,7 @@ import {
   type VehicleCrewMember,
   type VehicleRecord,
   type VehicleStatus,
+  type VehicleUpsertPayload,
 } from './components/VehiclesView';
 import { WacheinteilungView } from './components/WacheinteilungView';
 import {
@@ -261,6 +262,7 @@ type ActiveTab =
   | 'raum_quatschecke'
   | 'sg_chat'
   | 'feedback_inbox'
+  | 'admin_vehicles'
   | 'admin';
 
 type NavSection = 'einsatz' | 'verwaltung';
@@ -410,6 +412,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'create_vehicle', label: 'Kfz anlegen', icon: FolderPlus, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'create_user', label: 'Benutzer anlegen', icon: UserPlus, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', group: 'administration', adminOnly: true },
+  { key: 'admin_vehicles', label: 'Fahrzeugverwaltung', icon: Truck, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung', group: 'administration' },
 ];
 
@@ -439,6 +442,7 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_organigramm', label: 'Organigramm UKK', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_duty_times', label: 'Dienstplanung UKK', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', group: 'administration', adminOnly: true },
+  { key: 'ukk_admin_vehicles', label: 'Fahrzeugverwaltung', icon: Truck, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung', group: 'administration' },
 ];
 
@@ -3709,13 +3713,7 @@ export default function App() {
     }
   };
 
-  const handleAddVehicle = async (payload: {
-    callsign: string;
-    vehicleType: string;
-    station: string;
-    crewSize: string;
-    status: VehicleStatus;
-  }): Promise<string | null> => {
+  const handleAddVehicle = async (payload: VehicleUpsertPayload): Promise<string | null> => {
     if (!rpToken) {
       const localRecord: VehicleRecord = {
         id: safeId('veh'),
@@ -3747,13 +3745,7 @@ export default function App() {
 
   const handleUpdateVehicle = async (
     id: string,
-    payload: {
-      callsign: string;
-      vehicleType: string;
-      station: string;
-      crewSize: string;
-      status: VehicleStatus;
-    }
+    payload: VehicleUpsertPayload
   ): Promise<string | null> => {
     if (!rpToken) {
       setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, ...payload } : v)));
@@ -4086,7 +4078,7 @@ export default function App() {
 
   const selectTab = (tab: ActiveTab) => {
     if (
-      (tab === 'admin' || tab === 'create_user') &&
+      (tab === 'admin' || tab === 'admin_vehicles' || tab === 'create_user') &&
       !isAdminOrHigher(rpUser?.role)
     ) {
       return;
@@ -4142,7 +4134,7 @@ export default function App() {
   };
 
   const selectUkkTab = (tab: UkkTab) => {
-    if (tab === 'ukk_admin' && !isAdminOrHigher(rpUser?.role)) {
+    if ((tab === 'ukk_admin' || tab === 'ukk_admin_vehicles') && !isAdminOrHigher(rpUser?.role)) {
       return;
     }
     setActivePortal('ukk');
@@ -4150,7 +4142,6 @@ export default function App() {
     const matchedGroup = UKK_NAV_ITEMS.find((item) => item.key === tab)?.group;
     setOpenNavGroups((prev) => ({
       ...prev,
-      ausbildungsraeume: true,
       ...(matchedGroup ? { [matchedGroup]: true } : { ukk_bereiche: true }),
     }));
     setMobileMenuOpen(false);
@@ -4178,7 +4169,8 @@ export default function App() {
     const sgs = rpUser?.sgMemberships;
     if (!role) return;
     if (
-      ((activeTab === 'admin' || activeTab === 'create_user') && !isAdminOrHigher(role)) ||
+      ((activeTab === 'admin' || activeTab === 'admin_vehicles' || activeTab === 'create_user') &&
+        !isAdminOrHigher(role)) ||
       (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role, rpUser?.rpName)) ||
       ((activeTab === 'sg1_ablage' ||
         activeTab === 'sg1_listen' ||
@@ -4202,7 +4194,7 @@ export default function App() {
     ) {
       setActiveTab('home');
     }
-    if (ukkTab === 'ukk_admin' && !isAdminOrHigher(role)) {
+    if ((ukkTab === 'ukk_admin' || ukkTab === 'ukk_admin_vehicles') && !isAdminOrHigher(role)) {
       setUkkTab('ukk_home');
     }
   }, [rpUser?.role, rpUser?.rpName, rpSgKey, activeTab, ukkTab]);
@@ -4210,13 +4202,13 @@ export default function App() {
   useEffect(() => {
     const role = rpUser?.role;
     const sgs = rpUser?.sgMemberships;
-    const nextOpen: Partial<Record<NavGroupId, boolean>> = {
-      ausbildungsraeume: true,
-    };
+    const nextOpen: Partial<Record<NavGroupId, boolean>> = {};
     if (hasSg1Access(role, sgs)) nextOpen.sg1 = true;
     if (hasSg2Access(role, sgs)) nextOpen.sg2 = true;
     if (hasSg3Access(role, sgs)) nextOpen.sg3 = true;
-    setOpenNavGroups((prev) => ({ ...prev, ...nextOpen }));
+    if (Object.keys(nextOpen).length > 0) {
+      setOpenNavGroups((prev) => ({ ...prev, ...nextOpen }));
+    }
   }, [rpUser?.role, rpSgKey]);
 
   const togglePortal = () => {
@@ -4229,7 +4221,6 @@ export default function App() {
       setActiveTab('home');
       setOpenNavGroups((prev) => ({
         ...prev,
-        ausbildungsraeume: true,
         ...(hasSg1Access(rpUser?.role, rpUser?.sgMemberships) ? { sg1: true } : {}),
         ...(hasSg2Access(rpUser?.role, rpUser?.sgMemberships) ? { sg2: true } : {}),
         ...(hasSg3Access(rpUser?.role, rpUser?.sgMemberships) ? { sg3: true } : {}),
@@ -4771,12 +4762,17 @@ export default function App() {
           const groupItems = items.filter((item) => item.group === groupId);
           if (groupItems.length === 0) return null;
           const meta = NAV_GROUPS[groupId];
-          const isAlwaysVisibleGroup = groupId === 'ausbildungsraeume';
-          const isOpen = isAlwaysVisibleGroup ? true : Boolean(openNavGroups[groupId]);
+          const isOpen = Boolean(openNavGroups[groupId]);
           const hasActiveItem = groupItems.some((item) => item.key === currentKey);
           const hasMonitorCount =
             groupItems.some((item) => item.key === 'monitor') &&
             (openIncidents.length > 0 || activeSquads.length > 0);
+          const groupLiveRoomCount = groupItems.reduce((acc, item) => {
+            const roomId = TAB_TO_ROOM_ID[item.key];
+            if (!roomId) return acc;
+            const summary = trainingRoomSummaries.find((r) => r.roomId === roomId);
+            return acc + (summary?.isLive ? 1 : 0);
+          }, 0);
 
           return (
             <div
@@ -4791,15 +4787,9 @@ export default function App() {
             >
               <button
                 type="button"
-                onClick={() => {
-                  if (!isAlwaysVisibleGroup) toggleNavGroup(groupId);
-                }}
+                onClick={() => toggleNavGroup(groupId)}
                 aria-expanded={isOpen}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg transition-colors ${
-                  isAlwaysVisibleGroup
-                    ? 'cursor-default'
-                    : 'hover:bg-slate-100/90 dark:hover:bg-slate-800/60'
-                }`}
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg transition-colors hover:bg-slate-100/90 dark:hover:bg-slate-800/60"
               >
                 <span className="flex items-center gap-1.5 min-w-0">
                   {isOpen ? (
@@ -4831,6 +4821,14 @@ export default function App() {
                   </span>
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
+                  {groupLiveRoomCount > 0 && !isOpen && (
+                    <span
+                      title={`${groupLiveRoomCount} Live-Übertragung aktiv`}
+                      className="font-mono text-[10px] font-bold text-red-600 dark:text-red-400 tabular-nums"
+                    >
+                      LIVE
+                    </span>
+                  )}
                   {hasMonitorCount && !isOpen && (
                     <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
                       {activeSquads.length > 0 ? activeSquads.length : openIncidents.length}
@@ -5664,6 +5662,17 @@ export default function App() {
                   }}
                 />
               )}
+
+              {ukkTab === 'ukk_admin_vehicles' && rpUser && isAdminOrHigher(rpUser.role) && (
+                <VehiclesView
+                  vehicles={vehicles}
+                  loading={vehiclesLoading}
+                  adminContext
+                  onAddVehicle={handleAddVehicle}
+                  onUpdateVehicle={handleUpdateVehicle}
+                  onDeleteVehicle={handleDeleteVehicle}
+                />
+              )}
             </>
           ) : (
             <>
@@ -6185,10 +6194,12 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'vehicles' && (
+          {(activeTab === 'vehicles' ||
+            (activeTab === 'admin_vehicles' && isAdminOrHigher(rpUser?.role))) && (
             <VehiclesView
               vehicles={vehicles}
               loading={vehiclesLoading}
+              adminContext={activeTab === 'admin_vehicles'}
               onAddVehicle={handleAddVehicle}
               onUpdateVehicle={handleUpdateVehicle}
               onDeleteVehicle={handleDeleteVehicle}

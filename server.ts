@@ -1642,8 +1642,118 @@ function requireApplicantReviewAccess(req: AuthedRequest, res: Response, next: N
   next();
 }
 
-function mapVehicleRow(r: VehicleRow) {
+type VehicleGraphicModeServer = 'auto' | 'preset' | 'custom' | 'none';
+
+interface StoredVehicleDetails {
+  graphicMode?: VehicleGraphicModeServer;
+  graphicSrc?: string;
+  graphicLabel?: string;
+  category?: string;
+  chassis?: string;
+  waterTankLiters?: string;
+  equipment?: string;
+  notes?: string;
+}
+
+const VEHICLE_DETAILS_META_KEY = 'vehicle_details_map_v1';
+const ALLOWED_VEHICLE_GRAPHIC_MODES = new Set<string>(['auto', 'preset', 'custom', 'none']);
+
+function sanitizeVehicleGraphicSrc(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 600_000) return '';
+  if (trimmed.startsWith('/assets/')) return trimmed.slice(0, 512);
+  if (/^https?:\/\/[^\s"'<>]+$/i.test(trimmed)) return trimmed.slice(0, 1024);
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+async function loadVehicleDetailsMap(): Promise<Record<string, StoredVehicleDetails>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(VEHICLE_DETAILS_META_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, StoredVehicleDetails>;
+    }
+  } catch {
+    // ignore corrupted json
+  }
+  return {};
+}
+
+async function saveVehicleDetailsForId(
+  vehicleId: string,
+  patch: Partial<StoredVehicleDetails>
+): Promise<StoredVehicleDetails> {
+  const store = await ensureStore();
+  const map = await loadVehicleDetailsMap();
+  const prev = map[vehicleId] || {};
+  const next: StoredVehicleDetails = { ...prev, ...patch };
+  // Wenn Modus 'auto' oder 'none', überschüssige custom Grafik entfernen
+  if (next.graphicMode === 'auto' || next.graphicMode === 'none') {
+    next.graphicSrc = '';
+    next.graphicLabel = '';
+  }
+  map[vehicleId] = next;
+  await store.setMeta(VEHICLE_DETAILS_META_KEY, JSON.stringify(map));
+  return next;
+}
+
+async function deleteVehicleDetailsForId(vehicleId: string): Promise<void> {
+  const store = await ensureStore();
+  const map = await loadVehicleDetailsMap();
+  if (vehicleId in map) {
+    delete map[vehicleId];
+    await store.setMeta(VEHICLE_DETAILS_META_KEY, JSON.stringify(map));
+  }
+}
+
+function extractVehicleDetailsPatch(
+  body: Record<string, unknown>
+): Partial<StoredVehicleDetails> {
+  const patch: Partial<StoredVehicleDetails> = {};
+  if ('graphicMode' in body) {
+    if (typeof body.graphicMode === 'string' && ALLOWED_VEHICLE_GRAPHIC_MODES.has(body.graphicMode)) {
+      patch.graphicMode = body.graphicMode as VehicleGraphicModeServer;
+    } else {
+      patch.graphicMode = 'auto';
+    }
+  }
+  if ('graphicSrc' in body) {
+    patch.graphicSrc = sanitizeVehicleGraphicSrc(body.graphicSrc);
+  }
+  if ('graphicLabel' in body && typeof body.graphicLabel === 'string') {
+    patch.graphicLabel = body.graphicLabel.trim().slice(0, 80);
+  }
+  if ('category' in body && typeof body.category === 'string') {
+    patch.category = body.category.trim().slice(0, 48);
+  }
+  if ('chassis' in body && typeof body.chassis === 'string') {
+    patch.chassis = body.chassis.trim().slice(0, 96);
+  }
+  if ('waterTankLiters' in body && typeof body.waterTankLiters === 'string') {
+    patch.waterTankLiters = body.waterTankLiters.trim().slice(0, 64);
+  }
+  if ('equipment' in body && typeof body.equipment === 'string') {
+    patch.equipment = body.equipment.trim().slice(0, 400);
+  }
+  if ('notes' in body && typeof body.notes === 'string') {
+    patch.notes = body.notes.trim().slice(0, 500);
+  }
+  return patch;
+}
+
+function mapVehicleRow(
+  r: VehicleRow,
+  detailsMap: Record<string, StoredVehicleDetails> = {}
+) {
   const crew = parseCrewJson(r.crewJson);
+  const details = detailsMap[r.id] || {};
   return {
     id: r.id,
     callsign: r.callsign,
@@ -1654,6 +1764,14 @@ function mapVehicleRow(r: VehicleRow) {
     status: normalizeVehicleStatus(r.status),
     crew,
     createdAt: r.createdAt,
+    graphicMode: details.graphicMode || 'auto',
+    graphicSrc: details.graphicSrc || '',
+    graphicLabel: details.graphicLabel || '',
+    category: details.category || '',
+    chassis: details.chassis || '',
+    waterTankLiters: details.waterTankLiters || '',
+    equipment: details.equipment || '',
+    notes: details.notes || '',
   };
 }
 
@@ -1706,7 +1824,11 @@ function mapDispatchAlarmRow(r: DispatchAlarmRow) {
 
 async function listAllVehicles() {
   const store = await ensureStore();
-  return (await store.listVehicles()).map(mapVehicleRow);
+  const [rows, detailsMap] = await Promise.all([
+    store.listVehicles(),
+    loadVehicleDetailsMap(),
+  ]);
+  return rows.map((r) => mapVehicleRow(r, detailsMap));
 }
 
 async function listAllFirefighters() {
@@ -2943,19 +3065,27 @@ async function startServer() {
         createdAt,
       });
 
+      const detailsPatch = extractVehicleDetailsPatch(body);
+      const savedDetails =
+        Object.keys(detailsPatch).length > 0
+          ? await saveVehicleDetailsForId(id, detailsPatch)
+          : {};
+
       broadcastEvent({ type: 'vehicles:updated' });
       res.status(201).json({
-        vehicle: {
-          id,
-          callsign,
-          vehicleType,
-          station,
-          crewSize,
-          maxCrew: parseMaxCrew(crewSize),
-          status,
-          crew: [],
-          createdAt,
-        },
+        vehicle: mapVehicleRow(
+          {
+            id,
+            callsign,
+            vehicleType,
+            station,
+            crewSize,
+            status,
+            crewJson: '[]',
+            createdAt,
+          },
+          { [id]: savedDetails }
+        ),
       });
     } catch (error) {
       if (isUniqueViolationError(error)) {
@@ -3001,9 +3131,16 @@ async function startServer() {
           : normalizeVehicleStatus(existing.status);
 
       await store.updateVehicle(targetId, { callsign, vehicleType, station, crewSize, status });
+      const detailsPatch = extractVehicleDetailsPatch(body);
+      if (Object.keys(detailsPatch).length > 0) {
+        await saveVehicleDetailsForId(targetId, detailsPatch);
+      }
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await store.getVehicleById(targetId))!;
-      res.json({ vehicle: mapVehicleRow(updated) });
+      const [updated, detailsMap] = await Promise.all([
+        store.getVehicleById(targetId),
+        loadVehicleDetailsMap(),
+      ]);
+      res.json({ vehicle: mapVehicleRow(updated!, detailsMap) });
     } catch (error) {
       console.error('Update vehicle error:', error);
       res.status(500).json({ error: 'Fahrzeug konnte nicht aktualisiert werden.' });
@@ -3050,8 +3187,12 @@ async function startServer() {
 
       await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await store.getVehicleById(targetId))!;
-      res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
+      const [updated, vehiclesList] = await Promise.all([
+        store.getVehicleById(targetId),
+        listAllVehicles(),
+      ]);
+      const detailsMap = await loadVehicleDetailsMap();
+      res.json({ vehicle: mapVehicleRow(updated!, detailsMap), vehicles: vehiclesList });
     } catch (error) {
       console.error('Vehicle join error:', error);
       res.status(500).json({ error: 'Aufsitzen fehlgeschlagen.' });
@@ -3076,8 +3217,12 @@ async function startServer() {
 
       await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await store.getVehicleById(targetId))!;
-      res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
+      const [updated, vehiclesList, detailsMap] = await Promise.all([
+        store.getVehicleById(targetId),
+        listAllVehicles(),
+        loadVehicleDetailsMap(),
+      ]);
+      res.json({ vehicle: mapVehicleRow(updated!, detailsMap), vehicles: vehiclesList });
     } catch (error) {
       console.error('Vehicle leave error:', error);
       res.status(500).json({ error: 'Absitzen fehlgeschlagen.' });
@@ -3140,8 +3285,12 @@ async function startServer() {
 
       await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await store.getVehicleById(targetId))!;
-      res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
+      const [updated, vehiclesList, detailsMap] = await Promise.all([
+        store.getVehicleById(targetId),
+        listAllVehicles(),
+        loadVehicleDetailsMap(),
+      ]);
+      res.json({ vehicle: mapVehicleRow(updated!, detailsMap), vehicles: vehiclesList });
     } catch (error) {
       console.error('Vehicle assign error:', error);
       res.status(500).json({ error: 'Zuweisung fehlgeschlagen.' });
@@ -3162,8 +3311,12 @@ async function startServer() {
       const crew = parseCrewJson(target.crewJson).filter((m) => m.id !== memberId);
       await store.updateVehicle(targetId, { crewJson: JSON.stringify(crew) });
       broadcastEvent({ type: 'vehicles:updated' });
-      const updated = (await store.getVehicleById(targetId))!;
-      res.json({ vehicle: mapVehicleRow(updated), vehicles: await listAllVehicles() });
+      const [updated, vehiclesList, detailsMap] = await Promise.all([
+        store.getVehicleById(targetId),
+        listAllVehicles(),
+        loadVehicleDetailsMap(),
+      ]);
+      res.json({ vehicle: mapVehicleRow(updated!, detailsMap), vehicles: vehiclesList });
     } catch (error) {
       console.error('Vehicle remove crew error:', error);
       res.status(500).json({ error: 'Entfernen fehlgeschlagen.' });
@@ -3179,6 +3332,7 @@ async function startServer() {
         res.status(404).json({ error: 'Fahrzeug nicht gefunden.' });
         return;
       }
+      await deleteVehicleDetailsForId(targetId);
       broadcastEvent({ type: 'vehicles:updated' });
       res.json({ ok: true });
     } catch (error) {

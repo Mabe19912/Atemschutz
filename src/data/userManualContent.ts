@@ -782,6 +782,10 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'Benutzerkonten, Rollen (SG 1–3 BF, Admin, Superadmin) und aktive Schichten verwalten.',
     manualChapterId: 'admin-rollen',
   },
+  admin_vehicles: {
+    summary: 'Administrative Fahrzeugverwaltung: Fahrzeuggrafiken (Vorlagen & Upload), Wache, Besatzung, Status, Modell & Beladung pflegen.',
+    manualChapterId: 'wache-fahrzeuge',
+  },
   feedback_inbox: {
     summary: 'Eingegangenes Kollegen-Feedback gesammelt prüfen (Inhaber-Zugang).',
     manualChapterId: 'admin-rollen',
@@ -850,6 +854,10 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
   ukk_admin: {
     summary: 'Benutzerkonten, Rollen und laufende Dienstzeiten zentral verwalten.',
     manualChapterId: 'admin-rollen',
+  },
+  ukk_admin_vehicles: {
+    summary: 'Administrative Fahrzeugverwaltung: Fahrzeuggrafiken, Wache, Besatzung, Status, Modell & Beladung zentral bearbeiten.',
+    manualChapterId: 'wache-fahrzeuge',
   },
   ukk_feedback_inbox: {
     summary: 'Eingegangenes Feedback der Kollegen zentral prüfen (Inhaber-Zugang).',

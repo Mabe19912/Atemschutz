@@ -272,7 +272,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                     </span>
                   </div>
 
-                  {/* Fahrzeuggrafik (nur bei passendem Fahrzeugtyp; nicht übereinstimmende bleiben frei) */}
+                  {/* Fahrzeuggrafik (manuell konfiguriert oder automatisch erkannt) */}
                   {vehicleGraphic && (
                     <div className="relative h-24 sm:h-28 w-full rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-gradient-to-b from-slate-100/80 via-white/75 to-slate-200/55 dark:from-slate-900/90 dark:via-slate-900/65 dark:to-slate-950/90 px-3 py-2 flex items-center justify-center overflow-hidden">
                       <div
@@ -282,6 +282,7 @@ export const StartPageVehicleTabs: React.FC<StartPageVehicleTabsProps> = ({
                       <img
                         src={vehicleGraphic.src}
                         alt={`${v.callsign} – ${vehicleGraphic.label}`}
+                        referrerPolicy="no-referrer"
                         loading="lazy"
                         decoding="async"
                         className="relative z-10 max-h-full max-w-full w-auto object-contain select-none drop-shadow-[0_3px_6px_rgba(15,23,42,0.22)] dark:drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)] transition-transform duration-200 group-hover:scale-[1.03]"
