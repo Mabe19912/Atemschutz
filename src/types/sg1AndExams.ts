@@ -1,6 +1,6 @@
 export type UserRole = 'owner' | 'superadmin' | 'admin' | 'sg1' | 'sg2' | 'sg3' | 'user';
 
-export const MAX_SUPERADMINS = 2;
+export const MAX_SUPERADMINS = 5;
 
 export interface UserRoleOption {
   value: UserRole;
@@ -44,7 +44,7 @@ export const USER_ROLE_OPTIONS: UserRoleOption[] = [
     value: 'superadmin',
     label: 'Superadmin',
     shortLabel: 'Superadmin',
-    description: 'Vollzugriff auf alle Bereiche inkl. Prüfungsablage & Ernennung von Administratoren (max. 2)',
+    description: 'Vollzugriff auf alle Bereiche inkl. Prüfungsablage & Ernennung von Administratoren (max. 5)',
   },
   {
     value: 'owner',
@@ -306,6 +306,44 @@ export function createDefaultSg1Repository(): Sg1RepositoryState {
     items: [],
     updatedAt: now,
   };
+}
+
+// ============================================================
+// SG 1 BF · Bearbeitbare Listen (Google Drive Link-Import + In-App-Editor)
+// ============================================================
+
+export type Sg1ListSourceType = 'sheets' | 'docs' | 'drive_file' | 'manual';
+
+export const SG1_LIST_CATEGORIES = [
+  'Lehrgangsliste',
+  'Anwesenheitsliste',
+  'Ausbildungsstand',
+  'Prüfungsliste',
+  'Inventar & Material',
+  'Sonstiges',
+] as const;
+
+export interface Sg1ListRecord {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  driveUrl: string;
+  driveSourceType: Sg1ListSourceType;
+  columns: string[];
+  rows: string[][];
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  updatedById: string;
+  updatedByName: string;
+  updatedAt: string;
+  lastSyncedFromDriveAt?: string;
+}
+
+export interface Sg1ListsState {
+  lists: Sg1ListRecord[];
+  updatedAt: string;
 }
 
 // ============================================================

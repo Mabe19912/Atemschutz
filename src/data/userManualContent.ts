@@ -62,13 +62,15 @@ export const MANUAL_CATEGORIES: Array<{ id: ManualCategoryId; label: string }> =
 
 export function canRoleUseManualAccess(
   role: unknown,
-  accessCheck?: ManualFeatureEntry['accessCheck']
+  accessCheck?: ManualFeatureEntry['accessCheck'],
+  sgMemberships?: readonly ('sg1' | 'sg2' | 'sg3')[] | null,
+  rpName?: string | null
 ): boolean {
   if (!accessCheck || accessCheck === 'all') return true;
-  if (accessCheck === 'sg1') return hasSg1Access(role);
-  if (accessCheck === 'sg2') return hasSg2Access(role);
+  if (accessCheck === 'sg1') return hasSg1Access(role, sgMemberships);
+  if (accessCheck === 'sg2') return hasSg2Access(role, sgMemberships);
   if (accessCheck === 'admin') return isAdminOrHigher(role);
-  if (accessCheck === 'owner_superadmin') return hasExamArchiveAccess(role);
+  if (accessCheck === 'owner_superadmin') return hasExamArchiveAccess(role, rpName);
   return true;
 }
 
@@ -131,7 +133,7 @@ export const ROLE_MATRIX_ROWS: RoleMatrixRow[] = [
   },
   {
     role: 'superadmin',
-    label: 'Superadmin (max. 2)',
+    label: 'Superadmin (max. 5)',
     summary: 'Erweiterte Gesamtleitung inkl. Prüfungsablage & Admin-Ernennung.',
     highlights: [
       'Alle Administrator-Rechte',
@@ -606,7 +608,7 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
         steps: [
           'Lege neue Kollegen über „Benutzer anlegen“ direkt mit Name, Dienstgrad, Organisation (BF/UKK) und Rolle an.',
           'Ändere Rollen oder beende aktive Schichten zentral in der „Benutzerverwaltung“.',
-          'Hinweis: Nur Inhaber & Superadmin (max. 2) können Administratoren ernennen.',
+          'Hinweis: Nur Inhaber & Superadmin (max. 5) können Administratoren ernennen.',
         ],
         accessCheck: 'admin',
         jumpTarget: { portal: 'bf', tab: 'admin', label: 'Benutzerverwaltung öffnen' },
@@ -702,6 +704,10 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
   },
   sg1_ablage: {
     summary: 'Geschützte Dateiablage SG 1 BF für Ausbildungs-PDFs, Prüfungsbögen und Google-Links.',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  sg1_listen: {
+    summary: 'SG 1 BF Listen: Google-Drive- und Tabellen-Links importieren und Zeilen/Spalten direkt in der App bearbeiten.',
     manualChapterId: 'sg1-pruefungen',
   },
   sg1_ticker: {

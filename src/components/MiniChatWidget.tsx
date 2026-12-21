@@ -42,6 +42,7 @@ interface MiniChatWidgetProps {
       | 'duty_schedule:updated'
       | 'asu_state:updated'
       | 'sg1_files:updated'
+      | 'sg1_lists:updated'
       | 'sg1_ticker:updated'
       | 'sg_todos:updated'
       | 'exams:updated'
@@ -199,6 +200,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             payload.type === 'duty_schedule:updated' ||
             payload.type === 'asu_state:updated' ||
             payload.type === 'sg1_files:updated' ||
+            payload.type === 'sg1_lists:updated' ||
             payload.type === 'sg1_ticker:updated' ||
             payload.type === 'sg_todos:updated' ||
             payload.type === 'exams:updated' ||

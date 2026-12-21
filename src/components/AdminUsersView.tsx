@@ -24,10 +24,12 @@ import {
   canManageAdminRoles,
   getAssignableRoleOptions,
   getRoleTier,
+  getSgMembershipLabel,
   getUserRoleLabel,
   isAdminOrHigher,
   MAX_SUPERADMINS,
   normalizeUserRole,
+  type SgMembership,
   type UserRole,
 } from '../types/sg1AndExams';
 import { EditRpUserModal } from './EditRpUserModal';
@@ -38,6 +40,8 @@ interface AdminUserRow extends RpUser {
   org: UserOrg;
   createdAt: string;
   deletedAt?: string;
+  effectiveRole?: UserRole;
+  explicitSgMemberships?: SgMembership[];
 }
 
 interface AdminUsersViewProps {
@@ -87,6 +91,13 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const errorBannerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (error && errorBannerRef.current) {
+      errorBannerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
 
   const loadUsers = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -434,13 +445,33 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         },
         body: JSON.stringify({ role: nextRole }),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        effectiveRole?: UserRole;
+        sgMemberships?: SgMembership[];
+        explicitSgMemberships?: SgMembership[];
+      };
       if (!res.ok) {
         setError(data.error || 'Rolle konnte nicht geändert werden.');
         return;
       }
       setUsers((prev) =>
-        prev.map((u) => (u.id === target.id ? { ...u, role: nextRole } : u))
+        prev.map((u) =>
+          u.id === target.id
+            ? {
+                ...u,
+                role: nextRole,
+                effectiveRole: data.effectiveRole || nextRole,
+                sgMemberships: Array.isArray(data.sgMemberships)
+                  ? data.sgMemberships
+                  : u.sgMemberships,
+                explicitSgMemberships: Array.isArray(data.explicitSgMemberships)
+                  ? data.explicitSgMemberships
+                  : u.explicitSgMemberships,
+              }
+            : u
+        )
       );
       setNotice(`Rolle von „${target.rpName}“ auf ${getUserRoleLabel(nextRole)} geändert.`);
       onUsersChanged?.();
@@ -576,7 +607,10 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-xs text-red-800 dark:text-red-200">
+        <div
+          ref={errorBannerRef}
+          className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-xs text-red-800 dark:text-red-200"
+        >
           {error}
         </div>
       )}
@@ -1008,25 +1042,46 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
-                            normalizedTargetRole === 'owner'
-                              ? 'bg-amber-400/20 text-amber-800 dark:text-amber-200 border border-amber-400/50 font-semibold'
-                              : normalizedTargetRole === 'superadmin'
-                              ? 'bg-violet-500/20 text-violet-800 dark:text-violet-200 border border-violet-500/45 font-semibold'
-                              : normalizedTargetRole === 'admin'
-                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
-                              : normalizedTargetRole === 'sg1'
-                              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
-                              : normalizedTargetRole === 'sg2'
-                              ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30'
-                              : normalizedTargetRole === 'sg3'
-                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                          }`}
-                        >
-                          {getUserRoleLabel(u.role)}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                              normalizedTargetRole === 'owner'
+                                ? 'bg-amber-400/20 text-amber-800 dark:text-amber-200 border border-amber-400/50 font-semibold'
+                                : normalizedTargetRole === 'superadmin'
+                                ? 'bg-violet-500/20 text-violet-800 dark:text-violet-200 border border-violet-500/45 font-semibold'
+                                : normalizedTargetRole === 'admin'
+                                ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
+                                : normalizedTargetRole === 'sg1'
+                                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
+                                : normalizedTargetRole === 'sg2'
+                                ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30'
+                                : normalizedTargetRole === 'sg3'
+                                ? 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {getUserRoleLabel(u.role)}
+                          </span>
+                          {!isAdminOrHigher(normalizedTargetRole) &&
+                            Array.isArray(u.sgMemberships) &&
+                            u.sgMemberships
+                              .filter((sg) => sg !== normalizedTargetRole)
+                              .map((sg) => (
+                                <span
+                                  key={sg}
+                                  title="Aktive Sachgebiets-Freigabe (Organigramm / Personalstamm / Benutzerverwaltung)"
+                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                                    sg === 'sg1'
+                                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
+                                      : sg === 'sg2'
+                                      ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30'
+                                      : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/30'
+                                  }`}
+                                >
+                                  +{getSgMembershipLabel(sg)}
+                                </span>
+                              ))}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-400">
                         {new Date(u.createdAt).toLocaleDateString('de-DE')}

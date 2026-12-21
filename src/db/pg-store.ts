@@ -46,6 +46,20 @@ export class PgStore implements AppStore {
       await this.setMeta('cleanup_schuhmann_v1', '1');
     }
 
+    // One-time promotion of Miguael (Miguael / Migueal / Miguel Ritter) to Superadmin
+    const miguaelPromoFlag = await this.getMeta('promote_miguael_superadmin_v1');
+    if (!miguaelPromoFlag) {
+      await db
+        .update(users)
+        .set({ role: 'superadmin', deletedAt: '' })
+        .where(
+          sql`LOWER(${users.rpName}) LIKE '%miguael%'
+            OR LOWER(${users.rpName}) LIKE '%migueal%'
+            OR (LOWER(${users.rpName}) LIKE '%miguel%' AND LOWER(${users.rpName}) LIKE '%ritter%')`
+        );
+      await this.setMeta('promote_miguael_superadmin_v1', '1');
+    }
+
     // 2. Safety net: if active users exist and none is owner/superadmin/admin, promote earliest active user
     const activeAdmins = await db
       .select({ id: users.id })

@@ -85,6 +85,9 @@ import {
   type OwnerBroadcastMessage,
   type Sg1FileItem,
   type Sg1Folder,
+  type Sg1ListRecord,
+  type Sg1ListSourceType,
+  type Sg1ListsState,
   type Sg1RepositoryState,
   type Sg1TickerCategory,
   type Sg1TickerEntry,
@@ -98,6 +101,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const ROOT_DIR = import.meta.dirname;
 const SG1_FILES_DIR = path.resolve(ROOT_DIR, 'server-assets', 'sg1-files');
 const SG1_REPO_META_KEY = 'sg1_file_repository';
+const SG1_LISTS_META_KEY = 'sg1_lists_v1';
 const SG1_TICKER_META_KEY = 'sg1_ticker_state';
 const OWNER_BROADCAST_META_KEY = 'owner_live_broadcast';
 const OWNER_BROADCAST_DURATION_MS = 60_000;
@@ -106,6 +110,7 @@ const EXAMS_SUBMISSIONS_META_KEY = 'bf_exams_submissions';
 const EXAM_ARCHIVE_META_KEY = 'bf_exam_archive_entries';
 const SG_TODOS_META_KEY = 'bf_sg_todos_v1';
 const FIREFIGHTER_SACHGEBIETE_META_KEY = 'firefighter_sachgebiete_v1';
+const USER_SG_MEMBERSHIPS_META_KEY = 'user_sg_memberships_v1';
 const SERVER_BOOT_VERSION = `v_${Date.now().toString(36)}`;
 
 type UserOrg = 'bf' | 'ukk';
@@ -315,6 +320,7 @@ function isTemporaryAllowedApiRequest(method: string, pathStr: string): boolean 
   if (m === 'GET' && pathStr === '/api/exams') return true;
   if (m === 'GET' && pathStr === '/api/exams/my-submissions') return true;
   if (m === 'POST' && /^\/api\/exams\/[^/]+\/submit$/.test(pathStr)) return true;
+  if (m === 'GET' && pathStr === '/api/training-rooms') return true;
   return false;
 }
 
@@ -512,20 +518,72 @@ async function deleteFirefighterOrg(ffId: string): Promise<void> {
 
 function parseSachgebiet(raw: unknown): '' | SgMembership {
   if (typeof raw !== 'string') return '';
-  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, '');
-  if (cleaned === 'sg1' || cleaned === 'sg1bf' || cleaned === 'sachgebiet1') return 'sg1';
-  if (cleaned === 'sg2' || cleaned === 'sg2bf' || cleaned === 'sachgebiet2') return 'sg2';
-  if (cleaned === 'sg3' || cleaned === 'sg3bf' || cleaned === 'sachgebiet3') return 'sg3';
+  const cleaned = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (cleaned === 'sg1' || cleaned === 'sg1bf' || cleaned === 'sachgebiet1' || cleaned === 'sachgebiet1bf') {
+    return 'sg1';
+  }
+  if (cleaned === 'sg2' || cleaned === 'sg2bf' || cleaned === 'sachgebiet2' || cleaned === 'sachgebiet2bf') {
+    return 'sg2';
+  }
+  if (cleaned === 'sg3' || cleaned === 'sg3bf' || cleaned === 'sachgebiet3' || cleaned === 'sachgebiet3bf') {
+    return 'sg3';
+  }
   return '';
+}
+
+function parseSgMembershipsList(raw: unknown): SgMembership[] {
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<SgMembership>();
+  for (const item of raw) {
+    const parsed = parseSachgebiet(item);
+    if (parsed) set.add(parsed);
+  }
+  return Array.from(set).sort() as SgMembership[];
 }
 
 function detectSgMembershipsFromText(text: string | undefined | null): SgMembership[] {
   if (!text) return [];
-  const found: SgMembership[] = [];
-  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*1\b/i.test(text)) found.push('sg1');
-  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*2\b/i.test(text)) found.push('sg2');
-  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*3\b/i.test(text)) found.push('sg3');
-  return found;
+  const found = new Set<SgMembership>();
+  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*1\b/i.test(text) || /\bfeuerwehrschule\b/i.test(text)) {
+    found.add('sg1');
+  }
+  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*2\b/i.test(text)) {
+    found.add('sg2');
+  }
+  if (/\b(?:sg|sachgebiet)\s*[-_:]?\s*3\b/i.test(text)) {
+    found.add('sg3');
+  }
+  return Array.from(found);
+}
+
+async function loadUserSgMembershipsMap(): Promise<Record<string, SgMembership[]>> {
+  const store = await ensureStore();
+  const raw = await store.getMeta(USER_SG_MEMBERSHIPS_META_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, SgMembership[]> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const list = parseSgMembershipsList(v);
+      if (list.length > 0) out[k] = list;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function saveUserSgMemberships(userId: string, sgs: SgMembership[]): Promise<void> {
+  const store = await ensureStore();
+  const current = await loadUserSgMembershipsMap();
+  const cleaned = parseSgMembershipsList(sgs);
+  if (cleaned.length > 0) {
+    current[userId] = cleaned;
+  } else {
+    delete current[userId];
+  }
+  await store.setMeta(USER_SG_MEMBERSHIPS_META_KEY, JSON.stringify(current));
 }
 
 async function loadFirefighterSachgebiete(): Promise<Record<string, SgMembership>> {
@@ -588,6 +646,65 @@ function invalidateOrganigrammSg1Cache(): void {
 
 function normalizeOrgPersonName(name: string): string {
   return (name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+const RANK_OR_TITLE_PREFIX_RE =
+  /^(?:(?:prof\.?|dr\.?|med\.?|dipl\.?[-\s]?ing\.?|lbd|bd|obr|br|bref|boar|bar|ba|boi|bi|hbm|obm|bm|bma|hfm|ofm|fm|notsan|rs|ra|na|lna|orgl|sba|stv\.?|stellv\.?|ltd\.?|leitender|branddirektor|oberbrandrat|brandrat|brandreferendar|brandoberamtsrat|brandamtsrat|brandamtmann|brandoberinspektor|brandinspektor|hauptbrandmeister|oberbrandmeister|brandmeisteranwärter|brandmeister|hauptfeuerwehrmann|oberfeuerwehrmann|feuerwehrmann|notfallsanitäter|rettungssanitäter|notarzt)\s+)+/i;
+
+function foldGermanAscii(input: string): string {
+  return input
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractPersonNameMatchKeys(raw: string): string[] {
+  const base = normalizeOrgPersonName(raw);
+  if (base.length < 2 || base === 'aktuell unbesetzt' || base === 'unbesetzt') return [];
+
+  const keys = new Set<string>();
+  const addVariant = (candidate: string) => {
+    const clean = candidate.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (clean.length < 2 || clean === 'aktuell unbesetzt' || clean === 'unbesetzt') return;
+    keys.add(clean);
+    const noParens = clean
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/\|.*$/, ' ')
+      .replace(/\s+-\s+.*$/, ' ')
+      .replace(/\b(?:dnr\.?|dienstnummer|#)\s*[a-z0-9-]+/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (noParens.length >= 2) {
+      keys.add(noParens);
+      const strippedRank = noParens.replace(RANK_OR_TITLE_PREFIX_RE, '').trim();
+      if (strippedRank.length >= 2) {
+        keys.add(strippedRank);
+        const folded = foldGermanAscii(strippedRank);
+        if (folded.length >= 2) keys.add(folded);
+      }
+      const foldedNoParens = foldGermanAscii(noParens);
+      if (foldedNoParens.length >= 2) keys.add(foldedNoParens);
+    }
+  };
+
+  addVariant(base);
+  // Support multi-person Organigramm slots like "Max Mustermann / Anna Beispiel" or "Max, Anna"
+  const parts = base.split(/\s*(?:\/|,|;|&|\n|\bund\b)\s*/i);
+  if (parts.length > 1) {
+    for (const part of parts) {
+      if (part.trim().length >= 3) {
+        addVariant(part);
+      }
+    }
+  }
+  return Array.from(keys);
 }
 
 function upgradeLegacySgLabel(text: string): string {
@@ -810,9 +927,11 @@ async function loadDutySchedule(org: DutyOrg, defaultWeekLabel = ''): Promise<Du
   return defaults;
 }
 
-async function resolveAssignedSgMemberships(rpName: string): Promise<SgMembership[]> {
-  const normalizedTarget = normalizeOrgPersonName(rpName);
-  if (normalizedTarget.length < 2) return [];
+async function resolveAssignedSgMemberships(
+  rpName: string,
+  userId?: string
+): Promise<SgMembership[]> {
+  const targetKeys = extractPersonNameMatchKeys(rpName);
   if (!sgMembershipsCache) {
     const store = await ensureStore();
     const [org, firefighters, ffSachgebiete] = await Promise.all([
@@ -822,25 +941,41 @@ async function resolveAssignedSgMemberships(rpName: string): Promise<SgMembershi
     ]);
     const membershipSets = new Map<string, Set<SgMembership>>();
     const addSg = (personName: string, sg: SgMembership) => {
-      const n = normalizeOrgPersonName(personName);
-      if (n.length < 2 || n === 'aktuell unbesetzt') return;
-      let set = membershipSets.get(n);
-      if (!set) {
-        set = new Set<SgMembership>();
-        membershipSets.set(n, set);
+      const keys = extractPersonNameMatchKeys(personName);
+      for (const k of keys) {
+        let set = membershipSets.get(k);
+        if (!set) {
+          set = new Set<SgMembership>();
+          membershipSets.set(k, set);
+        }
+        set.add(sg);
       }
-      set.add(sg);
+    };
+
+    const extractSlotExtraText = (slot: {
+      roleTitle?: string;
+      contact?: { notes?: string; customFields?: Array<{ label?: string; value?: string }> };
+    }): string => {
+      const parts: string[] = [slot.roleTitle || '', slot.contact?.notes || ''];
+      if (Array.isArray(slot.contact?.customFields)) {
+        for (const cf of slot.contact.customFields) {
+          parts.push(cf.label || '', cf.value || '');
+        }
+      }
+      return parts.join(' ');
     };
 
     // 1. Organigramm: Sachgebiete (departments) & Hierarchie-Positionen mit SG-Zuordnung
     for (const dept of org.departments) {
       const deptSgs = new Set<SgMembership>();
       const idNorm = (dept.id || '').toLowerCase();
-      const codeNorm = (dept.code || '').replace(/\s+/g, '').toUpperCase();
+      const codeNorm = (dept.code || '').replace(/[\s_-]+/g, '').toUpperCase();
       if (idNorm === 'sg_1' || codeNorm === 'SG1' || codeNorm === 'SG1BF') deptSgs.add('sg1');
       if (idNorm === 'sg_2' || codeNorm === 'SG2' || codeNorm === 'SG2BF') deptSgs.add('sg2');
       if (idNorm === 'sg_3' || codeNorm === 'SG3' || codeNorm === 'SG3BF') deptSgs.add('sg3');
-      for (const s of detectSgMembershipsFromText(`${dept.code || ''} ${dept.title || ''}`)) {
+      for (const s of detectSgMembershipsFromText(
+        `${dept.code || ''} ${dept.title || ''} ${dept.description || ''}`
+      )) {
         deptSgs.add(s);
       }
       for (const s of dept.slots || []) {
@@ -848,15 +983,19 @@ async function resolveAssignedSgMemberships(rpName: string): Promise<SgMembershi
         for (const sg of deptSgs) {
           addSg(s.name, sg);
         }
-        for (const sg of detectSgMembershipsFromText(s.roleTitle)) {
+        for (const sg of detectSgMembershipsFromText(extractSlotExtraText(s))) {
           addSg(s.name, sg);
         }
       }
     }
     for (const lvl of org.hierarchyLevels) {
+      const lvlSgs = detectSgMembershipsFromText(`${lvl.title || ''} ${lvl.subtitle || ''}`);
       for (const s of lvl.slots || []) {
         if (s.vacant) continue;
-        for (const sg of detectSgMembershipsFromText(s.roleTitle)) {
+        for (const sg of lvlSgs) {
+          addSg(s.name, sg);
+        }
+        for (const sg of detectSgMembershipsFromText(extractSlotExtraText(s))) {
           addSg(s.name, sg);
         }
       }
@@ -879,22 +1018,39 @@ async function resolveAssignedSgMemberships(rpName: string): Promise<SgMembershi
     }
     sgMembershipsCache = built;
   }
-  return sgMembershipsCache.get(normalizedTarget) ?? [];
+
+  const combined = new Set<SgMembership>();
+  for (const key of targetKeys) {
+    const matched = sgMembershipsCache.get(key);
+    if (matched) {
+      for (const sg of matched) combined.add(sg);
+    }
+  }
+  if (userId) {
+    const userSgMap = await loadUserSgMembershipsMap();
+    const explicit = userSgMap[userId];
+    if (explicit) {
+      for (const sg of explicit) combined.add(sg);
+    }
+  }
+  return Array.from(combined).sort() as SgMembership[];
 }
 
 /**
  * Resolves effective role and all SG memberships for runtime permissions.
  * - Preserves higher/specific roles (owner, superadmin, admin, sg1, sg2, sg3).
- * - Collects all SG 1–3 memberships from storedRole, BF Organigramm, angelegte Mitarbeiter (Personal),
- *   and explicit SG mentions in station/rank so every SG employee receives all matching SG permissions in real time.
+ * - Collects all SG 1–3 memberships from storedRole, explicit user SG memberships, BF Organigramm,
+ *   angelegte Mitarbeiter (Personal), and explicit SG mentions in station/rank so every SG employee
+ *   receives all matching SG permissions in real time without needing admin.
  */
 async function resolveEffectiveUserAccess(
   rpName: string,
   storedRole: UserRole,
-  extraInfoText = ''
+  extraInfoText = '',
+  userId?: string
 ): Promise<{ effectiveRole: UserRole; sgMemberships: SgMembership[] }> {
   const baseRole = resolveDesignatedRole(rpName, normalizeRole(storedRole));
-  const assignedSgs = await resolveAssignedSgMemberships(rpName);
+  const assignedSgs = await resolveAssignedSgMemberships(rpName, userId);
   const sgSet = new Set<SgMembership>(assignedSgs);
   if (baseRole === 'sg1' || baseRole === 'sg2' || baseRole === 'sg3') {
     sgSet.add(baseRole);
@@ -1242,7 +1398,12 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       : undefined;
     const resolvedAccess = isTemporary
       ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
-      : await resolveEffectiveUserAccess(row.rpName, storedRole, `${row.station || ''} ${row.rank || ''}`);
+      : await resolveEffectiveUserAccess(
+          row.rpName,
+          storedRole,
+          `${row.station || ''} ${row.rank || ''}`,
+          row.id
+        );
 
     return {
       id: row.id,
@@ -1295,7 +1456,8 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
       : await resolveEffectiveUserAccess(
           existingByUid.rpName,
           storedRole,
-          `${existingByUid.station || ''} ${existingByUid.rank || ''}`
+          `${existingByUid.station || ''} ${existingByUid.rank || ''}`,
+          existingByUid.id
         );
     return {
       id: existingByUid.id,
@@ -1344,7 +1506,8 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   const resolvedAccess = await resolveEffectiveUserAccess(
     row.rpName,
     normalizeRole(row.role),
-    `${row.station || ''} ${row.rank || ''}`
+    `${row.station || ''} ${row.rank || ''}`,
+    row.id
   );
   const [userOrgs, serviceNumbers] = await Promise.all([
     loadUserOrgs(),
@@ -1822,7 +1985,7 @@ async function startServer() {
 
       const resolvedAccess = isTemporary
         ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
-        : await resolveEffectiveUserAccess(rpName, role, `${station || ''} ${rank || ''}`);
+        : await resolveEffectiveUserAccess(rpName, role, `${station || ''} ${rank || ''}`, id);
 
       res.status(201).json({
         token,
@@ -1914,7 +2077,8 @@ async function startServer() {
         : await resolveEffectiveUserAccess(
             row.rpName,
             storedRole,
-            `${row.station || ''} ${row.rank || ''}`
+            `${row.station || ''} ${row.rank || ''}`,
+            row.id
           );
 
       const secret = await getSessionSecret();
@@ -3022,7 +3186,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/firefighters/:id', requireRpAuth, requireRpAdmin, async (req: AuthedRequest, res: Response) => {
+  app.put('/api/firefighters/:id', requireRpAuth, requireRpAdminOrSg1OrSg2, async (req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
@@ -3336,24 +3500,38 @@ async function startServer() {
   app.get('/api/admin/users', requireRpAuth, requireRpAdmin, async (_req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
-      const [rows, userOrgs, userRdProfiles, serviceNumbers, tempMap] = await Promise.all([
+      const [rows, userOrgs, userRdProfiles, serviceNumbers, tempMap, explicitSgMap] = await Promise.all([
         store.listAllUsersOrderedByCreated(),
         loadUserOrgs(),
         loadRdProfileMap(USER_RD_PROFILES_META_KEY),
         loadUserServiceNumbers(),
         loadTemporaryAccountsMap(),
+        loadUserSgMembershipsMap(),
       ]);
-      const mapRow = (r: UserRow) => {
+      const mapRow = async (r: UserRow) => {
         const rd = userRdProfiles[r.id];
+        const isTemp = Boolean(tempMap[r.id]);
+        const storedRole = isTemp ? ('user' as UserRole) : normalizeRole(r.role);
+        const resolved = isTemp
+          ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
+          : await resolveEffectiveUserAccess(
+              r.rpName,
+              storedRole,
+              `${r.station || ''} ${r.rank || ''}`,
+              r.id
+            );
         return {
           id: r.id,
           rpName: r.rpName,
           serviceNumber: serviceNumbers[r.id] || '',
           rank: r.rank,
           station: r.station,
-          role: tempMap[r.id] ? ('user' as UserRole) : normalizeRole(r.role),
+          role: storedRole,
+          effectiveRole: resolved.effectiveRole,
+          sgMemberships: resolved.sgMemberships,
+          explicitSgMemberships: isTemp ? [] : explicitSgMap[r.id] || [],
           org: normalizeUserOrg(userOrgs[r.id]),
-          isTemporary: Boolean(tempMap[r.id]),
+          isTemporary: isTemp,
           clockedIn: Boolean(r.clockedIn),
           clockedInAt: r.clockedInAt || '',
           createdAt: r.createdAt,
@@ -3364,9 +3542,13 @@ async function startServer() {
           lastRdTrainingDate: rd?.lastRdTrainingDate || '',
         };
       };
+      const [activeUsers, deletedUsers] = await Promise.all([
+        Promise.all(rows.filter((r) => !r.deletedAt).map(mapRow)),
+        Promise.all(rows.filter((r) => Boolean(r.deletedAt)).map(mapRow)),
+      ]);
       res.json({
-        users: rows.filter((r) => !r.deletedAt).map(mapRow),
-        deletedUsers: rows.filter((r) => Boolean(r.deletedAt)).map(mapRow),
+        users: activeUsers,
+        deletedUsers,
       });
     } catch (error) {
       console.error('Admin users error:', error);
@@ -3430,6 +3612,8 @@ async function startServer() {
       const rpNameLower = rpName.toLowerCase();
       const existing = await store.getUserByRpNameLower(rpNameLower);
 
+      const requestedSgs = isTemporary ? [] : parseSgMembershipsList(body.sgMemberships);
+
       if (existing) {
         if (existing.deletedAt) {
           const existingRole = normalizeRole(existing.role);
@@ -3454,10 +3638,15 @@ async function startServer() {
           await saveUserOrg(existing.id, org);
           await saveUserServiceNumber(existing.id, serviceNumber);
           await setUserTemporaryFlag(existing.id, isTemporary);
+          await saveUserSgMemberships(existing.id, requestedSgs);
           const restoredRd = sanitizeRdProfileFromPayload(body);
           if (restoredRd) {
             await saveRdProfile(USER_RD_PROFILES_META_KEY, existing.id, restoredRd);
           }
+          invalidateOrganigrammSg1Cache();
+          const resolvedRestored = isTemporary
+            ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
+            : await resolveEffectiveUserAccess(rpName, role, `${station} ${rank}`, existing.id);
           broadcastEvent({ type: 'users:updated' });
           res.status(201).json({
             user: {
@@ -3467,6 +3656,9 @@ async function startServer() {
               rank,
               station,
               role,
+              effectiveRole: resolvedRestored.effectiveRole,
+              sgMemberships: resolvedRestored.sgMemberships,
+              explicitSgMemberships: requestedSgs,
               org,
               isTemporary,
               clockedIn: false,
@@ -3510,11 +3702,18 @@ async function startServer() {
       if (isTemporary) {
         await setUserTemporaryFlag(id, true);
       }
+      if (requestedSgs.length > 0) {
+        await saveUserSgMemberships(id, requestedSgs);
+      }
       const createdRd = sanitizeRdProfileFromPayload(body);
       if (createdRd) {
         await saveRdProfile(USER_RD_PROFILES_META_KEY, id, createdRd);
       }
 
+      invalidateOrganigrammSg1Cache();
+      const resolvedCreated = isTemporary
+        ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
+        : await resolveEffectiveUserAccess(rpName, role, `${station} ${rank}`, id);
       broadcastEvent({ type: 'users:updated' });
       res.status(201).json({
         user: {
@@ -3524,6 +3723,9 @@ async function startServer() {
           rank,
           station,
           role,
+          effectiveRole: resolvedCreated.effectiveRole,
+          sgMemberships: resolvedCreated.sgMemberships,
+          explicitSgMemberships: requestedSgs,
           org,
           isTemporary,
           clockedIn: false,
@@ -3698,6 +3900,12 @@ async function startServer() {
       await saveUserOrg(targetId, nextOrg);
       await saveUserServiceNumber(targetId, nextServiceNumber);
       await setUserTemporaryFlag(targetId, nextIsTemporary);
+      if (body.sgMemberships !== undefined) {
+        await saveUserSgMemberships(
+          targetId,
+          nextIsTemporary ? [] : parseSgMembershipsList(body.sgMemberships)
+        );
+      }
 
       const existingUserRdMap = await loadRdProfileMap(USER_RD_PROFILES_META_KEY);
       const savedRd =
@@ -3707,6 +3915,13 @@ async function startServer() {
         await saveRdProfile(USER_RD_PROFILES_META_KEY, targetId, savedRd!);
       }
 
+      invalidateOrganigrammSg1Cache();
+      const [explicitSgMap, resolvedUpdated] = await Promise.all([
+        loadUserSgMembershipsMap(),
+        nextIsTemporary
+          ? Promise.resolve({ effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] })
+          : resolveEffectiveUserAccess(nextRpName, nextRole, `${nextStation} ${nextRank}`, targetId),
+      ]);
       broadcastEvent({ type: 'users:updated' });
 
       res.json({
@@ -3718,6 +3933,9 @@ async function startServer() {
           rank: nextRank,
           station: nextStation,
           role: nextRole,
+          effectiveRole: resolvedUpdated.effectiveRole,
+          sgMemberships: resolvedUpdated.sgMemberships,
+          explicitSgMemberships: nextIsTemporary ? [] : explicitSgMap[targetId] || [],
           org: nextOrg,
           isTemporary: nextIsTemporary,
           clockedIn: Boolean(target.clockedIn),
@@ -3812,8 +4030,21 @@ async function startServer() {
 
       const nextRole = resolveDesignatedRole(target.rpName, requestedRole);
       await store.updateUser(targetId, { role: nextRole });
+      invalidateOrganigrammSg1Cache();
+      const resolvedAfterRole = await resolveEffectiveUserAccess(
+        target.rpName,
+        nextRole,
+        `${target.station || ''} ${target.rank || ''}`,
+        targetId
+      );
       broadcastEvent({ type: 'users:updated' });
-      res.json({ ok: true, id: targetId, role: nextRole });
+      res.json({
+        ok: true,
+        id: targetId,
+        role: nextRole,
+        effectiveRole: resolvedAfterRole.effectiveRole,
+        sgMemberships: resolvedAfterRole.sgMemberships,
+      });
     } catch (error) {
       console.error('Admin toggle role error:', error);
       res.status(500).json({ error: 'Rolle konnte nicht geändert werden.' });
@@ -6001,6 +6232,7 @@ async function startServer() {
         await store.setMeta('bf_organigramm', JSON.stringify(updated));
         invalidateOrganigrammSg1Cache();
         broadcastEvent({ type: 'organigramm:updated' });
+        broadcastEvent({ type: 'users:updated' });
         res.json({ organigramm: updated });
       } catch (error) {
         console.error('Organigramm full update error:', error);
@@ -6110,6 +6342,7 @@ async function startServer() {
         await store.setMeta('bf_organigramm', JSON.stringify(updated));
         invalidateOrganigrammSg1Cache();
         broadcastEvent({ type: 'organigramm:updated' });
+        broadcastEvent({ type: 'users:updated' });
         res.json({ organigramm: updated });
       } catch (error) {
         console.error('Organigramm update error:', error);
@@ -6133,6 +6366,7 @@ async function startServer() {
         await store.setMeta('bf_organigramm', JSON.stringify(defaults));
         invalidateOrganigrammSg1Cache();
         broadcastEvent({ type: 'organigramm:updated' });
+        broadcastEvent({ type: 'users:updated' });
         res.json({ organigramm: defaults });
       } catch (error) {
         console.error('Organigramm reset error:', error);
@@ -7202,6 +7436,7 @@ async function startServer() {
     rank: string;
     role: string;
     sgMemberships: string[];
+    isTemporary: boolean;
     org: 'bf' | 'ukk';
     roomId: TrainingRoomId | null;
     isPresenting: boolean;
@@ -7357,12 +7592,8 @@ async function startServer() {
     broadcastTrainingRoomsSummary();
   };
 
-  app.get('/api/training-rooms', requireRpAuth, (req: AuthedRequest, res: Response) => {
+  app.get('/api/training-rooms', requireRpAuth, (_req: AuthedRequest, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (req.rpUser?.isTemporary) {
-      res.json({ rooms: [] });
-      return;
-    }
     res.json({ rooms: getTrainingRoomsSummary() });
   });
 
@@ -7492,6 +7723,732 @@ async function startServer() {
       } catch (error) {
         console.error('SG1 ticker delete error:', error);
         res.status(500).json({ error: 'SG 1 Update konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
+  // ============================================================
+  // SG 1 BF · Bearbeitbare Listen (Google Drive Link-Import + In-App-Editor)
+  // ============================================================
+
+  const SG1_LISTS_MAX_COUNT = 100;
+  const SG1_LISTS_MAX_COLS = 40;
+  const SG1_LISTS_MAX_ROWS = 1000;
+  const SG1_LISTS_MAX_CELL_LEN = 1000;
+  const SG1_DRIVE_MAX_BYTES = 2 * 1024 * 1024;
+
+  const sanitizeSg1ListTable = (
+    rawColumns: unknown,
+    rawRows: unknown
+  ): { columns: string[]; rows: string[][] } => {
+    let columns = Array.isArray(rawColumns)
+      ? rawColumns
+          .slice(0, SG1_LISTS_MAX_COLS)
+          .map((c, idx) => {
+            const s = typeof c === 'string' ? c.replace(/\r?\n/g, ' ').trim().slice(0, 120) : '';
+            return s || `Spalte ${idx + 1}`;
+          })
+      : [];
+
+    const parsedRows: string[][] = Array.isArray(rawRows)
+      ? rawRows.slice(0, SG1_LISTS_MAX_ROWS).map((row) =>
+          Array.isArray(row)
+            ? row
+                .slice(0, SG1_LISTS_MAX_COLS)
+                .map((cell) =>
+                  typeof cell === 'string'
+                    ? cell.slice(0, SG1_LISTS_MAX_CELL_LEN)
+                    : cell === null || cell === undefined
+                    ? ''
+                    : String(cell).slice(0, SG1_LISTS_MAX_CELL_LEN)
+                )
+            : []
+        )
+      : [];
+
+    const maxRowWidth = parsedRows.reduce((max, r) => Math.max(max, r.length), 0);
+    const colCount = Math.min(
+      SG1_LISTS_MAX_COLS,
+      Math.max(1, columns.length, maxRowWidth)
+    );
+    while (columns.length < colCount) {
+      columns.push(`Spalte ${columns.length + 1}`);
+    }
+    columns = columns.slice(0, colCount);
+
+    const rows = parsedRows.map((r) => {
+      const normalized = r.slice(0, colCount);
+      while (normalized.length < colCount) normalized.push('');
+      return normalized;
+    });
+
+    return { columns, rows };
+  };
+
+  interface ParsedGoogleDriveLink {
+    normalizedUrl: string;
+    sourceType: Sg1ListSourceType;
+    fileId: string;
+    gid?: string;
+    exportUrls: string[];
+  }
+
+  const ALLOWED_DRIVE_INPUT_HOSTS = new Set([
+    'docs.google.com',
+    'drive.google.com',
+    'sheets.google.com',
+  ]);
+
+  const isAllowedGoogleRedirectHost = (hostname: string): boolean => {
+    const h = hostname.toLowerCase();
+    return (
+      h === 'docs.google.com' ||
+      h === 'drive.google.com' ||
+      h === 'sheets.google.com' ||
+      h === 'drive.usercontent.google.com' ||
+      h.endsWith('.googleusercontent.com')
+    );
+  };
+
+  const parseGoogleDriveLink = (rawUrl: string): ParsedGoogleDriveLink | null => {
+    const trimmed = rawUrl.trim().slice(0, 1000);
+    if (!trimmed) return null;
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_DRIVE_INPUT_HOSTS.has(host)) return null;
+
+    const pathname = parsed.pathname;
+    const idPattern = /^[A-Za-z0-9_-]{10,120}$/;
+    const gidRaw =
+      parsed.searchParams.get('gid') ||
+      (parsed.hash.match(/gid=(\d{1,20})/)?.[1] ?? '');
+    const gid = /^\d{1,20}$/.test(gidRaw) ? gidRaw : undefined;
+
+    // 1) Google Sheets: https://docs.google.com/spreadsheets/d/{ID}/...
+    const sheetMatch = pathname.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{10,120})/);
+    if (sheetMatch && idPattern.test(sheetMatch[1])) {
+      const fileId = sheetMatch[1];
+      const exportUrl = gid
+        ? `https://docs.google.com/spreadsheets/d/${fileId}/export?format=csv&gid=${gid}`
+        : `https://docs.google.com/spreadsheets/d/${fileId}/export?format=csv`;
+      return {
+        normalizedUrl: `https://docs.google.com/spreadsheets/d/${fileId}/edit${gid ? `#gid=${gid}` : ''}`,
+        sourceType: 'sheets',
+        fileId,
+        gid,
+        exportUrls: [exportUrl],
+      };
+    }
+
+    // 2) Google Docs: https://docs.google.com/document/d/{ID}/...
+    const docMatch = pathname.match(/\/document\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{10,120})/);
+    if (docMatch && idPattern.test(docMatch[1])) {
+      const fileId = docMatch[1];
+      return {
+        normalizedUrl: `https://docs.google.com/document/d/${fileId}/edit`,
+        sourceType: 'docs',
+        fileId,
+        exportUrls: [`https://docs.google.com/document/d/${fileId}/export?format=txt`],
+      };
+    }
+
+    // 3) Generic Google Drive link: /file/d/{ID}/... or ?id={ID}
+    const fileMatch = pathname.match(/\/file\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{10,120})/);
+    const queryId = parsed.searchParams.get('id') || '';
+    const fileId =
+      (fileMatch && idPattern.test(fileMatch[1]) ? fileMatch[1] : '') ||
+      (idPattern.test(queryId) ? queryId : '');
+    if (fileId) {
+      return {
+        normalizedUrl: `https://drive.google.com/file/d/${fileId}/view`,
+        sourceType: 'drive_file',
+        fileId,
+        exportUrls: [
+          `https://docs.google.com/spreadsheets/d/${fileId}/export?format=csv`,
+          `https://drive.google.com/uc?export=download&id=${fileId}`,
+        ],
+      };
+    }
+
+    return null;
+  };
+
+  const parseDelimitedTableText = (
+    rawText: string,
+    sourceType: Sg1ListSourceType
+  ): { columns: string[]; rows: string[][] } | null => {
+    const cleaned = rawText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const trimmed = cleaned.trim();
+    if (!trimmed) return null;
+
+    if (sourceType === 'docs') {
+      const lines = trimmed
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      if (lines.length === 0) return null;
+      const sample = lines[0];
+      const delimiter = sample.includes('\t')
+        ? '\t'
+        : sample.includes(';')
+        ? ';'
+        : sample.includes('|')
+        ? '|'
+        : null;
+      if (delimiter) {
+        const splitLines = lines.map((l) => l.split(delimiter).map((c) => c.trim()));
+        return sanitizeSg1ListTable(splitLines[0], splitLines.slice(1));
+      }
+      return sanitizeSg1ListTable(
+        ['Eintrag', 'Status', 'Notiz'],
+        lines.map((l) => [l.replace(/^[-*•]\s+/, ''), '', ''])
+      );
+    }
+
+    // Detect delimiter on first non-empty line outside quotes
+    const firstLine = trimmed.split('\n')[0] || '';
+    let tabs = 0;
+    let semis = 0;
+    let commas = 0;
+    let inQ = false;
+    for (let i = 0; i < firstLine.length; i += 1) {
+      const ch = firstLine[i];
+      if (ch === '"') inQ = !inQ;
+      else if (!inQ) {
+        if (ch === '\t') tabs += 1;
+        else if (ch === ';') semis += 1;
+        else if (ch === ',') commas += 1;
+      }
+    }
+    const delimiter =
+      tabs > commas && tabs >= semis ? '\t' : semis > commas ? ';' : ',';
+
+    // RFC-4180 CSV/TSV parser supporting quoted fields and newlines
+    const matrix: string[][] = [];
+    let currentRow: string[] = [];
+    let currentCell = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < cleaned.length; i += 1) {
+      const ch = cleaned[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (cleaned[i + 1] === '"') {
+            currentCell += '"';
+            i += 1;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          currentCell += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === delimiter) {
+        currentRow.push(currentCell.trim());
+        currentCell = '';
+      } else if (ch === '\n') {
+        currentRow.push(currentCell.trim());
+        if (currentRow.some((cell) => cell.length > 0)) {
+          matrix.push(currentRow);
+        }
+        currentRow = [];
+        currentCell = '';
+        if (matrix.length >= SG1_LISTS_MAX_ROWS + 1) break;
+      } else {
+        currentCell += ch;
+      }
+    }
+    if (currentCell.length > 0 || currentRow.length > 0) {
+      currentRow.push(currentCell.trim());
+      if (currentRow.some((cell) => cell.length > 0)) {
+        matrix.push(currentRow);
+      }
+    }
+
+    if (matrix.length === 0) return null;
+    if (matrix.length === 1) {
+      return sanitizeSg1ListTable(matrix[0], [matrix[0].map(() => '')]);
+    }
+    return sanitizeSg1ListTable(matrix[0], matrix.slice(1));
+  };
+
+  const fetchGoogleDriveTableSafe = async (
+    parsedLink: ParsedGoogleDriveLink
+  ): Promise<{
+    ok: boolean;
+    columns?: string[];
+    rows?: string[][];
+    warning?: string;
+  }> => {
+    for (const startUrl of parsedLink.exportUrls) {
+      let currentUrl = startUrl;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10_000);
+      try {
+        let finalRes: globalThis.Response | null = null;
+        for (let hops = 0; hops < 5; hops += 1) {
+          const checked = new URL(currentUrl);
+          if (checked.protocol !== 'https:' || !isAllowedGoogleRedirectHost(checked.hostname)) {
+            finalRes = null;
+            break;
+          }
+          const res = await fetch(checked.toString(), {
+            method: 'GET',
+            redirect: 'manual',
+            signal: controller.signal,
+            headers: {
+              'User-Agent': 'BF-Koeln-SG1-ListImporter/1.0',
+              Accept: 'text/csv, text/plain, */*;q=0.5',
+            },
+          });
+          if (res.status >= 300 && res.status < 400) {
+            const loc = res.headers.get('location');
+            if (!loc) {
+              finalRes = null;
+              break;
+            }
+            const nextUrl = new URL(loc, checked);
+            if (nextUrl.protocol !== 'https:' || !isAllowedGoogleRedirectHost(nextUrl.hostname)) {
+              finalRes = null;
+              break;
+            }
+            currentUrl = nextUrl.toString();
+            continue;
+          }
+          finalRes = res;
+          break;
+        }
+
+        if (!finalRes || !finalRes.ok) {
+          continue;
+        }
+
+        const contentType = (finalRes.headers.get('content-type') || '').toLowerCase();
+        const arrayBuf = await finalRes.arrayBuffer();
+        if (arrayBuf.byteLength > SG1_DRIVE_MAX_BYTES) {
+          return {
+            ok: false,
+            warning:
+              'Die Google-Drive-Datei ist größer als 2 MB. Bitte verkleinere die Tabelle oder füge die Zeilen per Zwischenablage ein.',
+          };
+        }
+        const text = new TextDecoder('utf-8').decode(arrayBuf);
+        const headSample = text.slice(0, 600).toLowerCase();
+        if (
+          contentType.includes('text/html') ||
+          headSample.includes('<!doctype html') ||
+          headSample.includes('<html') ||
+          headSample.includes('accounts.google.com')
+        ) {
+          continue;
+        }
+
+        const parsedTable = parseDelimitedTableText(text, parsedLink.sourceType);
+        if (parsedTable) {
+          return {
+            ok: true,
+            columns: parsedTable.columns,
+            rows: parsedTable.rows,
+          };
+        }
+      } catch {
+        // Try next export candidate or return helpful warning below
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    return {
+      ok: false,
+      warning:
+        'Der Google-Drive-Link wurde gespeichert, konnte aber nicht automatisch ausgelesen werden (vermutlich nicht auf „Jeder, der über den Link verfügt – Betrachter“ freigegeben). Du kannst die Freigabe in Drive setzen und auf „Aus Drive neu laden“ klicken oder die Tabelle direkt aus Google Sheets kopieren (Strg+C) und hier einfügen.',
+    };
+  };
+
+  let sg1ListsWriteQueue: Promise<void> = Promise.resolve();
+  const withSg1ListsLock = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const prev = sg1ListsWriteQueue;
+    let release!: () => void;
+    sg1ListsWriteQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
+  const loadSg1ListsState = async (): Promise<Sg1ListsState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(SG1_LISTS_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<Sg1ListsState>;
+        if (parsed && Array.isArray(parsed.lists)) {
+          return {
+            lists: parsed.lists.filter(
+              (item): item is Sg1ListRecord =>
+                Boolean(item && typeof item.id === 'string' && typeof item.title === 'string')
+            ),
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+          };
+        }
+      } catch {
+        // ignore corrupted JSON
+      }
+    }
+    return { lists: [], updatedAt: '' };
+  };
+
+  const saveSg1ListsState = async (state: Sg1ListsState) => {
+    const store = await ensureStore();
+    state.lists = state.lists
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, SG1_LISTS_MAX_COUNT);
+    state.updatedAt = new Date().toISOString();
+    await store.setMeta(SG1_LISTS_META_KEY, JSON.stringify(state));
+    broadcastEvent({ type: 'sg1_lists:updated' });
+  };
+
+  app.get(
+    '/api/sg1-lists',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        res.setHeader('Cache-Control', 'no-store');
+        const state = await loadSg1ListsState();
+        res.json(state);
+      } catch (error) {
+        console.error('SG1 lists load error:', error);
+        res.status(500).json({ error: 'SG 1 Listen konnten nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/sg1-lists',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const title =
+          typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+        const description =
+          typeof body.description === 'string'
+            ? body.description.trim().slice(0, 400)
+            : '';
+        const category =
+          typeof body.category === 'string' && body.category.trim()
+            ? body.category.trim().slice(0, 60)
+            : 'Lehrgangsliste';
+        const rawDriveUrl = typeof body.driveUrl === 'string' ? body.driveUrl.trim() : '';
+        const rawPastedText = typeof body.pastedText === 'string' ? body.pastedText : '';
+
+        if (title.length < 2) {
+          res.status(400).json({ error: 'Bitte gib einen Listennamen mit mindestens 2 Zeichen ein.' });
+          return;
+        }
+
+        let normalizedDriveUrl = '';
+        let driveSourceType: Sg1ListSourceType = 'manual';
+        let columns: string[] = ['Name', 'Dienstgrad', 'Status', 'Bemerkung'];
+        let rows: string[][] = [['', '', '', '']];
+        let importStatus: 'imported' | 'warning' | 'manual' = 'manual';
+        let importWarning: string | undefined;
+        let lastSyncedFromDriveAt: string | undefined;
+
+        if (rawDriveUrl) {
+          const parsedLink = parseGoogleDriveLink(rawDriveUrl);
+          if (!parsedLink) {
+            res.status(400).json({
+              error:
+                'Bitte gib einen gültigen HTTPS-Link von Google Drive, Google Tabellen (Sheets) oder Google Docs ein.',
+            });
+            return;
+          }
+          normalizedDriveUrl = parsedLink.normalizedUrl;
+          driveSourceType = parsedLink.sourceType;
+
+          if (!rawPastedText.trim()) {
+            const fetched = await fetchGoogleDriveTableSafe(parsedLink);
+            if (fetched.ok && fetched.columns && fetched.rows) {
+              columns = fetched.columns;
+              rows = fetched.rows;
+              importStatus = 'imported';
+              lastSyncedFromDriveAt = new Date().toISOString();
+            } else {
+              importStatus = 'warning';
+              importWarning = fetched.warning;
+            }
+          }
+        }
+
+        if (rawPastedText.trim()) {
+          const parsedPaste = parseDelimitedTableText(rawPastedText, 'sheets');
+          if (parsedPaste) {
+            columns = parsedPaste.columns;
+            rows = parsedPaste.rows;
+            importStatus = 'imported';
+          }
+        } else if (Array.isArray(body.columns) || Array.isArray(body.rows)) {
+          const sanitized = sanitizeSg1ListTable(body.columns, body.rows);
+          columns = sanitized.columns;
+          rows = sanitized.rows;
+        }
+
+        const nowIso = new Date().toISOString();
+        const actor = req.rpUser!;
+        const created = await withSg1ListsLock(async () => {
+          const state = await loadSg1ListsState();
+          if (state.lists.length >= SG1_LISTS_MAX_COUNT) {
+            throw new Error('MAX_LISTS_REACHED');
+          }
+          const record: Sg1ListRecord = {
+            id: `sg1_list_${crypto.randomBytes(6).toString('hex')}`,
+            title,
+            description,
+            category,
+            driveUrl: normalizedDriveUrl,
+            driveSourceType,
+            columns,
+            rows,
+            createdById: actor.id,
+            createdByName: actor.rpName,
+            createdAt: nowIso,
+            updatedById: actor.id,
+            updatedByName: actor.rpName,
+            updatedAt: nowIso,
+            lastSyncedFromDriveAt,
+          };
+          state.lists.unshift(record);
+          await saveSg1ListsState(state);
+          return { record, state };
+        });
+
+        res.status(201).json({
+          list: created.record,
+          lists: created.state.lists,
+          updatedAt: created.state.updatedAt,
+          importStatus,
+          importWarning,
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'MAX_LISTS_REACHED') {
+          res.status(400).json({ error: `Maximale Listenanzahl erreicht (${SG1_LISTS_MAX_COUNT}).` });
+          return;
+        }
+        console.error('SG1 list create error:', error);
+        res.status(500).json({ error: 'SG 1 Liste konnte nicht angelegt werden.' });
+      }
+    }
+  );
+
+  app.put(
+    '/api/sg1-lists/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const listId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const actor = req.rpUser!;
+
+        const result = await withSg1ListsLock(async () => {
+          const state = await loadSg1ListsState();
+          const idx = state.lists.findIndex((item) => item.id === listId);
+          if (idx === -1) return null;
+
+          const existing = state.lists[idx];
+          const nextTitle =
+            typeof body.title === 'string' && body.title.trim().length >= 2
+              ? body.title.replace(/\s+/g, ' ').trim().slice(0, 120)
+              : existing.title;
+          const nextDescription =
+            typeof body.description === 'string'
+              ? body.description.trim().slice(0, 400)
+              : existing.description;
+          const nextCategory =
+            typeof body.category === 'string' && body.category.trim()
+              ? body.category.trim().slice(0, 60)
+              : existing.category;
+
+          let nextDriveUrl = existing.driveUrl;
+          let nextDriveSourceType = existing.driveSourceType;
+          if (typeof body.driveUrl === 'string') {
+            const rawDrive = body.driveUrl.trim();
+            if (!rawDrive) {
+              nextDriveUrl = '';
+              nextDriveSourceType = 'manual';
+            } else {
+              const parsedLink = parseGoogleDriveLink(rawDrive);
+              if (!parsedLink) {
+                throw new Error('INVALID_DRIVE_URL');
+              }
+              nextDriveUrl = parsedLink.normalizedUrl;
+              nextDriveSourceType = parsedLink.sourceType;
+            }
+          }
+
+          const sanitizedTable =
+            body.columns !== undefined || body.rows !== undefined
+              ? sanitizeSg1ListTable(
+                  body.columns ?? existing.columns,
+                  body.rows ?? existing.rows
+                )
+              : { columns: existing.columns, rows: existing.rows };
+
+          const updated: Sg1ListRecord = {
+            ...existing,
+            title: nextTitle,
+            description: nextDescription,
+            category: nextCategory,
+            driveUrl: nextDriveUrl,
+            driveSourceType: nextDriveSourceType,
+            columns: sanitizedTable.columns,
+            rows: sanitizedTable.rows,
+            updatedById: actor.id,
+            updatedByName: actor.rpName,
+            updatedAt: new Date().toISOString(),
+          };
+          state.lists[idx] = updated;
+          await saveSg1ListsState(state);
+          return { updated, state };
+        });
+
+        if (!result) {
+          res.status(404).json({ error: 'Liste nicht gefunden.' });
+          return;
+        }
+        res.json({
+          list: result.updated,
+          lists: result.state.lists,
+          updatedAt: result.state.updatedAt,
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'INVALID_DRIVE_URL') {
+          res.status(400).json({
+            error:
+              'Ungültiger Google-Drive-Link. Bitte verwende einen HTTPS-Link von Google Drive, Google Tabellen oder Google Docs.',
+          });
+          return;
+        }
+        console.error('SG1 list update error:', error);
+        res.status(500).json({ error: 'Liste konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/sg1-lists/:id/sync-drive',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const listId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const actor = req.rpUser!;
+
+        const stateBefore = await loadSg1ListsState();
+        const existing = stateBefore.lists.find((item) => item.id === listId);
+        if (!existing) {
+          res.status(404).json({ error: 'Liste nicht gefunden.' });
+          return;
+        }
+
+        const rawDriveUrl =
+          typeof body.driveUrl === 'string' && body.driveUrl.trim()
+            ? body.driveUrl.trim()
+            : existing.driveUrl;
+        const parsedLink = parseGoogleDriveLink(rawDriveUrl);
+        if (!parsedLink) {
+          res.status(400).json({
+            error:
+              'Kein gültiger Google-Drive-, Google-Tabellen- oder Google-Docs-Link vorhanden.',
+          });
+          return;
+        }
+
+        const fetched = await fetchGoogleDriveTableSafe(parsedLink);
+        if (!fetched.ok || !fetched.columns || !fetched.rows) {
+          res.status(422).json({
+            error:
+              fetched.warning ||
+              'Die Daten konnten nicht aus Google Drive geladen werden.',
+          });
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const result = await withSg1ListsLock(async () => {
+          const state = await loadSg1ListsState();
+          const idx = state.lists.findIndex((item) => item.id === listId);
+          if (idx === -1) return null;
+          const updated: Sg1ListRecord = {
+            ...state.lists[idx],
+            driveUrl: parsedLink.normalizedUrl,
+            driveSourceType: parsedLink.sourceType,
+            columns: fetched.columns!,
+            rows: fetched.rows!,
+            updatedById: actor.id,
+            updatedByName: actor.rpName,
+            updatedAt: nowIso,
+            lastSyncedFromDriveAt: nowIso,
+          };
+          state.lists[idx] = updated;
+          await saveSg1ListsState(state);
+          return { updated, state };
+        });
+
+        if (!result) {
+          res.status(404).json({ error: 'Liste nicht gefunden.' });
+          return;
+        }
+        res.json({
+          list: result.updated,
+          lists: result.state.lists,
+          updatedAt: result.state.updatedAt,
+        });
+      } catch (error) {
+        console.error('SG1 list drive sync error:', error);
+        res.status(500).json({ error: 'Synchronisation mit Google Drive fehlgeschlagen.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/sg1-lists/:id',
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const listId = String(req.params.id || '').trim();
+        const result = await withSg1ListsLock(async () => {
+          const state = await loadSg1ListsState();
+          const idx = state.lists.findIndex((item) => item.id === listId);
+          if (idx === -1) return null;
+          state.lists.splice(idx, 1);
+          await saveSg1ListsState(state);
+          return state;
+        });
+        if (!result) {
+          res.status(404).json({ error: 'Liste nicht gefunden.' });
+          return;
+        }
+        res.json({ ok: true, lists: result.lists, updatedAt: result.updatedAt });
+      } catch (error) {
+        console.error('SG1 list delete error:', error);
+        res.status(500).json({ error: 'Liste konnte nicht gelöscht werden.' });
       }
     }
   );
@@ -9595,11 +10552,8 @@ async function startServer() {
         if (parsed.type === 'auth') {
           const token = typeof parsed.token === 'string' ? parsed.token.trim() : '';
           const authedUser = await resolveUserFromToken(token).catch(() => null);
-          if (!authedUser || authedUser.isTemporary) {
-            ws.close(
-              authedUser?.isTemporary ? 4003 : 4001,
-              authedUser?.isTemporary ? 'Temporary account restricted' : 'Unauthorized'
-            );
+          if (!authedUser) {
+            ws.close(4001, 'Unauthorized');
             return;
           }
           clearTimeout(authTimer);
@@ -9611,6 +10565,7 @@ async function startServer() {
             rank: authedUser.rank || '',
             role: authedUser.role || 'user',
             sgMemberships: Array.isArray(authedUser.sgMemberships) ? authedUser.sgMemberships : [],
+            isTemporary: Boolean(authedUser.isTemporary),
             org: authedUser.org === 'ukk' ? 'ukk' : 'bf',
             roomId: null,
             isPresenting: false,
@@ -9685,6 +10640,13 @@ async function startServer() {
         if (!room) return;
 
         if (parsed.type === 'training:start_present') {
+          if (peer.isTemporary) {
+            sendToTrainingPeer(peer, {
+              type: 'training:error',
+              error: 'Mit einem temporären Konto kannst du Ausbildungen verfolgen, aber keine eigene Übertragung starten.',
+            });
+            return;
+          }
           const topic =
             typeof parsed.topic === 'string'
               ? parsed.topic.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -9692,8 +10654,9 @@ async function startServer() {
           const screenActive = Boolean(parsed.screenActive);
           const micActive = Boolean(parsed.micActive);
           const canModerate =
-            hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
-            isAdminOrHigher(peer.role);
+            !peer.isTemporary &&
+            (hasSg1Access(peer.role, peer.sgMemberships as ('sg1' | 'sg2' | 'sg3')[]) ||
+              isAdminOrHigher(peer.role));
 
           if (
             room.presenterPeerId &&

@@ -775,7 +775,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   // Connect & maintain /ws/training signaling socket
   useEffect(() => {
     activeRoomIdRef.current = roomId;
-    if (!rpToken || !rpUser || rpUser.isTemporary) {
+    if (!rpToken || !rpUser) {
       setWsConnected(false);
       return;
     }
@@ -1058,7 +1058,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     }
   };
 
-  if (!rpToken || !rpUser || rpUser.isTemporary) {
+  if (!rpToken || !rpUser) {
     return (
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-3">
         <Monitor className="w-9 h-9 mx-auto text-slate-400" />
@@ -1286,58 +1286,74 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
             {/* Standby State: No Broadcast Running */}
             {!isPresentingLocal && !activePresenter && (
               <div className="flex flex-col items-center justify-center text-center px-6 py-8 max-w-lg space-y-5">
-                <div className="space-y-1.5">
-                  <h3 className="text-lg font-semibold text-white">
-                    Bereit für Live-Ausbildung in {roomMeta.label}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-400">
-                    Starte deine Bildschirmpräsentation mit eigenem Mikrofon-Ton – alle Kollegen können jederzeit direkt reinseppen, zuschauen und zuhören.
-                  </p>
-                </div>
+                {rpUser.isTemporary ? (
+                  <div className="space-y-2">
+                    <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
+                      <Monitor className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-white">
+                      {roomMeta.label} · Warte auf Ausbilder
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-400">
+                      Sobald ein Ausbilder in diesem Raum seine Bildschirmpräsentation oder seinen Ton startet, siehst und hörst du die Live-Ausbildung hier automatisch.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <h3 className="text-lg font-semibold text-white">
+                        Bereit für Live-Ausbildung in {roomMeta.label}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-400">
+                        Starte deine Bildschirmpräsentation mit eigenem Mikrofon-Ton – alle Kollegen können jederzeit direkt reinseppen, zuschauen und zuhören.
+                      </p>
+                    </div>
 
-                <div className="w-full max-w-md">
-                  <input
-                    type="text"
-                    value={topicDraft}
-                    onChange={(e) => setTopicDraft(e.target.value)}
-                    maxLength={120}
-                    placeholder="Ausbildungsthema (optional, z. B. FwDV 7 Atemschutz)"
-                    aria-label="Ausbildungsthema"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
+                    <div className="w-full max-w-md">
+                      <input
+                        type="text"
+                        value={topicDraft}
+                        onChange={(e) => setTopicDraft(e.target.value)}
+                        maxLength={120}
+                        placeholder="Ausbildungsthema (optional, z. B. FwDV 7 Atemschutz)"
+                        aria-label="Ausbildungsthema"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={!wsConnected || startingMedia}
-                    onClick={() => void startPresentation('screen_and_mic')}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs sm:text-sm font-semibold text-white transition-colors whitespace-nowrap"
-                  >
-                    <Monitor className="w-4 h-4" />
-                    <span>
-                      {startingMedia ? 'Startet…' : 'Bildschirm + Ton übertragen'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!wsConnected || startingMedia}
-                    onClick={() => void startPresentation('screen_only')}
-                    className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs sm:text-sm font-medium text-slate-100 transition-colors whitespace-nowrap"
-                  >
-                    <Monitor className="w-4 h-4" />
-                    <span>Nur Bildschirm</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!wsConnected || startingMedia}
-                    onClick={() => void startPresentation('mic_only')}
-                    className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs sm:text-sm font-medium text-slate-100 transition-colors whitespace-nowrap"
-                  >
-                    <Mic className="w-4 h-4" />
-                    <span>Nur Mikrofon</span>
-                  </button>
-                </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={!wsConnected || startingMedia}
+                        onClick={() => void startPresentation('screen_and_mic')}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs sm:text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                      >
+                        <Monitor className="w-4 h-4" />
+                        <span>
+                          {startingMedia ? 'Startet…' : 'Bildschirm + Ton übertragen'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!wsConnected || startingMedia}
+                        onClick={() => void startPresentation('screen_only')}
+                        className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs sm:text-sm font-medium text-slate-100 transition-colors whitespace-nowrap"
+                      >
+                        <Monitor className="w-4 h-4" />
+                        <span>Nur Bildschirm</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!wsConnected || startingMedia}
+                        onClick={() => void startPresentation('mic_only')}
+                        className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-xs sm:text-sm font-medium text-slate-100 transition-colors whitespace-nowrap"
+                      >
+                        <Mic className="w-4 h-4" />
+                        <span>Nur Mikrofon</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 

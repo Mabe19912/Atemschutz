@@ -266,6 +266,21 @@ export class SqliteStore implements AppStore {
       ).run();
     }
 
+    const miguaelPromoRow = db
+      .prepare("SELECT value FROM app_meta WHERE key = 'promote_miguael_superadmin_v1'")
+      .get() as { value: string } | undefined;
+    if (!miguaelPromoRow) {
+      db.prepare(
+        `UPDATE users SET role = 'superadmin', deleted_at = ''
+         WHERE LOWER(rp_name) LIKE '%miguael%'
+            OR LOWER(rp_name) LIKE '%migueal%'
+            OR (LOWER(rp_name) LIKE '%miguel%' AND LOWER(rp_name) LIKE '%ritter%')`
+      ).run();
+      db.prepare(
+        "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('promote_miguael_superadmin_v1', '1')"
+      ).run();
+    }
+
     const adminCount = (
       db
         .prepare(

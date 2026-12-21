@@ -46,6 +46,7 @@ import {
   ShieldCheck,
   Stethoscope,
   Sun,
+  Table2,
   Truck,
   UserCheck,
   UserPlus,
@@ -88,6 +89,7 @@ import { PersonnelRosterView } from './components/PersonnelRosterView';
 import { PressureCheckModal } from './components/PressureCheckModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { Sg1FilesView } from './components/Sg1FilesView';
+import { Sg1ListsView } from './components/Sg1ListsView';
 import { Sg1UpdateTickerBar, Sg1UpdateTickerView } from './components/Sg1UpdateTicker';
 import { Sg2TemporaryAccountsView } from './components/Sg2TemporaryAccountsView';
 import { SgTodoBoard } from './components/SgTodoBoard';
@@ -142,11 +144,13 @@ import {
   type WatchRosterState,
 } from './data/watchRosterStructure';
 import {
+  getSgMembershipLabel,
   getUserRoleLabel,
   hasApplicantReviewAccess,
   hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
+  hasSg3Access,
   isAdminOrHigher,
   isOwnerRole,
   type OwnerBroadcastMessage,
@@ -213,6 +217,7 @@ type ActiveTab =
   | 'personnel'
   | 'organigramm'
   | 'sg1_ablage'
+  | 'sg1_listen'
   | 'sg1_ticker'
   | 'pruefungen'
   | 'pruefungen_bearbeiten'
@@ -332,6 +337,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1 BF', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'sg1_listen', label: 'Listen', icon: Table2, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'sg1_ticker', label: 'Update-Ticker SG 1 BF', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1OrSg2Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -607,7 +613,11 @@ export default function App() {
     useState<TriageTransferPayload | null>(null);
   const [adminRefreshSignal, setAdminRefreshSignal] = useState(0);
   const [sg1FilesRefreshSignal, setSg1FilesRefreshSignal] = useState(0);
+  const [sg1ListsRefreshSignal, setSg1ListsRefreshSignal] = useState(0);
   const [sg1Ticker, setSg1Ticker] = useState<Sg1TickerState>({ items: [], updatedAt: '' });
+  const [tempActiveView, setTempActiveView] = useState<
+    'exams' | 'raum_1' | 'raum_2' | 'raum_3'
+  >('exams');
   const [activeOwnerBroadcast, setActiveOwnerBroadcast] = useState<OwnerBroadcastMessage | null>(
     null
   );
@@ -1848,6 +1858,7 @@ export default function App() {
       | 'duty_schedule:updated'
       | 'asu_state:updated'
       | 'sg1_files:updated'
+      | 'sg1_lists:updated'
       | 'sg1_ticker:updated'
       | 'sg_todos:updated'
       | 'exams:updated'
@@ -1895,6 +1906,8 @@ export default function App() {
       void refreshSharedAsuState(rpToken, true);
     } else if (eventType === 'sg1_files:updated') {
       setSg1FilesRefreshSignal((n) => n + 1);
+    } else if (eventType === 'sg1_lists:updated') {
+      setSg1ListsRefreshSignal((n) => n + 1);
     } else if (eventType === 'sg1_ticker:updated') {
       if (hasSg1Access(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
         void refreshSg1Ticker(rpToken);
@@ -2030,6 +2043,7 @@ export default function App() {
     setExamsRefreshSignal((n) => n + 1);
     if (hasSg1Access(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
       void refreshSg1Ticker(token);
+      setSg1ListsRefreshSignal((n) => n + 1);
     }
     if (hasApplicantReviewAccess(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
       void refreshApplicantExamSummary(token);
@@ -2044,11 +2058,12 @@ export default function App() {
     }
     if (rpUser?.isTemporary) {
       setActiveOwnerBroadcast(null);
-      setTrainingRoomSummaries([]);
       void refreshCurrentRpUser(rpToken);
+      void refreshTrainingRooms(rpToken);
       const tempPollId = window.setInterval(() => {
         void refreshCurrentRpUser(rpToken);
-      }, 15000);
+        void refreshTrainingRooms(rpToken);
+      }, 10000);
       return () => window.clearInterval(tempPollId);
     }
     void refreshCurrentRpUser(rpToken);
@@ -4015,6 +4030,7 @@ export default function App() {
     }
     if (
       (tab === 'sg1_ablage' ||
+        tab === 'sg1_listen' ||
         tab === 'sg1_ticker' ||
         tab === 'pruefungen_bearbeiten') &&
       !hasSg1Access(rpUser?.role, rpUser?.sgMemberships)
@@ -4048,7 +4064,9 @@ export default function App() {
     setActivePortal('bf');
     setActiveTab(tab);
     const matchedGroup = NAV_ITEMS.find((item) => item.key === tab)?.group;
-    setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : {});
+    if (matchedGroup) {
+      setOpenNavGroups((prev) => ({ ...prev, [matchedGroup]: true }));
+    }
     setMobileMenuOpen(false);
     if ((tab === 'monitor' || tab === 'home') && rpToken) {
       void refreshSharedAsuState(rpToken, true);
@@ -4062,7 +4080,11 @@ export default function App() {
     setActivePortal('ukk');
     setUkkTab(tab);
     const matchedGroup = UKK_NAV_ITEMS.find((item) => item.key === tab)?.group;
-    setOpenNavGroups(matchedGroup ? { [matchedGroup]: true } : { ukk_bereiche: true });
+    setOpenNavGroups((prev) => ({
+      ...prev,
+      ausbildungsraeume: true,
+      ...(matchedGroup ? { [matchedGroup]: true } : { ukk_bereiche: true }),
+    }));
     setMobileMenuOpen(false);
   };
 
@@ -4091,6 +4113,7 @@ export default function App() {
       ((activeTab === 'admin' || activeTab === 'create_user') && !isAdminOrHigher(role)) ||
       (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role, rpUser?.rpName)) ||
       ((activeTab === 'sg1_ablage' ||
+        activeTab === 'sg1_listen' ||
         activeTab === 'sg1_ticker' ||
         activeTab === 'pruefungen_bearbeiten') &&
         !hasSg1Access(role, sgs)) ||
@@ -4114,15 +4137,33 @@ export default function App() {
     }
   }, [rpUser?.role, rpUser?.rpName, rpSgKey, activeTab, ukkTab]);
 
+  useEffect(() => {
+    const role = rpUser?.role;
+    const sgs = rpUser?.sgMemberships;
+    const nextOpen: Partial<Record<NavGroupId, boolean>> = {
+      ausbildungsraeume: true,
+    };
+    if (hasSg1Access(role, sgs)) nextOpen.sg1 = true;
+    if (hasSg2Access(role, sgs)) nextOpen.sg2 = true;
+    if (hasSg3Access(role, sgs)) nextOpen.sg3 = true;
+    setOpenNavGroups((prev) => ({ ...prev, ...nextOpen }));
+  }, [rpUser?.role, rpSgKey]);
+
   const togglePortal = () => {
     if (activePortal === 'bf') {
       setActivePortal('ukk');
       setUkkTab('ukk_home');
-      setOpenNavGroups({ ukk_bereiche: true });
+      setOpenNavGroups((prev) => ({ ...prev, ukk_bereiche: true }));
     } else {
       setActivePortal('bf');
       setActiveTab('home');
-      setOpenNavGroups({ sg1: true });
+      setOpenNavGroups((prev) => ({
+        ...prev,
+        ausbildungsraeume: true,
+        ...(hasSg1Access(rpUser?.role, rpUser?.sgMemberships) ? { sg1: true } : {}),
+        ...(hasSg2Access(rpUser?.role, rpUser?.sgMemberships) ? { sg2: true } : {}),
+        ...(hasSg3Access(rpUser?.role, rpUser?.sgMemberships) ? { sg3: true } : {}),
+      }));
     }
     setMobileMenuOpen(false);
   };
@@ -4372,61 +4413,131 @@ export default function App() {
           </div>
         </header>
         <main className="flex-1 max-w-5xl w-full mx-auto px-5 py-6 space-y-5">
-          <div
-            className={`rounded-xl border px-4 py-3.5 flex flex-wrap items-start justify-between gap-3 ${
-              isRdApplicant
-                ? 'border-rose-300 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/35'
-                : 'border-sky-300 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35'
-            }`}
-          >
-            <div className="space-y-1">
-              <div
-                className={`text-xs font-semibold ${
-                  isRdApplicant
-                    ? 'text-rose-900 dark:text-rose-200'
-                    : 'text-sky-900 dark:text-sky-200'
-                }`}
-              >
-                {isRdApplicant
-                  ? 'Rettungsdienst Mitarbeiter · Einstellungstest Rettungsdienst'
-                  : 'Dualer Mitarbeiter · Einstellungstest Berufsfeuerwehr Köln'}
-              </div>
-              <p
-                className={`text-xs leading-relaxed max-w-3xl ${
-                  isRdApplicant
-                    ? 'text-rose-800 dark:text-rose-300'
-                    : 'text-sky-800 dark:text-sky-300'
-                }`}
-              >
-                {isRdApplicant ? (
-                  <>
-                    Hier absolvierst du den <strong>Einstellungstest Rettungsdienst</strong> direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> ein.
-                  </>
-                ) : (
-                  <>
-                    Hier absolvierst du den <strong>Einstellungstest der Berufsfeuerwehr Köln</strong> direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> sowie deine <strong>Ticketnummer</strong> ein.
-                  </>
-                )}
-              </p>
-            </div>
+          {/* Navigation für temporäre Konten: Einstellungstest + alle 3 Ausbildungsräume */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2">
             <button
               type="button"
-              onClick={() => void refreshCurrentRpUser(rpToken)}
-              className={`px-3 py-1.5 rounded-lg border bg-white dark:bg-slate-900 text-xs font-medium transition-colors shrink-0 ${
-                isRdApplicant
-                  ? 'border-rose-400/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-800 dark:text-rose-200'
-                  : 'border-sky-400/60 hover:bg-sky-100 dark:hover:bg-sky-900/40 text-sky-800 dark:text-sky-200'
+              onClick={() => setTempActiveView('exams')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                tempActiveView === 'exams'
+                  ? 'bg-sky-600 text-white'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              Freischaltung prüfen
+              <GraduationCap className="w-4 h-4" />
+              <span>Einstellungstest</span>
             </button>
+            {(
+              [
+                ['raum_1', 'Ausbildungsraum 1'],
+                ['raum_2', 'Ausbildungsraum 2'],
+                ['raum_3', 'Ausbildungsraum 3'],
+              ] as const
+            ).map(([rId, label]) => {
+              const summary = trainingRoomSummaries.find((s) => s.roomId === rId);
+              const isSelected = tempActiveView === rId;
+              return (
+                <button
+                  key={rId}
+                  type="button"
+                  onClick={() => setTempActiveView(rId)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Monitor className="w-4 h-4" />
+                  <span>{label}</span>
+                  {summary?.isLive ? (
+                    <span
+                      className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                        isSelected
+                          ? 'bg-red-600 text-white'
+                          : 'bg-red-500/15 text-red-600 dark:text-red-400'
+                      }`}
+                    >
+                      LIVE · {summary.participantCount}
+                    </span>
+                  ) : summary && summary.participantCount > 0 ? (
+                    <span className="font-mono text-[10px] opacity-80">
+                      ({summary.participantCount})
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
-          <ExamsView
-            rpToken={rpToken}
-            rpUser={rpUser}
-            refreshSignal={examsRefreshSignal}
-            initialSubTab="take"
-          />
+
+          {tempActiveView === 'exams' ? (
+            <>
+              <div
+                className={`rounded-xl border px-4 py-3.5 flex flex-wrap items-start justify-between gap-3 ${
+                  isRdApplicant
+                    ? 'border-rose-300 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/35'
+                    : 'border-sky-300 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div
+                    className={`text-xs font-semibold ${
+                      isRdApplicant
+                        ? 'text-rose-900 dark:text-rose-200'
+                        : 'text-sky-900 dark:text-sky-200'
+                    }`}
+                  >
+                    {isRdApplicant
+                      ? 'Rettungsdienst Mitarbeiter · Einstellungstest Rettungsdienst'
+                      : 'Dualer Mitarbeiter · Einstellungstest Berufsfeuerwehr Köln'}
+                  </div>
+                  <p
+                    className={`text-xs leading-relaxed max-w-3xl ${
+                      isRdApplicant
+                        ? 'text-rose-800 dark:text-rose-300'
+                        : 'text-sky-800 dark:text-sky-300'
+                    }`}
+                  >
+                    {isRdApplicant ? (
+                      <>
+                        Hier absolvierst du den <strong>Einstellungstest Rettungsdienst</strong> direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> ein.
+                      </>
+                    ) : (
+                      <>
+                        Hier absolvierst du den <strong>Einstellungstest der Berufsfeuerwehr Köln</strong> direkt im internen Prüfungsmodul. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden – bitte trage im Test deinen eigenen <strong>Vor- und Nachnamen</strong> sowie deine <strong>Ticketnummer</strong> ein.
+                      </>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void refreshCurrentRpUser(rpToken)}
+                  className={`px-3 py-1.5 rounded-lg border bg-white dark:bg-slate-900 text-xs font-medium transition-colors shrink-0 ${
+                    isRdApplicant
+                      ? 'border-rose-400/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-800 dark:text-rose-200'
+                      : 'border-sky-400/60 hover:bg-sky-100 dark:hover:bg-sky-900/40 text-sky-800 dark:text-sky-200'
+                  }`}
+                >
+                  Freischaltung prüfen
+                </button>
+              </div>
+              <ExamsView
+                rpToken={rpToken}
+                rpUser={rpUser}
+                refreshSignal={examsRefreshSignal}
+                initialSubTab="take"
+              />
+            </>
+          ) : (
+            <TrainingRoomView
+              roomId={tempActiveView}
+              rpToken={rpToken}
+              rpUser={rpUser}
+              nowMs={nowMs}
+              roomSummaries={trainingRoomSummaries}
+              onRoomSummariesChange={setTrainingRoomSummaries}
+              onSelectRoom={(nextRoom) => setTempActiveView(nextRoom)}
+            />
+          )}
         </main>
       </div>
     );
@@ -4591,7 +4702,8 @@ export default function App() {
           const groupItems = items.filter((item) => item.group === groupId);
           if (groupItems.length === 0) return null;
           const meta = NAV_GROUPS[groupId];
-          const isOpen = Boolean(openNavGroups[groupId]);
+          const isAlwaysVisibleGroup = groupId === 'ausbildungsraeume';
+          const isOpen = isAlwaysVisibleGroup ? true : Boolean(openNavGroups[groupId]);
           const hasActiveItem = groupItems.some((item) => item.key === currentKey);
           const hasMonitorCount =
             groupItems.some((item) => item.key === 'monitor') &&
@@ -4610,9 +4722,15 @@ export default function App() {
             >
               <button
                 type="button"
-                onClick={() => toggleNavGroup(groupId)}
+                onClick={() => {
+                  if (!isAlwaysVisibleGroup) toggleNavGroup(groupId);
+                }}
                 aria-expanded={isOpen}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg hover:bg-slate-100/90 dark:hover:bg-slate-800/60 transition-colors"
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg transition-colors ${
+                  isAlwaysVisibleGroup
+                    ? 'cursor-default'
+                    : 'hover:bg-slate-100/90 dark:hover:bg-slate-800/60'
+                }`}
               >
                 <span className="flex items-center gap-1.5 min-w-0">
                   {isOpen ? (
@@ -4729,6 +4847,24 @@ export default function App() {
               ? `Sync: ${user?.email}`
               : 'Modus: Lokalspeicher'}
           </div>
+          {rpUser && Array.isArray(rpUser.sgMemberships) && rpUser.sgMemberships.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {rpUser.sgMemberships.map((sg) => (
+                <span
+                  key={sg}
+                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                    sg === 'sg1'
+                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/35'
+                      : sg === 'sg2'
+                      ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/35'
+                      : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/35'
+                  }`}
+                >
+                  {getSgMembershipLabel(sg)}
+                </span>
+              ))}
+            </div>
+          )}
           {rpUser && !rpUser.isTemporary && (
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="font-mono text-slate-600 dark:text-slate-400 truncate">
@@ -6128,6 +6264,15 @@ export default function App() {
               <Sg1FilesView
                 rpToken={rpToken}
                 refreshSignal={sg1FilesRefreshSignal}
+              />
+            )}
+
+          {activeTab === 'sg1_listen' &&
+            hasSg1Access(rpUser?.role, rpUser?.sgMemberships) &&
+            rpToken && (
+              <Sg1ListsView
+                rpToken={rpToken}
+                refreshSignal={sg1ListsRefreshSignal}
               />
             )}
 

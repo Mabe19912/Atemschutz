@@ -73,7 +73,15 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
     )
       .map((ch) => {
         const matchingFeatures = ch.features.filter((feat) => {
-          if (onlyMyRole && !canRoleUseManualAccess(currentRole, feat.accessCheck)) {
+          if (
+            onlyMyRole &&
+            !canRoleUseManualAccess(
+              currentRole,
+              feat.accessCheck,
+              rpUser?.sgMemberships,
+              rpUser?.rpName
+            )
+          ) {
             return false;
           }
           if (!q) return true;
@@ -94,7 +102,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
         return { ...ch, features: matchingFeatures };
       })
       .filter((ch) => ch.features.length > 0);
-  }, [searchQuery, selectedCategory, onlyMyRole, currentRole]);
+  }, [searchQuery, selectedCategory, onlyMyRole, currentRole, rpUser?.sgMemberships, rpUser?.rpName]);
 
   const totalVisibleFeatures = useMemo(
     () => filteredChapters.reduce((sum, ch) => sum + ch.features.length, 0),
@@ -335,7 +343,12 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
               <div className="divide-y divide-slate-200 dark:divide-slate-800">
                 {chapter.features.map((feat) => {
                   const isOpen = Boolean(openFeatureIds[feat.id]) || Boolean(searchQuery.trim());
-                  const hasAccess = canRoleUseManualAccess(currentRole, feat.accessCheck);
+                  const hasAccess = canRoleUseManualAccess(
+                    currentRole,
+                    feat.accessCheck,
+                    rpUser?.sgMemberships,
+                    rpUser?.rpName
+                  );
 
                   return (
                     <div key={feat.id} className="px-6 py-4">
