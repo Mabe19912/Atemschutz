@@ -19,6 +19,7 @@ import {
   FileArchive,
   FileCheck2,
   FileSignature,
+  FileText,
   FolderOpen,
   FolderPlus,
   GitFork,
@@ -90,6 +91,7 @@ import { PressureCheckModal } from './components/PressureCheckModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { Sg1FilesView } from './components/Sg1FilesView';
 import { Sg1ListsView } from './components/Sg1ListsView';
+import { Sg1ProtocolGeneratorView } from './components/Sg1ProtocolGeneratorView';
 import { Sg1UpdateTickerBar, Sg1UpdateTickerView } from './components/Sg1UpdateTicker';
 import { Sg2TemporaryAccountsView } from './components/Sg2TemporaryAccountsView';
 import { SgTodoBoard } from './components/SgTodoBoard';
@@ -218,6 +220,7 @@ type ActiveTab =
   | 'organigramm'
   | 'sg1_ablage'
   | 'sg1_listen'
+  | 'sg1_protokoll'
   | 'sg1_ticker'
   | 'pruefungen'
   | 'pruefungen_bearbeiten'
@@ -338,6 +341,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
   { key: 'sg1_ablage', label: 'Dateiablage SG 1 BF', icon: FolderOpen, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'sg1_listen', label: 'Listen', icon: Table2, section: 'verwaltung', group: 'sg1', sg1Only: true },
+  { key: 'sg1_protokoll', label: 'Protokollgenerator', icon: FileText, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'sg1_ticker', label: 'Update-Ticker SG 1 BF', icon: Megaphone, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'urkundengenerator', label: 'Urkundengenerator', icon: Award, section: 'verwaltung', group: 'sg1', sg1OrSg2Only: true },
   { key: 'befoerderungsurkunden', label: 'Beförderungsurkunden', icon: BadgeCheck, section: 'verwaltung', group: 'sg2', sg2Only: true },
@@ -4031,6 +4035,7 @@ export default function App() {
     if (
       (tab === 'sg1_ablage' ||
         tab === 'sg1_listen' ||
+        tab === 'sg1_protokoll' ||
         tab === 'sg1_ticker' ||
         tab === 'pruefungen_bearbeiten') &&
       !hasSg1Access(rpUser?.role, rpUser?.sgMemberships)
@@ -4114,6 +4119,7 @@ export default function App() {
       (activeTab === 'pruefungsablage' && !hasExamArchiveAccess(role, rpUser?.rpName)) ||
       ((activeTab === 'sg1_ablage' ||
         activeTab === 'sg1_listen' ||
+        activeTab === 'sg1_protokoll' ||
         activeTab === 'sg1_ticker' ||
         activeTab === 'pruefungen_bearbeiten') &&
         !hasSg1Access(role, sgs)) ||
@@ -6273,6 +6279,16 @@ export default function App() {
               <Sg1ListsView
                 rpToken={rpToken}
                 refreshSignal={sg1ListsRefreshSignal}
+              />
+            )}
+
+          {activeTab === 'sg1_protokoll' &&
+            hasSg1Access(rpUser?.role, rpUser?.sgMemberships) && (
+              <Sg1ProtocolGeneratorView
+                rpUser={rpUser}
+                registeredUsers={registeredUsers}
+                firefighters={firefighters}
+                vehicleCallsigns={vehicles.map((v) => v.callsign)}
               />
             )}
 

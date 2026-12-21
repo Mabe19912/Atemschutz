@@ -710,6 +710,10 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'SG 1 BF Listen: Google-Drive- und Tabellen-Links importieren und Zeilen/Spalten direkt in der App bearbeiten.',
     manualChapterId: 'sg1-pruefungen',
   },
+  sg1_protokoll: {
+    summary: 'SG 1 BF Protokollgenerator: Brandschutztechnische Begehungsprotokolle komplett ausfüllen, unterschreiben und als PDF herunterladen.',
+    manualChapterId: 'sg1-pruefungen',
+  },
   sg1_ticker: {
     summary: 'Interner SG 1 BF Update-Ticker für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF.',
     manualChapterId: 'sg1-pruefungen',
