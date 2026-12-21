@@ -159,7 +159,6 @@ import {
   hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
-  hasSg3Access,
   isAdminOrHigher,
   isOwnerRole,
   type OwnerBroadcastMessage,
@@ -535,11 +534,8 @@ export default function App() {
       return 'dark';
     }
   });
-  const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({
-    sg1: true,
-    ausbildungsraeume: true,
-    besprechungsraeume: true,
-  });
+  const [openNavGroups, setOpenNavGroups] = useState<Partial<Record<NavGroupId, boolean>>>({});
+  const [applicantGroupOpen, setApplicantGroupOpen] = useState(false);
   const [applicantExamSummary, setApplicantExamSummary] = useState<{
     pendingCount: number;
     totalSubmittedCount: number;
@@ -570,8 +566,24 @@ export default function App() {
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
-  const toggleNavGroup = (groupId: NavGroupId) => {
-    setOpenNavGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  const toggleNavGroup = (groupId: NavGroupId, siblingGroups?: NavGroupId[]) => {
+    setOpenNavGroups((prev) => {
+      const willOpen = !prev[groupId];
+      if (!willOpen) {
+        return { ...prev, [groupId]: false };
+      }
+      const next: Partial<Record<NavGroupId, boolean>> = { ...prev };
+      if (siblingGroups) {
+        for (const sib of siblingGroups) {
+          next[sib] = false;
+        }
+      }
+      next[groupId] = true;
+      return next;
+    });
+    if (siblingGroups && siblingGroups.includes('sg1')) {
+      setApplicantGroupOpen(false);
+    }
   };
   const [user, setUser] = useState<User | null>(null);
   const [rpToken, setRpToken] = useState<string | null>(() => initialRpSession?.token ?? null);
@@ -4123,9 +4135,27 @@ export default function App() {
     }
     setActivePortal('bf');
     setActiveTab(tab);
-    const matchedGroup = NAV_ITEMS.find((item) => item.key === tab)?.group;
+    const matchedItem = NAV_ITEMS.find((item) => item.key === tab);
+    const matchedGroup = matchedItem?.group;
     if (matchedGroup) {
-      setOpenNavGroups((prev) => ({ ...prev, [matchedGroup]: true }));
+      const siblings =
+        matchedItem?.section === 'verwaltung' ? BF_RIGHT_GROUP_ORDER : BF_LEFT_GROUP_ORDER;
+      setOpenNavGroups((prev) => {
+        const next: Partial<Record<NavGroupId, boolean>> = { ...prev };
+        for (const sib of siblings) next[sib] = false;
+        next[matchedGroup] = true;
+        return next;
+      });
+      if (matchedItem?.section === 'verwaltung') {
+        setApplicantGroupOpen(false);
+      }
+    } else if (matchedItem?.applicantReviewOnly) {
+      setApplicantGroupOpen(true);
+      setOpenNavGroups((prev) => {
+        const next: Partial<Record<NavGroupId, boolean>> = { ...prev };
+        for (const sib of BF_RIGHT_GROUP_ORDER) next[sib] = false;
+        return next;
+      });
     }
     setMobileMenuOpen(false);
     if ((tab === 'monitor' || tab === 'home') && rpToken) {
@@ -4139,11 +4169,18 @@ export default function App() {
     }
     setActivePortal('ukk');
     setUkkTab(tab);
-    const matchedGroup = UKK_NAV_ITEMS.find((item) => item.key === tab)?.group;
-    setOpenNavGroups((prev) => ({
-      ...prev,
-      ...(matchedGroup ? { [matchedGroup]: true } : { ukk_bereiche: true }),
-    }));
+    const matchedItem = UKK_NAV_ITEMS.find((item) => item.key === tab);
+    const matchedGroup = matchedItem?.group;
+    if (matchedGroup) {
+      const siblings =
+        matchedItem?.section === 'verwaltung' ? UKK_RIGHT_GROUP_ORDER : UKK_LEFT_GROUP_ORDER;
+      setOpenNavGroups((prev) => {
+        const next: Partial<Record<NavGroupId, boolean>> = { ...prev };
+        for (const sib of siblings) next[sib] = false;
+        next[matchedGroup] = true;
+        return next;
+      });
+    }
     setMobileMenuOpen(false);
   };
 
@@ -4199,33 +4236,16 @@ export default function App() {
     }
   }, [rpUser?.role, rpUser?.rpName, rpSgKey, activeTab, ukkTab]);
 
-  useEffect(() => {
-    const role = rpUser?.role;
-    const sgs = rpUser?.sgMemberships;
-    const nextOpen: Partial<Record<NavGroupId, boolean>> = {};
-    if (hasSg1Access(role, sgs)) nextOpen.sg1 = true;
-    if (hasSg2Access(role, sgs)) nextOpen.sg2 = true;
-    if (hasSg3Access(role, sgs)) nextOpen.sg3 = true;
-    if (Object.keys(nextOpen).length > 0) {
-      setOpenNavGroups((prev) => ({ ...prev, ...nextOpen }));
-    }
-  }, [rpUser?.role, rpSgKey]);
-
   const togglePortal = () => {
     if (activePortal === 'bf') {
       setActivePortal('ukk');
       setUkkTab('ukk_home');
-      setOpenNavGroups((prev) => ({ ...prev, ukk_bereiche: true }));
     } else {
       setActivePortal('bf');
       setActiveTab('home');
-      setOpenNavGroups((prev) => ({
-        ...prev,
-        ...(hasSg1Access(rpUser?.role, rpUser?.sgMemberships) ? { sg1: true } : {}),
-        ...(hasSg2Access(rpUser?.role, rpUser?.sgMemberships) ? { sg2: true } : {}),
-        ...(hasSg3Access(rpUser?.role, rpUser?.sgMemberships) ? { sg3: true } : {}),
-      }));
     }
+    setOpenNavGroups({});
+    setApplicantGroupOpen(false);
     setMobileMenuOpen(false);
   };
 
@@ -4734,29 +4754,62 @@ export default function App() {
       <div className="flex flex-col gap-1.5">
         {pinnedRegularItems.map((item) => renderItemButton(item, false))}
 
-        {pinnedApplicantItems.length > 0 && (
-          <div className="rounded-lg border border-emerald-500/35 bg-emerald-50/50 dark:bg-emerald-950/20 p-1.5 flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-1.5 px-1.5 pt-0.5 pb-1 border-b border-emerald-500/20">
-              <span className="flex items-center gap-1.5 min-w-0">
-                <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight whitespace-nowrap bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                  SG 1–3
-                </span>
-                <span className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
-                  Einstellungstest
-                </span>
-              </span>
-              <span
-                title={`Aktuell abgegeben: ${applicantExamSummary.totalSubmittedCount} (${applicantExamSummary.pendingCount} offen)`}
-                className="font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0"
+        {pinnedApplicantItems.length > 0 && (() => {
+          const hasActiveApplicantItem = pinnedApplicantItems.some(
+            (item) => item.key === currentKey
+          );
+          return (
+            <div
+              className={`rounded-lg border transition-colors ${
+                hasActiveApplicantItem
+                  ? 'border-emerald-500/50 bg-emerald-50/60 dark:bg-emerald-950/30'
+                  : 'border-emerald-500/35 bg-emerald-50/40 dark:bg-emerald-950/20'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  const willOpen = !applicantGroupOpen;
+                  setApplicantGroupOpen(willOpen);
+                  if (willOpen) {
+                    setOpenNavGroups((prev) => {
+                      const next: Partial<Record<NavGroupId, boolean>> = { ...prev };
+                      for (const sib of groupOrder) next[sib] = false;
+                      return next;
+                    });
+                  }
+                }}
+                aria-expanded={applicantGroupOpen}
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg transition-colors hover:bg-emerald-100/60 dark:hover:bg-emerald-900/30"
               >
-                {applicantExamSummary.totalSubmittedCount} abg.
-              </span>
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {applicantGroupOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                  )}
+                  <span className="shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-tight whitespace-nowrap bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    SG 1–3
+                  </span>
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    Einstellungstest
+                  </span>
+                </span>
+                <span
+                  title={`Aktuell abgegeben: ${applicantExamSummary.totalSubmittedCount} (${applicantExamSummary.pendingCount} offen)`}
+                  className="font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0"
+                >
+                  {applicantExamSummary.totalSubmittedCount} abg.
+                </span>
+              </button>
+              {applicantGroupOpen && (
+                <div className="px-1.5 pb-1.5 pt-0.5 flex flex-col gap-0.5 border-t border-emerald-500/20">
+                  {pinnedApplicantItems.map((item) => renderItemButton(item, true))}
+                </div>
+              )}
             </div>
-            <div className="flex flex-col gap-0.5">
-              {pinnedApplicantItems.map((item) => renderItemButton(item, true))}
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {groupOrder.map((groupId) => {
           const groupItems = items.filter((item) => item.group === groupId);
@@ -4787,7 +4840,7 @@ export default function App() {
             >
               <button
                 type="button"
-                onClick={() => toggleNavGroup(groupId)}
+                onClick={() => toggleNavGroup(groupId, groupOrder)}
                 aria-expanded={isOpen}
                 className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg transition-colors hover:bg-slate-100/90 dark:hover:bg-slate-800/60"
               >
