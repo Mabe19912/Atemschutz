@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BookOpen,
   Building2,
+  CalendarClock,
   CalendarDays,
   ChevronDown,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
   Cloud,
   Droplets,
   FileCheck2,
+  FileText,
   FolderOpen,
   Gauge,
   GitFork,
@@ -45,6 +47,7 @@ import {
 } from '../data/ukkOrganigrammData';
 import {
   getUserRoleLabel,
+  hasApplicantReviewAccess,
   isAdminOrHigher,
 } from '../types/sg1AndExams';
 import { DiscordButton } from './DiscordButton';
@@ -417,6 +420,15 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
             <span>UKK Organigramm</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => onNavigate('ukk_au_generator')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-amber-400/70 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-sm font-semibold text-amber-900 dark:text-amber-200 transition-colors whitespace-nowrap"
+          >
+            <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>AU-Generator</span>
+          </button>
+
           {(rpUser || isCloudMode) &&
             (isDutyClockedIn ? (
               <button
@@ -761,7 +773,21 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
           )}
 
           {ukkTopicTab === 'klinik' && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_au_generator')}
+                className="text-left rounded-lg border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/60 dark:bg-amber-950/25 hover:border-amber-500 p-4 space-y-1.5 transition-colors"
+              >
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+                  <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>AU-Generator (Krankmeldung)</span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Arbeitsunfähigkeitsbescheinigung im gelben Stil mit Live-Vorschau &amp; PDF-Download.
+                </p>
+              </button>
+
               <button
                 type="button"
                 onClick={() => onNavigate('ukk_duty_times')}
@@ -978,6 +1004,23 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
 
               <button
                 type="button"
+                onClick={() => onNavigate('ukk_au_generator')}
+                className="text-left rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>AU-Generator (Krankmeldung)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Arbeitsunfähigkeitsbescheinigung im gelben Stil erstellen, drucken &amp; als PDF laden.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => onNavigate('ukk_manual')}
                 className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
               >
@@ -1043,6 +1086,23 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                     SOPs, Medikamentenlisten, Übergabeschemata &amp; MANV-Unterlagen der Klinik.
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ukk_au_generator')}
+                className="text-left rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-white dark:bg-slate-900 hover:border-amber-500 p-5 transition-colors flex items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>AU-Generator (Krankmeldung)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Fiktive Arbeitsunfähigkeitsbescheinigung mit Klinikstempel, Unterschrift &amp; PDF-Export.
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
@@ -1277,6 +1337,25 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       UKK- und BF-Konten, Rollen, Passwörter und Dienstzeiten zentral verwalten.
+                    </p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                </button>
+              )}
+
+              {hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('ukk_training_ticker')}
+                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#C8102E]/70 p-5 transition-colors flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <CalendarClock className="w-4 h-4 text-[#C8102E] dark:text-rose-400" />
+                      <span>Terminticker Ausbildung</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      Ausbildungstermine für die Anmeldeseite erstellen und verwalten.
                     </p>
                   </div>
                   <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />

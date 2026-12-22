@@ -105,7 +105,11 @@ export type StartPageNavTarget =
   | 'vehicles'
   | 'watch_roster'
   | 'watch_roster_rd'
+  | 'notrufabfrage_rd'
   | 'todesfeststellung'
+  | 'rd_dokumente'
+  | 'au_generator'
+  | 'training_ticker'
   | 'duty_times'
   | 'create_personnel'
   | 'create_vehicle'
@@ -711,13 +715,45 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           onClick: () => onNavigate('pruefungsablage'),
         });
       }
-      items.push({
-        key: 'todesfeststellung',
-        label: 'Todesfeststellung (SG 3 RD)',
-        description: 'Strukturierte Dokumentation im Rettungsdienst.',
-        icon: FileCheck2,
-        onClick: () => onNavigate('todesfeststellung'),
-      });
+      if (hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships)) {
+        items.push({
+          key: 'training_ticker',
+          label: 'Terminticker Ausbildung',
+          description: 'Ausbildungstermine für die Anmeldeseite veröffentlichen & pflegen.',
+          icon: Clock,
+          onClick: () => onNavigate('training_ticker'),
+        });
+      }
+      items.push(
+        {
+          key: 'au_generator',
+          label: 'AU-Generator (SG 3 RD)',
+          description: 'Arbeitsunfähigkeitsbescheinigung im gelben Stil erstellen & als PDF laden.',
+          icon: FileText,
+          onClick: () => onNavigate('au_generator'),
+        },
+        {
+          key: 'notrufabfrage_rd',
+          label: 'Notrufabfrage RD (SG 3)',
+          description: 'Strukturierte medizinische Notrufabfrage mit Alarmvorschlag.',
+          icon: PhoneCall,
+          onClick: () => onNavigate('notrufabfrage_rd'),
+        },
+        {
+          key: 'todesfeststellung',
+          label: 'Todesfeststellung (SG 3 RD)',
+          description: 'Strukturierte Dokumentation im Rettungsdienst.',
+          icon: FileCheck2,
+          onClick: () => onNavigate('todesfeststellung'),
+        },
+        {
+          key: 'rd_dokumente',
+          label: 'RD-Dokumente (SG 3)',
+          description: 'SOPs, Medikamentenlisten und Übergabeschemata für den Rettungsdienst.',
+          icon: FolderOpen,
+          onClick: () => onNavigate('rd_dokumente'),
+        }
+      );
       return items;
     }
 

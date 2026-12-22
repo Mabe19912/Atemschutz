@@ -252,6 +252,7 @@ type ActiveTab =
   | 'notrufabfrage_rd'
   | 'todesfeststellung'
   | 'rd_dokumente'
+  | 'au_generator'
   | 'duty_times'
   | 'create_personnel'
   | 'create_vehicle'
@@ -413,6 +414,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'notrufabfrage_rd', label: 'Notrufabfrage RD', icon: PhoneCall, section: 'verwaltung', group: 'sg3' },
   { key: 'todesfeststellung', label: 'Todesfeststellung', icon: FileCheck2, section: 'verwaltung', group: 'sg3' },
   { key: 'rd_dokumente', label: 'RD-Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'sg3' },
+  { key: 'au_generator', label: 'AU-Generator', icon: FileText, section: 'verwaltung', group: 'sg3' },
   { key: 'personnel', label: 'Personal & Geräte', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'organigramm', label: 'Organigramm BF', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'duty_times', label: 'Dienstplanung BF', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
@@ -439,6 +441,8 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_gefahrgut', label: 'Gefahrgutdatenbank', icon: AlertTriangle, section: 'einsatz', group: 'ukk_gefahr' },
 
   // Rechte Taskleiste: UKK Bereiche (Grundgerüst statt BF SG 1–3) & Verwaltung
+  { key: 'ukk_au_generator', label: 'AU-Generator', icon: FileText, section: 'verwaltung' },
+  { key: 'ukk_training_ticker', label: 'Terminticker Ausbildung', icon: CalendarClock, section: 'verwaltung', sgAnyOnly: true },
   { key: 'ukk_dept_klinikleitung', label: 'Klinikleitung', icon: Building2, section: 'verwaltung', group: 'ukk_bereiche' },
   { key: 'ukk_dept_verwaltungsdirektion', label: 'Verwaltungsdirektion', icon: Settings, section: 'verwaltung', group: 'ukk_bereiche' },
   { key: 'ukk_dept_aerztliche_direktion', label: 'Ärztliche Direktion', icon: Stethoscope, section: 'verwaltung', group: 'ukk_bereiche' },
@@ -446,11 +450,9 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_dept_personalabteilung', label: 'Personalabteilung', icon: Users, section: 'verwaltung', group: 'ukk_bereiche' },
   { key: 'ukk_dept_schulleitung', label: 'Schulleitung', icon: GraduationCap, section: 'verwaltung', group: 'ukk_bereiche' },
   { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'ukk_docs' },
-  { key: 'ukk_au_generator', label: 'AU-Generator', icon: FileText, section: 'verwaltung', group: 'ukk_docs' },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_organigramm', label: 'Organigramm UKK', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_duty_times', label: 'Dienstplanung UKK', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
-  { key: 'ukk_training_ticker', label: 'Terminticker Ausbildung', icon: CalendarClock, section: 'verwaltung', sgAnyOnly: true },
   { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'ukk_admin_vehicles', label: 'Fahrzeugverwaltung', icon: Truck, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung', group: 'administration' },
@@ -2276,6 +2278,16 @@ export default function App() {
         if (disposed) return;
         if (!isSafeToAutoReload()) {
           retryTimer = window.setTimeout(tryReload, 5000);
+          return;
+        }
+        if ('serviceWorker' in navigator) {
+          void navigator.serviceWorker
+            .getRegistrations()
+            .then((regs) => Promise.all(regs.map((r) => r.update().catch(() => {}))))
+            .catch(() => {})
+            .finally(() => {
+              window.location.reload();
+            });
           return;
         }
         window.location.reload();
@@ -6396,6 +6408,8 @@ export default function App() {
               }}
             />
           )}
+
+          {activeTab === 'au_generator' && <UkkAuGeneratorView rpUser={rpUser} />}
 
           {activeTab === 'duty_times' && (
             <DutyTimesView

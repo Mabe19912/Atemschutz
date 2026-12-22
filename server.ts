@@ -11378,7 +11378,14 @@ async function startServer() {
     app.use(
       express.static(distDir, {
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html')) {
+          const base = path.basename(filePath);
+          if (
+            filePath.endsWith('.html') ||
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.webmanifest' ||
+            base.startsWith('workbox-')
+          ) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
           }
         },

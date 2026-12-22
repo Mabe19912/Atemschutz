@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   FileText,
@@ -63,6 +63,29 @@ function createInitialForm(rpUser: RpUser | null): AuCertificateData {
 export const UkkAuGeneratorView: React.FC<UkkAuGeneratorViewProps> = ({ rpUser }) => {
   const [form, setForm] = useState<AuCertificateData>(() => createInitialForm(rpUser));
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!rpUser) return;
+    setForm((prev) => {
+      const nextDoctorName = prev.doctorName || rpUser.rpName || '';
+      const nextDoctorTitle =
+        prev.doctorTitle === 'Arzt vom Dienst' && rpUser.rank ? rpUser.rank : prev.doctorTitle;
+      const nextSignature = prev.signatureText || rpUser.rpName || '';
+      if (
+        nextDoctorName === prev.doctorName &&
+        nextDoctorTitle === prev.doctorTitle &&
+        nextSignature === prev.signatureText
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        doctorName: nextDoctorName,
+        doctorTitle: nextDoctorTitle,
+        signatureText: nextSignature,
+      };
+    });
+  }, [rpUser?.rpName, rpUser?.rank]);
 
   const sinceDigits = useMemo(() => toSixDateDigits(form.unfitSince), [form.unfitSince]);
   const untilDigits = useMemo(() => toSixDateDigits(form.unfitUntil), [form.unfitUntil]);

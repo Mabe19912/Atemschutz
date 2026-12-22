@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarDays,
   FileCheck2,
+  FileText,
   FolderOpen,
   GitFork,
   GraduationCap,
@@ -173,6 +174,12 @@ export const UKK_DEPARTMENT_META: Record<UkkDepartmentKey, DepartmentMeta> = {
     ],
     relatedLinks: [
       {
+        tab: 'ukk_au_generator',
+        label: 'AU-Generator',
+        description: 'Arbeitsunfähigkeitsbescheinigung erstellen und als PDF herunterladen.',
+        icon: FileText,
+      },
+      {
         tab: 'ukk_todesfeststellung',
         label: 'Todesfeststellung',
         description: 'Regeln, sichere Todeszeichen und Arztvorbehalt.',
@@ -183,12 +190,6 @@ export const UKK_DEPARTMENT_META: Record<UkkDepartmentKey, DepartmentMeta> = {
         label: 'Wichtige Dokumente',
         description: 'Medizinische SOPs, Medikamentenlisten und Leitlinien.',
         icon: FolderOpen,
-      },
-      {
-        tab: 'ukk_organigramm',
-        label: 'UKK Organigramm',
-        description: 'Leitungsübersicht und medizinische Kontakte.',
-        icon: GitFork,
       },
     ],
   },
@@ -238,6 +239,12 @@ export const UKK_DEPARTMENT_META: Record<UkkDepartmentKey, DepartmentMeta> = {
         label: 'Notrufabfrage RD',
         description: 'Strukturierte medizinische Notrufabfrage.',
         icon: PhoneCall,
+      },
+      {
+        tab: 'ukk_au_generator',
+        label: 'AU-Generator',
+        description: 'Arbeitsunfähigkeitsbescheinigung im gelben Stil als PDF erstellen.',
+        icon: FileText,
       },
     ],
   },

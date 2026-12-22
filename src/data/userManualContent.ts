@@ -754,6 +754,22 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'Zentrale Ablage für RD-SOPs, Medikamentenlisten, Checklisten und Übergabeschemata (SG 3 BF).',
     manualChapterId: 'rd-ukk-sg3',
   },
+  au_generator: {
+    summary: 'Fiktiver AU-Generator (Arbeitsunfähigkeitsbescheinigung für GTA Roleplay) ohne Krankenkassenfelder mit Live-Vorschau und PDF-Export.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
+  ausbildungsraum_1: {
+    summary: 'Live-Ausbildungsraum 1 (Lehrsaal Grundausbildung) mit Bildschirmübertragung, Audio, Handheben & Chat.',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  ausbildungsraum_2: {
+    summary: 'Live-Ausbildungsraum 2 (Fach- & Führungslehrgang) mit Bildschirmübertragung, Audio & Chat.',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  ausbildungsraum_3: {
+    summary: 'Live-Ausbildungsraum 3 (Rettungsdienst & Praxis) mit Bildschirmübertragung, Audio & Chat.',
+    manualChapterId: 'sg1-pruefungen',
+  },
   personnel: {
     summary: 'Personalstamm & G26.3-Tauglichkeit pflegen sowie registrierte Einsatzkräfte einsehen.',
     manualChapterId: 'sg2-personal',
@@ -842,6 +858,18 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
   ukk_au_generator: {
     summary: 'Fiktiver AU-Generator (Arbeitsunfähigkeitsbescheinigung für GTA Roleplay) ohne Krankenkassenfelder mit Live-Vorschau und PDF-Export.',
     manualChapterId: 'rd-ukk-sg3',
+  },
+  ukk_ausbildungsraum_1: {
+    summary: 'Live-Ausbildungsraum 1 (Lehrsaal Grundausbildung) mit Bildschirmübertragung, Audio, Handheben & Chat.',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  ukk_ausbildungsraum_2: {
+    summary: 'Live-Ausbildungsraum 2 (Fach- & Führungslehrgang) mit Bildschirmübertragung, Audio & Chat.',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  ukk_ausbildungsraum_3: {
+    summary: 'Live-Ausbildungsraum 3 (Rettungsdienst & Praxis) mit Bildschirmübertragung, Audio & Chat.',
+    manualChapterId: 'sg1-pruefungen',
   },
   ukk_personnel: {
     summary: 'UKK-Personalstamm und Rettungsdienst-Qualifikationen im Überblick.',
