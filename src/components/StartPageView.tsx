@@ -72,7 +72,6 @@ import {
 import { DiscordButton } from './DiscordButton';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
-import { SgTodoBoard } from './SgTodoBoard';
 import { StartPageVehicleTabs } from './StartPageVehicleTabs';
 import type { VehicleRecord, VehicleStatus } from './VehiclesView';
 
@@ -235,7 +234,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
   onLoadDemoIncident,
   onOpenLogin,
 }) => {
-  const [workspaceTab, setWorkspaceTab] = useState<'vehicles' | 'todos' | 'quick'>('vehicles');
+  const [workspaceTab, setWorkspaceTab] = useState<'vehicles' | 'quick'>('vehicles');
   const [quickArea, setQuickArea] = useState<
     'core' | 'rooms' | 'einsatz' | 'wache' | 'fachbereiche' | 'verwaltung'
   >('core');
@@ -1188,7 +1187,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
         </section>
       )}
 
-      {/* Zone 3: Aufgeräumter Arbeitsbereich mit 3 klaren Reitern */}
+      {/* Zone 3: Aufgeräumter Arbeitsbereich */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
@@ -1209,21 +1208,6 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
             >
               Fahrzeuge &amp; Wache
             </button>
-            {rpToken && rpUser && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={workspaceTab === 'todos'}
-                onClick={() => setWorkspaceTab('todos')}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                  workspaceTab === 'todos'
-                    ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                SG-Aufgaben (ToDo)
-              </button>
-            )}
             <button
               type="button"
               role="tab"
@@ -1269,16 +1253,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           />
         )}
 
-        {/* Tab 2: SG-Aufgaben (ToDo) */}
-        {workspaceTab === 'todos' && rpToken && rpUser && (
-          <SgTodoBoard
-            rpToken={rpToken}
-            rpUser={rpUser}
-            refreshSignal={sgTodosRefreshSignal}
-          />
-        )}
-
-        {/* Tab 3: Schnellzugriff & kompakte Einstiegshilfe */}
+        {/* Tab 2: Schnellzugriff & kompakte Einstiegshilfe */}
         {workspaceTab === 'quick' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-fit">

@@ -269,6 +269,8 @@ export interface Sg1FileItem {
   fileSizeBytes?: number;
   /** Internal storage file name (never exposed to public URLs; served only via admin/sg1 endpoint) */
   storedFileName?: string;
+  /** True when the PDF binary is available in persistent DB storage (false for legacy pre-DB files lost on restart) */
+  fileAvailable?: boolean;
   createdById: string;
   createdByName: string;
   createdAt: string;

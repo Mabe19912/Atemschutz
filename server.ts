@@ -7356,13 +7356,45 @@ async function startServer() {
     broadcastEvent({ type: 'sg1_files:updated' });
   };
 
-  const sanitizeSg1RepoForClient = (repo: Sg1RepositoryState): Sg1RepositoryState => ({
-    ...repo,
-    items: repo.items.map((item) => {
-      const { storedFileName: _hidden, ...publicItem } = item;
-      return publicItem;
-    }),
-  });
+  const SG1_FILE_BLOB_PREFIX_CHECK = 'sg1_file_blob_';
+
+  const checkSg1PdfAvailable = async (item: Sg1FileItem): Promise<boolean> => {
+    if (item.type !== 'pdf') return true;
+    const store = await ensureStore();
+    const dbBase64 = await store.getMeta(`${SG1_FILE_BLOB_PREFIX_CHECK}${item.id}`);
+    if (dbBase64 && dbBase64.length >= 12) return true;
+    if (item.storedFileName) {
+      const resolvedPath = path.resolve(SG1_FILES_DIR, item.storedFileName);
+      if (resolvedPath.startsWith(SG1_FILES_DIR + path.sep)) {
+        try {
+          const diskBytes = await fs.readFile(resolvedPath);
+          if (diskBytes.length >= 8 && diskBytes.subarray(0, 5).toString('ascii') === '%PDF-') {
+            await store
+              .setMeta(`${SG1_FILE_BLOB_PREFIX_CHECK}${item.id}`, diskBytes.toString('base64'))
+              .catch(() => {});
+            return true;
+          }
+        } catch {
+          // Not present on disk
+        }
+      }
+    }
+    return false;
+  };
+
+  const buildSg1RepoWithAvailability = async (
+    repo: Sg1RepositoryState
+  ): Promise<Sg1RepositoryState> => {
+    const items = await Promise.all(
+      repo.items.map(async (item) => {
+        const { storedFileName: _hidden, ...publicItem } = item;
+        if (item.type !== 'pdf') return publicItem;
+        const fileAvailable = await checkSg1PdfAvailable(item);
+        return { ...publicItem, fileAvailable };
+      })
+    );
+    return { ...repo, items };
+  };
 
   const isSafeExternalHttpUrl = (raw: string): boolean => {
     try {
@@ -7380,7 +7412,7 @@ async function startServer() {
     async (_req: AuthedRequest, res: Response) => {
       try {
         const repo = await loadSg1Repository();
-        res.json({ repository: sanitizeSg1RepoForClient(repo) });
+        res.json({ repository: await buildSg1RepoWithAvailability(repo) });
       } catch (error) {
         console.error('SG1 files load error:', error);
         res.status(500).json({ error: 'Dateiablage SG 1 konnte nicht geladen werden.' });
@@ -7415,7 +7447,7 @@ async function startServer() {
         };
         repo.folders.push(folder);
         await saveSg1Repository(repo);
-        res.status(201).json({ folder, repository: sanitizeSg1RepoForClient(repo) });
+        res.status(201).json({ folder, repository: await buildSg1RepoWithAvailability(repo) });
       } catch (error) {
         console.error('SG1 create folder error:', error);
         res.status(500).json({ error: 'Ordner konnte nicht erstellt werden.' });
@@ -7447,7 +7479,7 @@ async function startServer() {
         folder.name = name;
         if (description !== undefined) folder.description = description;
         await saveSg1Repository(repo);
-        res.json({ folder, repository: sanitizeSg1RepoForClient(repo) });
+        res.json({ folder, repository: await buildSg1RepoWithAvailability(repo) });
       } catch (error) {
         console.error('SG1 rename folder error:', error);
         res.status(500).json({ error: 'Ordner konnte nicht aktualisiert werden.' });
@@ -7480,7 +7512,7 @@ async function startServer() {
         repo.folders.splice(idx, 1);
         repo.items = repo.items.filter((it) => it.folderId !== folderId);
         await saveSg1Repository(repo);
-        res.json({ ok: true, repository: sanitizeSg1RepoForClient(repo) });
+        res.json({ ok: true, repository: await buildSg1RepoWithAvailability(repo) });
       } catch (error) {
         console.error('SG1 delete folder error:', error);
         res.status(500).json({ error: 'Ordner konnte nicht gelöscht werden.' });
@@ -7633,7 +7665,7 @@ async function startServer() {
           };
           repo.items.unshift(item);
           await saveSg1Repository(repo);
-          res.status(201).json({ item, repository: sanitizeSg1RepoForClient(repo) });
+          res.status(201).json({ item, repository: await buildSg1RepoWithAvailability(repo) });
           return;
         }
 
@@ -7663,7 +7695,10 @@ async function startServer() {
         repo.items.unshift(item);
         await saveSg1Repository(repo);
         const { storedFileName: _hidden, ...publicItem } = item;
-        res.status(201).json({ item: publicItem, repository: sanitizeSg1RepoForClient(repo) });
+        res.status(201).json({
+          item: { ...publicItem, fileAvailable: true },
+          repository: await buildSg1RepoWithAvailability(repo),
+        });
       } catch (error) {
         console.error('SG1 create item error:', error);
         res.status(500).json({ error: 'Eintrag konnte nicht gespeichert werden.' });
@@ -7698,7 +7733,10 @@ async function startServer() {
         item.fileSizeBytes = parsedPdf.buffer.length;
         await saveSg1Repository(repo);
         const { storedFileName: _hidden, ...publicItem } = item;
-        res.json({ item: publicItem, repository: sanitizeSg1RepoForClient(repo) });
+        res.json({
+          item: { ...publicItem, fileAvailable: true },
+          repository: await buildSg1RepoWithAvailability(repo),
+        });
       } catch (error) {
         console.error('SG1 replace PDF error:', error);
         res.status(500).json({ error: 'PDF-Datei konnte nicht ersetzt werden.' });
@@ -7766,7 +7804,7 @@ async function startServer() {
         const [removed] = repo.items.splice(idx, 1);
         await deleteSg1PdfBlob(removed);
         await saveSg1Repository(repo);
-        res.json({ ok: true, repository: sanitizeSg1RepoForClient(repo) });
+        res.json({ ok: true, repository: await buildSg1RepoWithAvailability(repo) });
       } catch (error) {
         console.error('SG1 delete item error:', error);
         res.status(500).json({ error: 'Eintrag konnte nicht gelöscht werden.' });

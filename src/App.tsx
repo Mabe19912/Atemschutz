@@ -5474,11 +5474,12 @@ export default function App() {
               </div>
             )}
 
-          {/* Gemeinsame ToDo-Liste für UKK-Startseite (auf BF-Startseite jetzt aufgeräumt im Reiter „SG-Aufgaben“) */}
+          {/* Gemeinsame SG 1–3 ToDo-Listen direkt auf BF-Startseite & UKK-Startseite */}
           {rpToken &&
             rpUser &&
-            activePortal === 'ukk' &&
-            ukkTab === 'ukk_home' && (
+            !rpUser.isTemporary &&
+            ((activePortal === 'bf' && activeTab === 'home') ||
+              (activePortal === 'ukk' && ukkTab === 'ukk_home')) && (
               <div className="max-w-[1200px] w-full mx-auto px-6">
                 <SgTodoBoard
                   rpToken={rpToken}
