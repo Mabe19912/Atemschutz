@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   ExternalLink,
+  Eye,
   FileText,
   FolderOpen,
   Paperclip,
@@ -64,7 +65,35 @@ const ALLOWED_FILE_MIMES = new Set([
   'image/webp',
 ]);
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function resolveAttachmentMime(fileName: string, fileMime: string): string {
+  if (ALLOWED_FILE_MIMES.has(fileMime)) return fileMime;
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.txt')) return 'text/plain';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return '';
+}
+
+function base64ToBlob(rawBase64: string, mime: string): Blob | null {
+  try {
+    const cleaned = (
+      rawBase64.includes(',') ? rawBase64.split(',').pop() || '' : rawBase64
+    ).replace(/\s+/g, '');
+    if (!cleaned) return null;
+    const binary = atob(cleaned);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime || 'application/octet-stream' });
+  } catch {
+    return null;
+  }
+}
 
 function isSafeHttpUrl(raw: string): boolean {
   if (!raw.trim()) return true;
@@ -87,6 +116,30 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('Alle');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewingDoc, setViewingDoc] = useState<UkkDocumentRecord | null>(null);
+  const [viewingBlobUrl, setViewingBlobUrl] = useState<string | null>(null);
+
+  const viewingResolvedMime = useMemo(() => {
+    if (!viewingDoc?.fileDataBase64) return '';
+    return resolveAttachmentMime(viewingDoc.fileName || '', viewingDoc.fileMime || '');
+  }, [viewingDoc]);
+
+  useEffect(() => {
+    if (!viewingDoc?.fileDataBase64) {
+      setViewingBlobUrl(null);
+      return;
+    }
+    const mime = resolveAttachmentMime(viewingDoc.fileName || '', viewingDoc.fileMime || '');
+    const blob = base64ToBlob(viewingDoc.fileDataBase64, mime || 'application/octet-stream');
+    if (!blob) {
+      setViewingBlobUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    setViewingBlobUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [viewingDoc]);
 
   // Neues Dokument Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -137,13 +190,14 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
       setFileDataBase64('');
       return;
     }
-    if (!ALLOWED_FILE_MIMES.has(file.type)) {
+    const resolvedMime = resolveAttachmentMime(file.name, file.type);
+    if (!resolvedMime || !ALLOWED_FILE_MIMES.has(resolvedMime)) {
       setFormError('Erlaubte Dateiformate: PDF, TXT, PNG, JPG oder WEBP.');
       e.target.value = '';
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setFormError('Datei ist zu groß (maximal 2 MB erlaubt).');
+      setFormError('Datei ist zu groß (maximal 5 MB erlaubt).');
       e.target.value = '';
       return;
     }
@@ -157,7 +211,7 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
         return;
       }
       setFileName(file.name.slice(0, 120));
-      setFileMime(file.type);
+      setFileMime(resolvedMime);
       setFileDataBase64(base64);
     };
     reader.onerror = () => {
@@ -204,26 +258,20 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
   };
 
   const handleDownloadAttachment = (doc: UkkDocumentRecord) => {
-    if (!doc.fileDataBase64 || !doc.fileName) return;
-    try {
-      const binary = atob(doc.fileDataBase64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      const mime = ALLOWED_FILE_MIMES.has(doc.fileMime)
-        ? doc.fileMime
-        : 'application/octet-stream';
-      const blob = new Blob([bytes], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = doc.fileName;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore malformed base64
-    }
+    if (!doc.fileDataBase64) return;
+    const mime =
+      resolveAttachmentMime(doc.fileName || '', doc.fileMime || '') || 'application/octet-stream';
+    const blob = base64ToBlob(doc.fileDataBase64, mime);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = doc.fileName || `${doc.title || 'Dokument'}.pdf`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 15000);
   };
 
   const canDelete = (doc: UkkDocumentRecord) =>
@@ -407,7 +455,9 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+            className={`w-full ${
+              viewingResolvedMime === 'application/pdf' ? 'max-w-5xl' : 'max-w-2xl'
+            } max-h-[90vh] flex flex-col rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden`}
           >
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
               <div>
@@ -444,7 +494,57 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
                 </div>
               )}
 
+              {viewingBlobUrl && viewingResolvedMime === 'application/pdf' && (
+                <div className="rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden bg-slate-100 dark:bg-slate-950">
+                  <div className="h-[58vh] w-full">
+                    <object
+                      data={viewingBlobUrl}
+                      type="application/pdf"
+                      className="h-full w-full"
+                    >
+                      <iframe
+                        src={viewingBlobUrl}
+                        title={viewingDoc.title}
+                        className="h-full w-full border-0"
+                      />
+                    </object>
+                  </div>
+                  <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-600 dark:text-slate-400 flex items-center justify-between gap-2">
+                    <span>Falls die Vorschau im Browser blockiert wird, PDF im neuen Tab öffnen oder herunterladen.</span>
+                    <a
+                      href={viewingBlobUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-sky-600 dark:text-sky-400 hover:underline whitespace-nowrap"
+                    >
+                      Im neuen Tab öffnen →
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {viewingBlobUrl && viewingResolvedMime.startsWith('image/') && (
+                <div className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 flex justify-center">
+                  <img
+                    src={viewingBlobUrl}
+                    alt={viewingDoc.fileName || viewingDoc.title}
+                    className="max-h-[55vh] rounded object-contain"
+                  />
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2 pt-2">
+                {viewingBlobUrl && viewingResolvedMime === 'application/pdf' && (
+                  <a
+                    href={viewingBlobUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap"
+                  >
+                    <Eye className="w-4 h-4" />
+                    <span>PDF in neuem Tab öffnen</span>
+                  </a>
+                )}
                 {viewingDoc.fileDataBase64 && (
                   <button
                     type="button"
@@ -587,7 +687,7 @@ export const UkkDocumentsView: React.FC<UkkDocumentsViewProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Datei anhängen (optional · PDF, TXT, PNG, JPG · max. 2 MB)
+                  Datei anhängen (optional · PDF, TXT, PNG, JPG · max. 5 MB)
                 </label>
                 <input
                   type="file"

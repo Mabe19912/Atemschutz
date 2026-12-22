@@ -522,6 +522,10 @@ export class SqliteStore implements AppStore {
     return (await this.getMeta(key)) ?? value;
   }
 
+  async deleteMeta(key: string): Promise<void> {
+    this.getDb().prepare('DELETE FROM app_meta WHERE key = ?').run(key);
+  }
+
   async getRpState(userId: string): Promise<string | null> {
     const row = this.getDb()
       .prepare('SELECT state_json FROM rp_states WHERE user_id = ? LIMIT 1')

@@ -137,6 +137,7 @@ export interface AppStore {
   getAllMeta(): Promise<Map<string, string>>;
   setMeta(key: string, value: string): Promise<void>;
   setMetaIfMissing(key: string, value: string): Promise<string>;
+  deleteMeta(key: string): Promise<void>;
 
   // RP State
   getRpState(userId: string): Promise<string | null>;

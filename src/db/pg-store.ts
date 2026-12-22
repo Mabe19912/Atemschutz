@@ -321,6 +321,10 @@ export class PgStore implements AppStore {
     return after ?? value;
   }
 
+  async deleteMeta(key: string): Promise<void> {
+    await db.delete(appMeta).where(eq(appMeta.key, key));
+  }
+
   async getRpState(userId: string): Promise<string | null> {
     const rows = await db
       .select({ stateJson: rpStates.stateJson })

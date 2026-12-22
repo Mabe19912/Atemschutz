@@ -1954,8 +1954,13 @@ async function loadAccessibleSgChats(
 
 async function buildWatchRosterPayload() {
   const store = await ensureStore();
-  const metaMap = await store.getAllMeta();
-  const rows = await store.listWatchRosterSlots();
+  const [watchGroupMeta, shiftLabelMeta, groupModeMeta, updatedAtMeta, rows] = await Promise.all([
+    store.getMeta('watch_roster_group'),
+    store.getMeta('watch_roster_shift'),
+    store.getMeta('watch_roster_mode'),
+    store.getMeta('watch_roster_updated_at'),
+    store.listWatchRosterSlots(),
+  ]);
 
   const assignments: Record<
     string,
@@ -1983,11 +1988,11 @@ async function buildWatchRosterPayload() {
   }
 
   return {
-    watchGroup: metaMap.get('watch_roster_group') || '1. Wachabteilung',
-    shiftLabel: metaMap.get('watch_roster_shift') || '24-Stunden-Dienst · Feuerwache 2',
-    groupMode: metaMap.get('watch_roster_mode') === 'gruppe' ? 'gruppe' : 'staffel',
+    watchGroup: watchGroupMeta || '1. Wachabteilung',
+    shiftLabel: shiftLabelMeta || '24-Stunden-Dienst · Feuerwache 2',
+    groupMode: groupModeMeta === 'gruppe' ? 'gruppe' : 'staffel',
     assignments,
-    updatedAt: metaMap.get('watch_roster_updated_at') || '',
+    updatedAt: updatedAtMeta || '',
   };
 }
 
@@ -2012,7 +2017,7 @@ async function removeUserFromAllVehicles(userId: string, rpName: string): Promis
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: '10mb' }));
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -6236,6 +6241,45 @@ async function startServer() {
     }
   }
 
+  const buildSafeContentDisposition = (
+    disposition: 'inline' | 'attachment',
+    rawName: string,
+    fallbackName = 'Dokument.pdf'
+  ): string => {
+    const cleanedUtf8 = (rawName || fallbackName)
+      .replace(/[\x00-\x1f\x7f"\\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 140) || fallbackName;
+    const asciiFallback =
+      cleanedUtf8
+        .replace(/ä/g, 'ae')
+        .replace(/ö/g, 'oe')
+        .replace(/ü/g, 'ue')
+        .replace(/Ä/g, 'Ae')
+        .replace(/Ö/g, 'Oe')
+        .replace(/Ü/g, 'Ue')
+        .replace(/ß/g, 'ss')
+        .replace(/[^\x20-\x7e]/g, '_')
+        .replace(/["\\;]/g, '_')
+        .trim() || fallbackName;
+    const encodedUtf8 = encodeURIComponent(cleanedUtf8).replace(
+      /[!'()*]/g,
+      (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+    );
+    return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
+  };
+
+  const inferUkkMimeFromName = (name: string): string => {
+    const lower = name.toLowerCase();
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.txt')) return 'text/plain';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return '';
+  };
+
   app.get('/api/ukk-documents', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
     try {
       const documents = await loadUkkDocuments();
@@ -6245,6 +6289,50 @@ async function startServer() {
       res.status(500).json({ error: 'Dokumente konnten nicht geladen werden.' });
     }
   });
+
+  app.get(
+    '/api/ukk-documents/:id/download',
+    requireRpAuth,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const targetId = String(req.params.id || '').trim();
+        const documents = await loadUkkDocuments();
+        const target = documents.find((d) => d.id === targetId);
+        if (!target || !target.fileDataBase64) {
+          res.status(404).json({ error: 'Dateianhang nicht gefunden.' });
+          return;
+        }
+        const rawB64 = target.fileDataBase64.includes(',')
+          ? target.fileDataBase64.split(',').pop() || ''
+          : target.fileDataBase64;
+        const bytes = Buffer.from(rawB64.replace(/\s+/g, ''), 'base64');
+        if (bytes.length === 0) {
+          res.status(404).json({ error: 'Dateianhang ist leer oder beschädigt.' });
+          return;
+        }
+        const mime = ALLOWED_UKK_DOC_MIMES.has(target.fileMime)
+          ? target.fileMime
+          : inferUkkMimeFromName(target.fileName) || 'application/octet-stream';
+        const forceDownload = req.query.download === '1' || req.query.download === 'true';
+        res.setHeader('Content-Type', mime);
+        res.setHeader('Content-Length', String(bytes.length));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+        res.setHeader(
+          'Content-Disposition',
+          buildSafeContentDisposition(
+            forceDownload ? 'attachment' : 'inline',
+            target.fileName || `${target.title}.pdf`,
+            'Dokument.pdf'
+          )
+        );
+        res.send(bytes);
+      } catch (error) {
+        console.error('UKK document download error:', error);
+        res.status(500).json({ error: 'Dateianhang konnte nicht geladen werden.' });
+      }
+    }
+  );
 
   app.post('/api/ukk-documents', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
@@ -6266,18 +6354,33 @@ async function startServer() {
 
       const fileName =
         typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 120) : '';
-      const fileMime =
+      const rawFileMime =
         typeof body.fileMime === 'string' ? body.fileMime.trim().slice(0, 80) : '';
-      const fileDataBase64 =
+      const fileMime = ALLOWED_UKK_DOC_MIMES.has(rawFileMime)
+        ? rawFileMime
+        : inferUkkMimeFromName(fileName);
+      const rawFileBase64 =
         typeof body.fileDataBase64 === 'string' ? body.fileDataBase64.trim() : '';
+      const fileDataBase64 = (
+        rawFileBase64.includes(',') ? rawFileBase64.split(',').pop() || '' : rawFileBase64
+      ).replace(/\s+/g, '');
 
       if (fileDataBase64) {
         if (!ALLOWED_UKK_DOC_MIMES.has(fileMime)) {
           res.status(400).json({ error: 'Dateiformat nicht erlaubt (nur PDF, TXT, PNG, JPG, WEBP).' });
           return;
         }
-        if (fileDataBase64.length > 2_900_000 || !/^[A-Za-z0-9+/=]+$/.test(fileDataBase64)) {
-          res.status(400).json({ error: 'Dateianhang ungültig oder größer als 2 MB.' });
+        if (fileDataBase64.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(fileDataBase64)) {
+          res.status(400).json({ error: 'Dateianhang ungültig oder größer als 5 MB.' });
+          return;
+        }
+        const decoded = Buffer.from(fileDataBase64, 'base64');
+        if (decoded.length < 4 || decoded.length > 5 * 1024 * 1024) {
+          res.status(400).json({ error: 'Dateianhang darf maximal 5 MB groß sein.' });
+          return;
+        }
+        if (fileMime === 'application/pdf' && decoded.subarray(0, 5).toString('ascii') !== '%PDF-') {
+          res.status(400).json({ error: 'Die angehängte Datei ist kein gültiges PDF-Dokument.' });
           return;
         }
       }
@@ -7295,15 +7398,10 @@ async function startServer() {
           res.status(404).json({ error: 'Ordner nicht gefunden.' });
           return;
         }
-        // Remove stored PDF files belonging to this folder
+        // Remove stored PDF blobs (DB + optional disk cache) belonging to this folder
         const removedItems = repo.items.filter((it) => it.folderId === folderId);
         for (const it of removedItems) {
-          if (it.storedFileName) {
-            const fullPath = path.resolve(SG1_FILES_DIR, it.storedFileName);
-            if (fullPath.startsWith(SG1_FILES_DIR + path.sep)) {
-              await fs.unlink(fullPath).catch(() => {});
-            }
-          }
+          await deleteSg1PdfBlob(it);
         }
         repo.folders.splice(idx, 1);
         repo.items = repo.items.filter((it) => it.folderId !== folderId);
@@ -7316,9 +7414,95 @@ async function startServer() {
     }
   );
 
+  const SG1_FILE_BLOB_PREFIX = 'sg1_file_blob_';
+  const MAX_SG1_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
+
+  const saveSg1PdfBlob = async (itemId: string, storedFileName: string, pdfBuffer: Buffer): Promise<void> => {
+    const store = await ensureStore();
+    // Persistent storage in database (survives container restarts & redeployments)
+    await store.setMeta(`${SG1_FILE_BLOB_PREFIX}${itemId}`, pdfBuffer.toString('base64'));
+    // Best-effort local disk cache
+    try {
+      await fs.mkdir(SG1_FILES_DIR, { recursive: true });
+      const targetPath = path.resolve(SG1_FILES_DIR, storedFileName);
+      if (targetPath.startsWith(SG1_FILES_DIR + path.sep)) {
+        await fs.writeFile(targetPath, pdfBuffer);
+      }
+    } catch {
+      // Disk cache is optional; database is authoritative
+    }
+  };
+
+  const loadSg1PdfBlob = async (item: Sg1FileItem): Promise<Buffer | null> => {
+    const store = await ensureStore();
+    const dbBase64 = await store.getMeta(`${SG1_FILE_BLOB_PREFIX}${item.id}`);
+    if (dbBase64) {
+      const buf = Buffer.from(dbBase64, 'base64');
+      if (buf.length >= 8 && buf.subarray(0, 5).toString('ascii') === '%PDF-') {
+        return buf;
+      }
+    }
+    // Fallback: check legacy local disk file and auto-migrate into database if present
+    if (item.storedFileName) {
+      const resolvedPath = path.resolve(SG1_FILES_DIR, item.storedFileName);
+      if (resolvedPath.startsWith(SG1_FILES_DIR + path.sep)) {
+        try {
+          const diskBytes = await fs.readFile(resolvedPath);
+          if (diskBytes.length >= 8 && diskBytes.subarray(0, 5).toString('ascii') === '%PDF-') {
+            await store
+              .setMeta(`${SG1_FILE_BLOB_PREFIX}${item.id}`, diskBytes.toString('base64'))
+              .catch(() => {});
+            return diskBytes;
+          }
+        } catch {
+          // Not on disk either
+        }
+      }
+    }
+    return null;
+  };
+
+  const deleteSg1PdfBlob = async (item: Sg1FileItem): Promise<void> => {
+    const store = await ensureStore();
+    await store.deleteMeta(`${SG1_FILE_BLOB_PREFIX}${item.id}`).catch(() => {});
+    if (item.storedFileName) {
+      const fullPath = path.resolve(SG1_FILES_DIR, item.storedFileName);
+      if (fullPath.startsWith(SG1_FILES_DIR + path.sep)) {
+        await fs.unlink(fullPath).catch(() => {});
+      }
+    }
+  };
+
+  const parseAndValidateSg1Pdf = (
+    rawFileName: unknown,
+    rawBase64: unknown
+  ): { ok: true; fileName: string; buffer: Buffer } | { ok: false; error: string } => {
+    const trimmedName =
+      typeof rawFileName === 'string' && rawFileName.trim()
+        ? rawFileName.trim().slice(0, 140)
+        : 'Dokument.pdf';
+    const safeOriginalName =
+      trimmedName.replace(/[^a-zA-Z0-9äöüÄÖÜß._ -]/g, '_').replace(/\.pdf$/i, '') + '.pdf';
+    const fileBase64 = typeof rawBase64 === 'string' ? rawBase64.trim() : '';
+    if (!fileBase64) {
+      return { ok: false, error: 'Bitte eine PDF-Datei auswählen.' };
+    }
+    const cleanBase64 = (
+      fileBase64.includes(',') ? fileBase64.split(',').pop() || '' : fileBase64
+    ).replace(/\s+/g, '');
+    const pdfBuffer = Buffer.from(cleanBase64, 'base64');
+    if (pdfBuffer.length < 8 || pdfBuffer.length > MAX_SG1_PDF_BYTES) {
+      return { ok: false, error: 'PDF-Datei darf maximal 5 MB groß sein.' };
+    }
+    if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      return { ok: false, error: 'Die hochgeladene Datei ist kein gültiges PDF-Dokument.' };
+    }
+    return { ok: true, fileName: safeOriginalName, buffer: pdfBuffer };
+  };
+
   app.post(
     '/api/sg1-files/items',
-    express.json({ limit: '8mb' }),
+    express.json({ limit: '10mb' }),
     requireRpAuth,
     requireRpAdminOrSg1,
     async (req: AuthedRequest, res: Response) => {
@@ -7379,38 +7563,15 @@ async function startServer() {
           return;
         }
 
-        // PDF upload
-        const rawFileName =
-          typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 140) : 'Dokument.pdf';
-        const safeOriginalName =
-          rawFileName.replace(/[^a-zA-Z0-9äöüÄÖÜß._ -]/g, '_').replace(/\.pdf$/i, '') + '.pdf';
-        const fileBase64 = typeof body.fileDataBase64 === 'string' ? body.fileDataBase64.trim() : '';
-        if (!fileBase64) {
-          res.status(400).json({ error: 'Bitte eine PDF-Datei auswählen.' });
+        // PDF upload (persisted in DB)
+        const parsedPdf = parseAndValidateSg1Pdf(body.fileName, body.fileDataBase64);
+        if (parsedPdf.ok === false) {
+          res.status(400).json({ error: parsedPdf.error });
           return;
         }
 
-        const cleanBase64 = fileBase64.includes(',') ? fileBase64.split(',').pop() || '' : fileBase64;
-        const pdfBuffer = Buffer.from(cleanBase64, 'base64');
-        const MAX_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
-        if (pdfBuffer.length < 8 || pdfBuffer.length > MAX_PDF_BYTES) {
-          res.status(400).json({ error: 'PDF-Datei darf maximal 5 MB groß sein.' });
-          return;
-        }
-        // Verify PDF magic header (%PDF-)
-        if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
-          res.status(400).json({ error: 'Die hochgeladene Datei ist kein gültiges PDF-Dokument.' });
-          return;
-        }
-
-        await fs.mkdir(SG1_FILES_DIR, { recursive: true });
         const storedFileName = `${newId}.pdf`;
-        const targetPath = path.resolve(SG1_FILES_DIR, storedFileName);
-        if (!targetPath.startsWith(SG1_FILES_DIR + path.sep)) {
-          res.status(400).json({ error: 'Ungültiger Speicherpfad.' });
-          return;
-        }
-        await fs.writeFile(targetPath, pdfBuffer);
+        await saveSg1PdfBlob(newId, storedFileName, parsedPdf.buffer);
 
         const item: Sg1FileItem = {
           id: newId,
@@ -7418,8 +7579,8 @@ async function startServer() {
           type: 'pdf',
           title,
           description,
-          fileName: safeOriginalName,
-          fileSizeBytes: pdfBuffer.length,
+          fileName: parsedPdf.fileName,
+          fileSizeBytes: parsedPdf.buffer.length,
           storedFileName,
           createdById: req.rpUser!.id,
           createdByName: req.rpUser!.rpName,
@@ -7436,6 +7597,41 @@ async function startServer() {
     }
   );
 
+  app.put(
+    '/api/sg1-files/items/:id/file',
+    express.json({ limit: '10mb' }),
+    requireRpAuth,
+    requireRpAdminOrSg1,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const itemId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const repo = await loadSg1Repository();
+        const item = repo.items.find((it) => it.id === itemId && it.type === 'pdf');
+        if (!item) {
+          res.status(404).json({ error: 'PDF-Eintrag nicht gefunden.' });
+          return;
+        }
+        const parsedPdf = parseAndValidateSg1Pdf(body.fileName || item.fileName, body.fileDataBase64);
+        if (parsedPdf.ok === false) {
+          res.status(400).json({ error: parsedPdf.error });
+          return;
+        }
+        const storedFileName = item.storedFileName || `${item.id}.pdf`;
+        await saveSg1PdfBlob(item.id, storedFileName, parsedPdf.buffer);
+        item.storedFileName = storedFileName;
+        item.fileName = parsedPdf.fileName;
+        item.fileSizeBytes = parsedPdf.buffer.length;
+        await saveSg1Repository(repo);
+        const { storedFileName: _hidden, ...publicItem } = item;
+        res.json({ item: publicItem, repository: sanitizeSg1RepoForClient(repo) });
+      } catch (error) {
+        console.error('SG1 replace PDF error:', error);
+        res.status(500).json({ error: 'PDF-Datei konnte nicht ersetzt werden.' });
+      }
+    }
+  );
+
   app.get(
     '/api/sg1-files/items/:id/download',
     requireRpAuth,
@@ -7445,24 +7641,37 @@ async function startServer() {
         const itemId = String(req.params.id || '').trim();
         const repo = await loadSg1Repository();
         const item = repo.items.find((it) => it.id === itemId && it.type === 'pdf');
-        if (!item || !item.storedFileName) {
+        if (!item) {
           res.status(404).json({ error: 'PDF-Datei nicht gefunden.' });
           return;
         }
-        const resolvedPath = path.resolve(SG1_FILES_DIR, item.storedFileName);
-        if (!resolvedPath.startsWith(SG1_FILES_DIR + path.sep)) {
-          res.status(403).json({ error: 'Ungültiger Dateipfad.' });
+        const bytes = await loadSg1PdfBlob(item);
+        if (!bytes) {
+          res.status(404).json({
+            error:
+              'Diese PDF-Datei wurde noch vor der dauerhaften Datenbankspeicherung hochgeladen und ging bei einem Server-Neustart verloren. Bitte einmalig über „PDF neu hochladen“ ersetzen — danach bleibt sie dauerhaft gespeichert.',
+            missingFile: true,
+          });
           return;
         }
-        const bytes = await fs.readFile(resolvedPath);
-        const downloadName = (item.fileName || 'Dokument.pdf').replace(/["\r\n]/g, '');
+        const forceDownload = req.query.download === '1' || req.query.download === 'true';
+        const downloadName = item.fileName || `${item.title || 'Dokument'}.pdf`;
         res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Length', String(bytes.length));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-store, max-age=0');
-        res.setHeader('Content-Disposition', `inline; filename="${downloadName}"`);
+        res.setHeader(
+          'Content-Disposition',
+          buildSafeContentDisposition(
+            forceDownload ? 'attachment' : 'inline',
+            downloadName,
+            'Dokument.pdf'
+          )
+        );
         res.send(bytes);
       } catch (error) {
         console.error('SG1 download error:', error);
-        res.status(404).json({ error: 'PDF-Datei konnte nicht geladen werden.' });
+        res.status(500).json({ error: 'PDF-Datei konnte nicht geladen werden.' });
       }
     }
   );
@@ -7481,12 +7690,7 @@ async function startServer() {
           return;
         }
         const [removed] = repo.items.splice(idx, 1);
-        if (removed.storedFileName) {
-          const fullPath = path.resolve(SG1_FILES_DIR, removed.storedFileName);
-          if (fullPath.startsWith(SG1_FILES_DIR + path.sep)) {
-            await fs.unlink(fullPath).catch(() => {});
-          }
-        }
+        await deleteSg1PdfBlob(removed);
         await saveSg1Repository(repo);
         res.json({ ok: true, repository: sanitizeSg1RepoForClient(repo) });
       } catch (error) {
