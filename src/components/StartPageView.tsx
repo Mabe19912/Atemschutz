@@ -921,6 +921,15 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
             <button
               type="button"
+              onClick={() => onNavigate('pruefungen')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-red-600 hover:from-amber-300 hover:via-orange-400 hover:to-red-500 border border-amber-300/70 dark:border-red-500/60 shadow-sm text-xs font-semibold text-white transition-all whitespace-nowrap"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>Prüfungen</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => onNavigate('manual')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
             >

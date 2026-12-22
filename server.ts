@@ -4766,6 +4766,76 @@ async function startServer() {
     };
   };
 
+  const describeWmoWeatherDe = (code: number): string => {
+    if (code === 0) return 'Klar';
+    if (code === 1) return 'Überwiegend klar';
+    if (code === 2) return 'Teilweise bewölkt';
+    if (code === 3) return 'Bedeckt';
+    if (code === 45 || code === 48) return 'Nebel';
+    if (code >= 51 && code <= 57) return 'Nieselregen';
+    if (code >= 61 && code <= 65) return 'Regen';
+    if (code === 66 || code === 67) return 'Gefrierender Regen';
+    if (code >= 71 && code <= 77) return 'Schneefall';
+    if (code >= 80 && code <= 82) return 'Regenschauer';
+    if (code === 85 || code === 86) return 'Schneeschauer';
+    if (code >= 95) return 'Gewitter';
+    return 'Wechselhaft';
+  };
+
+  const windDegToCompassDe = (deg: number): string => {
+    if (!Number.isFinite(deg)) return '--';
+    const dirs = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+    const idx = Math.round(((deg % 360) + 360) % 360 / 45) % 8;
+    return `${dirs[idx]} (${Math.round(deg)}°)`;
+  };
+
+  const fetchOpenMeteoKoelnWeather = async (): Promise<KoelnWeatherData | null> => {
+    try {
+      const url =
+        'https://api.open-meteo.com/v1/forecast?latitude=50.9375&longitude=6.9603&current=temperature_2m,relative_humidity_2m,apparent_temperature,rain,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Europe%2FBerlin';
+      const resp = await fetch(url, {
+        headers: { Accept: 'application/json', 'User-Agent': 'BF-Koeln-ASU-Wetterabruf/1.0' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resp.ok) return null;
+      const json = (await resp.json()) as { current?: Record<string, number> };
+      const c = json.current;
+      if (!c || typeof c.temperature_2m !== 'number') return null;
+      return {
+        station: 'Köln (Open-Meteo)',
+        sourceUrl: 'https://open-meteo.com/',
+        condition: describeWmoWeatherDe(Number(c.weather_code ?? -1)),
+        temperature: `${c.temperature_2m.toFixed(1).replace('.', ',')} °C`,
+        feelsLike:
+          typeof c.apparent_temperature === 'number'
+            ? `${c.apparent_temperature.toFixed(1).replace('.', ',')} °C`
+            : '-- °C',
+        humidity:
+          typeof c.relative_humidity_2m === 'number'
+            ? `${Math.round(c.relative_humidity_2m)} %`
+            : '-- %',
+        pressure:
+          typeof c.surface_pressure === 'number'
+            ? `${Math.round(c.surface_pressure)} hPa`
+            : '-- hPa',
+        wind:
+          typeof c.wind_speed_10m === 'number'
+            ? `${c.wind_speed_10m.toFixed(1).replace('.', ',')} km/h`
+            : '-- km/h',
+        windGust:
+          typeof c.wind_gusts_10m === 'number'
+            ? `${c.wind_gusts_10m.toFixed(1).replace('.', ',')} km/h`
+            : '-- km/h',
+        windDirection: windDegToCompassDe(Number(c.wind_direction_10m)),
+        rainRate:
+          typeof c.rain === 'number' ? `${c.rain.toFixed(1).replace('.', ',')} mm/h` : '0,0 mm/h',
+        fetchedAtIso: new Date().toISOString(),
+      };
+    } catch {
+      return null;
+    }
+  };
+
   app.get('/api/weather/koeln', async (req: Request, res: Response) => {
     const now = Date.now();
     const force = req.query.force === '1';
@@ -4783,27 +4853,31 @@ async function startServer() {
           Accept: 'text/html,application/xhtml+xml',
           'User-Agent': 'BF-Koeln-ASU-Wetterabruf/1.0',
         },
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(4500),
       });
-      if (!upstream.ok) {
-        if (weatherCache) {
-          res.json({ weather: weatherCache.data, cached: true, stale: true });
-          return;
-        }
-        res.status(502).json({ error: 'Wetterdaten von koeln-wetter.app aktuell nicht erreichbar.' });
+      if (upstream.ok) {
+        const html = await upstream.text();
+        const parsed = parseKoelnWeatherHtml(html);
+        weatherCache = { data: parsed, fetchedAtMs: now };
+        res.json({ weather: parsed, cached: false });
         return;
       }
-      const html = await upstream.text();
-      const parsed = parseKoelnWeatherHtml(html);
-      weatherCache = { data: parsed, fetchedAtMs: now };
-      res.json({ weather: parsed, cached: false });
     } catch {
-      if (weatherCache) {
-        res.json({ weather: weatherCache.data, cached: true, stale: true });
-        return;
-      }
-      res.status(502).json({ error: 'Zeitüberschreitung beim Laden der Kölner Wetterdaten.' });
+      // fall through to Open-Meteo fallback
     }
+
+    const fallbackWeather = await fetchOpenMeteoKoelnWeather();
+    if (fallbackWeather) {
+      weatherCache = { data: fallbackWeather, fetchedAtMs: now };
+      res.json({ weather: fallbackWeather, cached: false, fallback: true });
+      return;
+    }
+
+    if (weatherCache) {
+      res.json({ weather: weatherCache.data, cached: true, stale: true });
+      return;
+    }
+    res.status(502).json({ error: 'Kölner Wetterdaten aktuell nicht erreichbar.' });
   });
 
   // --- WELT DEUTSCHLAND NEWS PROXY ---
