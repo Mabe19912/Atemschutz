@@ -7645,6 +7645,7 @@ async function startServer() {
     time: item.time,
     location: item.location,
     instructor: item.instructor,
+    participants: item.participants,
     department: item.department,
     notes: item.notes,
     pinned: item.pinned,
@@ -7687,6 +7688,10 @@ async function startServer() {
               instructor:
                 typeof item.instructor === 'string'
                   ? item.instructor.replace(/\s+/g, ' ').trim().slice(0, 80)
+                  : '',
+              participants:
+                typeof item.participants === 'string'
+                  ? item.participants.replace(/\s+/g, ' ').trim().slice(0, 160)
                   : '',
               department: normalizeTrainingTickerDepartment(item.department),
               notes:
@@ -8209,6 +8214,10 @@ async function startServer() {
           typeof body.instructor === 'string'
             ? body.instructor.replace(/\s+/g, ' ').trim().slice(0, 80)
             : '';
+        const participants =
+          typeof body.participants === 'string'
+            ? body.participants.replace(/\s+/g, ' ').trim().slice(0, 160)
+            : '';
         const notes =
           typeof body.notes === 'string' ? body.notes.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
         const department = normalizeTrainingTickerDepartment(body.department);
@@ -8216,7 +8225,7 @@ async function startServer() {
         const isActive = body.isActive !== false;
 
         if (title.length < 2) {
-          res.status(400).json({ error: 'Bitte gib einen Ausbildungstitel mit mindestens 2 Zeichen ein.' });
+          res.status(400).json({ error: 'Bitte gib einen Namen der Ausbildung mit mindestens 2 Zeichen ein.' });
           return;
         }
         if (!isValidIsoCalendarDate(date)) {
@@ -8232,6 +8241,7 @@ async function startServer() {
           time,
           location,
           instructor,
+          participants,
           department,
           notes,
           pinned,
@@ -8292,6 +8302,9 @@ async function startServer() {
         }
         if (typeof body.instructor === 'string') {
           entry.instructor = body.instructor.replace(/\s+/g, ' ').trim().slice(0, 80);
+        }
+        if (typeof body.participants === 'string') {
+          entry.participants = body.participants.replace(/\s+/g, ' ').trim().slice(0, 160);
         }
         if (typeof body.notes === 'string') {
           entry.notes = body.notes.replace(/\s+/g, ' ').trim().slice(0, 240);

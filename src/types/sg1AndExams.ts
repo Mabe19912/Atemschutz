@@ -387,6 +387,7 @@ export interface TrainingTickerEntry {
   time: string;
   location: string;
   instructor: string;
+  participants: string;
   department: TrainingTickerDepartment;
   notes: string;
   pinned: boolean;

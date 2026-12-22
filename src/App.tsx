@@ -134,6 +134,7 @@ import { OwnerBroadcastComposer, OwnerBroadcastOverlay } from './components/Owne
 import { TrainingRoomView } from './components/TrainingRoomView';
 import {
   LoginTrainingTickerBanner,
+  SidebarTrainingTickerComposer,
   TrainingTickerManagerView,
 } from './components/TrainingTicker';
 import type { TrainingRoomId, TrainingRoomSummary } from './types/trainingRooms';
@@ -4986,6 +4987,18 @@ export default function App() {
           {activePortal === 'bf'
             ? renderCollapsibleNav(visibleLeftNavItems, BF_LEFT_GROUP_ORDER, activeTab, selectTab, 'bf')
             : renderCollapsibleNav(visibleUkkLeftNavItems, UKK_LEFT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
+          {userHasApplicantReview && rpToken && !rpUser?.isTemporary && (
+            <SidebarTrainingTickerComposer
+              rpToken={rpToken}
+              rpUser={rpUser}
+              portalVariant={activePortal}
+              onOpenManager={() =>
+                activePortal === 'bf'
+                  ? selectTab('training_ticker')
+                  : selectUkkTab('ukk_training_ticker')
+              }
+            />
+          )}
         </nav>
 
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
@@ -5095,6 +5108,19 @@ export default function App() {
               {activePortal === 'bf'
                 ? renderCollapsibleNav(visibleLeftNavItems, BF_LEFT_GROUP_ORDER, activeTab, selectTab, 'bf')
                 : renderCollapsibleNav(visibleUkkLeftNavItems, UKK_LEFT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
+
+              {userHasApplicantReview && rpToken && !rpUser?.isTemporary && (
+                <SidebarTrainingTickerComposer
+                  rpToken={rpToken}
+                  rpUser={rpUser}
+                  portalVariant={activePortal}
+                  onOpenManager={() =>
+                    activePortal === 'bf'
+                      ? selectTab('training_ticker')
+                      : selectUkkTab('ukk_training_ticker')
+                  }
+                />
+              )}
 
               <div className="mt-2 pt-3 border-t border-slate-200 dark:border-slate-800 px-2 pb-0.5 text-[11px] font-semibold text-sky-600 dark:text-sky-400/90">
                 Verwaltung
