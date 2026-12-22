@@ -839,6 +839,10 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'Wichtige UKK-Dokumente, SOPs, Medikamentenlisten und MANV-Vorlagen.',
     manualChapterId: 'rd-ukk-sg3',
   },
+  ukk_au_generator: {
+    summary: 'Fiktiver AU-Generator (Arbeitsunfähigkeitsbescheinigung für GTA Roleplay) ohne Krankenkassenfelder mit Live-Vorschau und PDF-Export.',
+    manualChapterId: 'rd-ukk-sg3',
+  },
   ukk_personnel: {
     summary: 'UKK-Personalstamm und Rettungsdienst-Qualifikationen im Überblick.',
     manualChapterId: 'rd-ukk-sg3',

@@ -126,6 +126,7 @@ import { UkkOrganigrammView } from './components/UkkOrganigrammView';
 import { UkkPersonnelView } from './components/UkkPersonnelView';
 import { UkkRosterView } from './components/UkkRosterView';
 import { UkkStartPageView, type UkkTab } from './components/UkkStartPageView';
+import { UkkAuGeneratorView } from './components/UkkAuGeneratorView';
 import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView';
 import { UserManualView } from './components/UserManualView';
 import { OwnerBroadcastComposer, OwnerBroadcastOverlay } from './components/OwnerBroadcastBar';
@@ -437,6 +438,7 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_dept_personalabteilung', label: 'Personalabteilung', icon: Users, section: 'verwaltung', group: 'ukk_bereiche' },
   { key: 'ukk_dept_schulleitung', label: 'Schulleitung', icon: GraduationCap, section: 'verwaltung', group: 'ukk_bereiche' },
   { key: 'ukk_dokumente', label: 'Wichtige Dokumente', icon: FolderOpen, section: 'verwaltung', group: 'ukk_docs' },
+  { key: 'ukk_au_generator', label: 'AU-Generator', icon: FileText, section: 'verwaltung', group: 'ukk_docs' },
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_organigramm', label: 'Organigramm UKK', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_duty_times', label: 'Dienstplanung UKK', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
@@ -5642,6 +5644,8 @@ export default function App() {
                   }}
                 />
               )}
+
+              {ukkTab === 'ukk_au_generator' && <UkkAuGeneratorView rpUser={rpUser} />}
 
               {ukkTab === 'ukk_duty_times' && (
                 <DutyTimesView

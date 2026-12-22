@@ -84,6 +84,7 @@ export type UkkTab =
   | 'ukk_gefahrgut'
   | 'ukk_todesfeststellung'
   | 'ukk_dokumente'
+  | 'ukk_au_generator'
   | 'ukk_ausbildungsraum_1'
   | 'ukk_ausbildungsraum_2'
   | 'ukk_ausbildungsraum_3'
