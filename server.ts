@@ -11231,6 +11231,33 @@ async function startServer() {
   });
 
   trainingWss.on('connection', (ws) => {
+    let isAlive = true;
+    ws.on('pong', () => {
+      isAlive = true;
+    });
+
+    const heartbeatTimer = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        clearInterval(heartbeatTimer);
+        return;
+      }
+      if (!isAlive) {
+        clearInterval(heartbeatTimer);
+        try {
+          ws.terminate();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      isAlive = false;
+      try {
+        ws.ping();
+      } catch {
+        // ignore
+      }
+    }, 25000);
+
     const authTimer = setTimeout(() => {
       if (!authedTrainingSockets.has(ws) && ws.readyState === WebSocket.OPEN) {
         ws.close(4001, 'Auth timeout');
@@ -11238,6 +11265,7 @@ async function startServer() {
     }, 8000);
 
     ws.on('message', (rawData) => {
+      isAlive = true;
       void (async () => {
         let parsed: Record<string, unknown> | null = null;
         try {
@@ -11246,6 +11274,17 @@ async function startServer() {
           return;
         }
         if (!parsed || typeof parsed.type !== 'string') return;
+
+        if (parsed.type === 'training:ping') {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ type: 'training:pong' }));
+            } catch {
+              // ignore
+            }
+          }
+          return;
+        }
 
         if (parsed.type === 'auth') {
           const token = typeof parsed.token === 'string' ? parsed.token.trim() : '';
@@ -11571,6 +11610,7 @@ async function startServer() {
 
     ws.on('close', () => {
       clearTimeout(authTimer);
+      clearInterval(heartbeatTimer);
       const peer = authedTrainingSockets.get(ws);
       authedTrainingSockets.delete(ws);
       if (peer) {
@@ -11580,6 +11620,7 @@ async function startServer() {
 
     ws.on('error', () => {
       clearTimeout(authTimer);
+      clearInterval(heartbeatTimer);
       const peer = authedTrainingSockets.get(ws);
       authedTrainingSockets.delete(ws);
       if (peer) {

@@ -2231,9 +2231,21 @@ export default function App() {
   const bootedAppVersionRef = useRef<string | null>(null);
   const pendingAppReloadRef = useRef<boolean>(false);
   const activeTabRef = useRef<ActiveTab>(activeTab);
+  const ukkTabRef = useRef<UkkTab>(ukkTab);
+  const activePortalRef = useRef<'bf' | 'ukk'>(activePortal);
+  const isTemporaryUserRef = useRef(Boolean(rpUser?.isTemporary));
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
+  useEffect(() => {
+    ukkTabRef.current = ukkTab;
+  }, [ukkTab]);
+  useEffect(() => {
+    activePortalRef.current = activePortal;
+  }, [activePortal]);
+  useEffect(() => {
+    isTemporaryUserRef.current = Boolean(rpUser?.isTemporary);
+  }, [rpUser?.isTemporary]);
 
   useEffect(() => {
     let disposed = false;
@@ -2248,6 +2260,10 @@ export default function App() {
         }
       }
       if (activeTabRef.current === 'pruefungen') return false;
+      // Laufende Präsentationen & Gesprächsrunden in Räumen niemals unterbrechen
+      if (isTemporaryUserRef.current) return false;
+      if (activePortalRef.current === 'ukk' && TAB_TO_ROOM_ID[ukkTabRef.current]) return false;
+      if (activePortalRef.current === 'bf' && TAB_TO_ROOM_ID[activeTabRef.current]) return false;
       return true;
     };
 
