@@ -371,6 +371,38 @@ export interface Sg1TickerState {
   updatedAt: string;
 }
 
+// ============================================================
+// Anmeldeseite · Ausbildungs-Terminticker
+// (Lesbar für alle auf der Anmeldeseite; Schreibrechte: Inhaber, Superadmin, Admin & SG 1–3)
+// ============================================================
+
+export type TrainingTickerDepartment = 'bf' | 'sg1' | 'sg2' | 'sg3' | 'rd' | 'ukk' | 'all';
+
+export interface TrainingTickerEntry {
+  id: string;
+  title: string;
+  /** ISO date string YYYY-MM-DD */
+  date: string;
+  /** Optional time string e.g. "19:00" or "19:00–21:00" */
+  time: string;
+  location: string;
+  instructor: string;
+  department: TrainingTickerDepartment;
+  notes: string;
+  pinned: boolean;
+  isActive: boolean;
+  authorId?: string;
+  authorName: string;
+  authorRank: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TrainingTickerState {
+  items: TrainingTickerEntry[];
+  updatedAt: string;
+}
+
 export interface OwnerBroadcastMessage {
   id: string;
   message: string;

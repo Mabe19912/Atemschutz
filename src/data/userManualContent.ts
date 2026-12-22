@@ -899,4 +899,12 @@ export const TAB_CONTEXT_HELP: Record<string, TabContextHelp> = {
     summary: 'Interner Sachgebiets-Chat für SG 1 BF, SG 2 BF und SG 3 BF – getrennt nach Fachbereich in Echtzeit.',
     manualChapterId: 'sg1-pruefungen',
   },
+  training_ticker: {
+    summary: 'Ausbildungs-Terminticker der Anmeldeseite verwalten (Schreibrechte: Inhaber, Superadmins, Admins & Mitarbeiter SG 1–3).',
+    manualChapterId: 'sg1-pruefungen',
+  },
+  ukk_training_ticker: {
+    summary: 'Ausbildungs-Terminticker der Anmeldeseite verwalten (Schreibrechte: Inhaber, Superadmins, Admins & Mitarbeiter SG 1–3).',
+    manualChapterId: 'rd-ukk-sg3',
+  },
 };

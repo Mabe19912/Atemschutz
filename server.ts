@@ -94,6 +94,9 @@ import {
   type Sg1TickerEntry,
   type Sg1TickerState,
   type SgMembership,
+  type TrainingTickerDepartment,
+  type TrainingTickerEntry,
+  type TrainingTickerState,
   type UserRole,
 } from './src/types/sg1AndExams.ts';
 
@@ -104,6 +107,7 @@ const SG1_FILES_DIR = path.resolve(ROOT_DIR, 'server-assets', 'sg1-files');
 const SG1_REPO_META_KEY = 'sg1_file_repository';
 const SG1_LISTS_META_KEY = 'sg1_lists_v1';
 const SG1_TICKER_META_KEY = 'sg1_ticker_state';
+const TRAINING_TICKER_META_KEY = 'login_training_ticker_v1';
 const OWNER_BROADCAST_META_KEY = 'owner_live_broadcast';
 const OWNER_BROADCAST_DURATION_MS = 60_000;
 const EXAMS_DEF_META_KEY = 'bf_exams_definitions';
@@ -7584,6 +7588,145 @@ async function startServer() {
     broadcastEvent({ type: 'sg1_ticker:updated' });
   };
 
+  // ============================================================
+  // Anmeldeseite · Ausbildungs-Terminticker
+  // Lesen: Öffentlich (aktive Termine für Anmeldeseite)
+  // Schreiben/Verwalten: Inhaber, Superadmin, Admin & Mitarbeiter SG 1–3
+  // ============================================================
+
+  const normalizeTrainingTickerDepartment = (raw: unknown): TrainingTickerDepartment => {
+    if (
+      raw === 'bf' ||
+      raw === 'sg1' ||
+      raw === 'sg2' ||
+      raw === 'sg3' ||
+      raw === 'rd' ||
+      raw === 'ukk' ||
+      raw === 'all'
+    ) {
+      return raw;
+    }
+    return 'bf';
+  };
+
+  const isValidIsoCalendarDate = (value: string): boolean => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [yStr, mStr, dStr] = value.split('-');
+    const y = Number(yStr);
+    const m = Number(mStr);
+    const d = Number(dStr);
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+    if (y < 2020 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
+
+  const sortTrainingTickerItems = (items: TrainingTickerEntry[]): TrainingTickerEntry[] => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    return [...items].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      const aUpcoming = a.date >= todayKey;
+      const bUpcoming = b.date >= todayKey;
+      if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+      const aKey = `${a.date}T${a.time || '99:99'}`;
+      const bKey = `${b.date}T${b.time || '99:99'}`;
+      // Kommende Termine chronologisch aufsteigend (nächster Termin zuerst), vergangene absteigend
+      if (aUpcoming) {
+        return aKey.localeCompare(bKey);
+      }
+      return bKey.localeCompare(aKey);
+    });
+  };
+
+  const toPublicTrainingTickerEntry = (item: TrainingTickerEntry): TrainingTickerEntry => ({
+    id: item.id,
+    title: item.title,
+    date: item.date,
+    time: item.time,
+    location: item.location,
+    instructor: item.instructor,
+    department: item.department,
+    notes: item.notes,
+    pinned: item.pinned,
+    isActive: item.isActive,
+    authorName: item.authorName,
+    authorRank: item.authorRank,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  });
+
+  const loadTrainingTickerState = async (): Promise<TrainingTickerState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(TRAINING_TICKER_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<TrainingTickerState>;
+        if (Array.isArray(parsed.items)) {
+          const validItems: TrainingTickerEntry[] = parsed.items
+            .filter(
+              (item): item is TrainingTickerEntry =>
+                Boolean(item) &&
+                typeof item.id === 'string' &&
+                typeof item.title === 'string' &&
+                item.title.trim().length > 0 &&
+                typeof item.date === 'string' &&
+                isValidIsoCalendarDate(item.date.trim())
+            )
+            .map((item) => ({
+              id: item.id,
+              title: item.title.replace(/\s+/g, ' ').trim().slice(0, 120),
+              date: item.date.trim(),
+              time:
+                typeof item.time === 'string'
+                  ? item.time.replace(/\s+/g, ' ').trim().slice(0, 24)
+                  : '',
+              location:
+                typeof item.location === 'string'
+                  ? item.location.replace(/\s+/g, ' ').trim().slice(0, 80)
+                  : '',
+              instructor:
+                typeof item.instructor === 'string'
+                  ? item.instructor.replace(/\s+/g, ' ').trim().slice(0, 80)
+                  : '',
+              department: normalizeTrainingTickerDepartment(item.department),
+              notes:
+                typeof item.notes === 'string'
+                  ? item.notes.replace(/\s+/g, ' ').trim().slice(0, 240)
+                  : '',
+              pinned: Boolean(item.pinned),
+              isActive: item.isActive !== false,
+              authorId: typeof item.authorId === 'string' ? item.authorId : '',
+              authorName:
+                typeof item.authorName === 'string' && item.authorName.trim()
+                  ? item.authorName.trim().slice(0, 64)
+                  : 'Ausbildungsleitung',
+              authorRank:
+                typeof item.authorRank === 'string' ? item.authorRank.trim().slice(0, 48) : '',
+              createdAt:
+                typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+              updatedAt:
+                typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
+            }));
+          return {
+            items: sortTrainingTickerItems(validItems),
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+          };
+        }
+      } catch {
+        // fall through to empty state
+      }
+    }
+    return { items: [], updatedAt: '' };
+  };
+
+  const saveTrainingTickerState = async (state: TrainingTickerState) => {
+    const store = await ensureStore();
+    state.items = sortTrainingTickerItems(state.items).slice(0, 80);
+    state.updatedAt = new Date().toISOString();
+    await store.setMeta(TRAINING_TICKER_META_KEY, JSON.stringify(state));
+    broadcastEvent({ type: 'training_ticker:updated' });
+  };
+
   // --- INHABER-RUNDNACHRICHT (60 SEKUNDEN LIVE AN ALLE MITARBEITER) ---
 
   let cachedOwnerBroadcast: OwnerBroadcastMessage | null | undefined = undefined;
@@ -8003,6 +8146,194 @@ async function startServer() {
       } catch (error) {
         console.error('SG1 ticker delete error:', error);
         res.status(500).json({ error: 'SG 1 Update konnte nicht gelöscht werden.' });
+      }
+    }
+  );
+
+  // --- Anmeldeseite Ausbildungs-Terminticker API ---
+
+  // Öffentlicher Lese-Endpunkt für die Anmeldeseite (gibt ausschließlich aktive Termine ohne interne IDs zurück)
+  app.get('/api/training-ticker', async (_req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const state = await loadTrainingTickerState();
+      const publicItems = state.items
+        .filter((it) => it.isActive)
+        .map(toPublicTrainingTickerEntry);
+      res.json({
+        ticker: {
+          items: publicItems,
+          updatedAt: state.updatedAt,
+        },
+      });
+    } catch (error) {
+      console.error('Training ticker public load error:', error);
+      res.status(500).json({ error: 'Ausbildungs-Terminticker konnte nicht geladen werden.' });
+    }
+  });
+
+  // Verwaltungs-Endpunkt (Inhaber, Superadmin, Admin & Mitarbeiter SG 1–3)
+  app.get(
+    '/api/training-ticker/manage',
+    requireRpAuth,
+    requireApplicantReviewAccess,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        res.setHeader('Cache-Control', 'no-store');
+        const ticker = await loadTrainingTickerState();
+        res.json({ ticker });
+      } catch (error) {
+        console.error('Training ticker manage load error:', error);
+        res.status(500).json({ error: 'Ausbildungs-Terminticker konnte nicht geladen werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/training-ticker',
+    requireRpAuth,
+    requireApplicantReviewAccess,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        const title =
+          typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+        const date = typeof body.date === 'string' ? body.date.trim() : '';
+        const time =
+          typeof body.time === 'string' ? body.time.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+        const location =
+          typeof body.location === 'string'
+            ? body.location.replace(/\s+/g, ' ').trim().slice(0, 80)
+            : '';
+        const instructor =
+          typeof body.instructor === 'string'
+            ? body.instructor.replace(/\s+/g, ' ').trim().slice(0, 80)
+            : '';
+        const notes =
+          typeof body.notes === 'string' ? body.notes.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+        const department = normalizeTrainingTickerDepartment(body.department);
+        const pinned = Boolean(body.pinned);
+        const isActive = body.isActive !== false;
+
+        if (title.length < 2) {
+          res.status(400).json({ error: 'Bitte gib einen Ausbildungstitel mit mindestens 2 Zeichen ein.' });
+          return;
+        }
+        if (!isValidIsoCalendarDate(date)) {
+          res.status(400).json({ error: 'Bitte wähle ein gültiges Datum (JJJJ-MM-TT) aus.' });
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const entry: TrainingTickerEntry = {
+          id: `tt_${crypto.randomBytes(6).toString('hex')}`,
+          title,
+          date,
+          time,
+          location,
+          instructor,
+          department,
+          notes,
+          pinned,
+          isActive,
+          authorId: req.rpUser!.id,
+          authorName: req.rpUser!.rpName,
+          authorRank: req.rpUser!.rank || '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        const ticker = await loadTrainingTickerState();
+        ticker.items.unshift(entry);
+        await saveTrainingTickerState(ticker);
+        res.status(201).json({ entry, ticker });
+      } catch (error) {
+        console.error('Training ticker create error:', error);
+        res.status(500).json({ error: 'Ausbildungstermin konnte nicht erstellt werden.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/training-ticker/:id',
+    requireRpAuth,
+    requireApplicantReviewAccess,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const entryId = String(req.params.id || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const ticker = await loadTrainingTickerState();
+        const entry = ticker.items.find((it) => it.id === entryId);
+        if (!entry) {
+          res.status(404).json({ error: 'Ausbildungstermin nicht gefunden.' });
+          return;
+        }
+        if (typeof body.title === 'string') {
+          const nextTitle = body.title.replace(/\s+/g, ' ').trim().slice(0, 120);
+          if (nextTitle.length < 2) {
+            res.status(400).json({ error: 'Ausbildungstitel muss mindestens 2 Zeichen lang sein.' });
+            return;
+          }
+          entry.title = nextTitle;
+        }
+        if (typeof body.date === 'string') {
+          const nextDate = body.date.trim();
+          if (!isValidIsoCalendarDate(nextDate)) {
+            res.status(400).json({ error: 'Bitte gib ein gültiges Datum (JJJJ-MM-TT) an.' });
+            return;
+          }
+          entry.date = nextDate;
+        }
+        if (typeof body.time === 'string') {
+          entry.time = body.time.replace(/\s+/g, ' ').trim().slice(0, 24);
+        }
+        if (typeof body.location === 'string') {
+          entry.location = body.location.replace(/\s+/g, ' ').trim().slice(0, 80);
+        }
+        if (typeof body.instructor === 'string') {
+          entry.instructor = body.instructor.replace(/\s+/g, ' ').trim().slice(0, 80);
+        }
+        if (typeof body.notes === 'string') {
+          entry.notes = body.notes.replace(/\s+/g, ' ').trim().slice(0, 240);
+        }
+        if (body.department !== undefined) {
+          entry.department = normalizeTrainingTickerDepartment(body.department);
+        }
+        if (typeof body.pinned === 'boolean') {
+          entry.pinned = body.pinned;
+        }
+        if (typeof body.isActive === 'boolean') {
+          entry.isActive = body.isActive;
+        }
+        entry.updatedAt = new Date().toISOString();
+        await saveTrainingTickerState(ticker);
+        res.json({ entry, ticker });
+      } catch (error) {
+        console.error('Training ticker update error:', error);
+        res.status(500).json({ error: 'Ausbildungstermin konnte nicht aktualisiert werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/training-ticker/:id',
+    requireRpAuth,
+    requireApplicantReviewAccess,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const entryId = String(req.params.id || '').trim();
+        const ticker = await loadTrainingTickerState();
+        const idx = ticker.items.findIndex((it) => it.id === entryId);
+        if (idx === -1) {
+          res.status(404).json({ error: 'Ausbildungstermin nicht gefunden.' });
+          return;
+        }
+        ticker.items.splice(idx, 1);
+        await saveTrainingTickerState(ticker);
+        res.json({ ok: true, ticker });
+      } catch (error) {
+        console.error('Training ticker delete error:', error);
+        res.status(500).json({ error: 'Ausbildungstermin konnte nicht gelöscht werden.' });
       }
     }
   );

@@ -10,6 +10,7 @@ import {
   BellRing,
   BookOpen,
   Building2,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -131,6 +132,10 @@ import { UkkTodesfeststellungView } from './components/UkkTodesfeststellungView'
 import { UserManualView } from './components/UserManualView';
 import { OwnerBroadcastComposer, OwnerBroadcastOverlay } from './components/OwnerBroadcastBar';
 import { TrainingRoomView } from './components/TrainingRoomView';
+import {
+  LoginTrainingTickerBanner,
+  TrainingTickerManagerView,
+} from './components/TrainingTicker';
 import type { TrainingRoomId, TrainingRoomSummary } from './types/trainingRooms';
 import { APP_UPDATES_META, APP_UPDATE_ITEMS, type AppUpdateEntry } from './data/appUpdates';
 import { CALLSIGN_PRESETS, DEFAULT_FIREFIGHTERS } from './data/gtaPresets';
@@ -261,6 +266,7 @@ type ActiveTab =
   | 'raum_direktion'
   | 'raum_quatschecke'
   | 'sg_chat'
+  | 'training_ticker'
   | 'feedback_inbox'
   | 'admin_vehicles'
   | 'admin';
@@ -385,8 +391,9 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'vehicles', label: 'Fahrzeuge', icon: Truck, section: 'einsatz', group: 'bf_wache' },
   { key: 'archive', label: 'Archiv & Rechner', icon: Archive, section: 'einsatz', group: 'bf_wache' },
 
-  // Rechte Taskleiste: Verwaltung (SG-Chat + Einstellungstest + Sachgebiete)
+  // Rechte Taskleiste: Verwaltung (SG-Chat + Terminticker + Einstellungstest + Sachgebiete)
   { key: 'sg_chat', label: 'SG-Chat (SG 1–3)', icon: MessageSquare, section: 'verwaltung', sgAnyOnly: true },
+  { key: 'training_ticker', label: 'Terminticker Ausbildung', icon: CalendarClock, section: 'verwaltung', sgAnyOnly: true },
   { key: 'einstellungstest_bearbeiten', label: 'Einstellungstest bearbeiten', icon: Pencil, section: 'verwaltung', applicantReviewOnly: true },
   { key: 'einstellungstest_bewerten', label: 'Einstellungstest bewerten', icon: ClipboardCheck, section: 'verwaltung', applicantReviewOnly: true },
   { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', applicantReviewOnly: true },
@@ -442,6 +449,7 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
   { key: 'ukk_personnel', label: 'Personal UKK', icon: Users, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_organigramm', label: 'Organigramm UKK', icon: GitFork, section: 'verwaltung', group: 'personal_dienst' },
   { key: 'ukk_duty_times', label: 'Dienstplanung UKK', icon: Clock, section: 'verwaltung', group: 'personal_dienst' },
+  { key: 'ukk_training_ticker', label: 'Terminticker Ausbildung', icon: CalendarClock, section: 'verwaltung', sgAnyOnly: true },
   { key: 'ukk_admin', label: 'Benutzerverwaltung', icon: Shield, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'ukk_admin_vehicles', label: 'Fahrzeugverwaltung', icon: Truck, section: 'verwaltung', group: 'administration', adminOnly: true },
   { key: 'ukk_feedback_inbox', label: 'Feedback-Auswertung', icon: Lock, section: 'verwaltung', group: 'administration' },
@@ -691,6 +699,7 @@ export default function App() {
   const [sg1FilesRefreshSignal, setSg1FilesRefreshSignal] = useState(0);
   const [sg1ListsRefreshSignal, setSg1ListsRefreshSignal] = useState(0);
   const [sg1Ticker, setSg1Ticker] = useState<Sg1TickerState>({ items: [], updatedAt: '' });
+  const [trainingTickerRefreshSignal, setTrainingTickerRefreshSignal] = useState(0);
   const [tempActiveView, setTempActiveView] = useState<
     'exams' | 'raum_1' | 'raum_2' | 'raum_3'
   >('exams');
@@ -1944,6 +1953,7 @@ export default function App() {
       | 'sg1_files:updated'
       | 'sg1_lists:updated'
       | 'sg1_ticker:updated'
+      | 'training_ticker:updated'
       | 'sg_todos:updated'
       | 'exams:updated'
       | 'exam_archive:updated'
@@ -1996,6 +2006,8 @@ export default function App() {
       if (hasSg1Access(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
         void refreshSg1Ticker(rpToken);
       }
+    } else if (eventType === 'training_ticker:updated') {
+      setTrainingTickerRefreshSignal((n) => n + 1);
     } else if (eventType === 'sg_todos:updated') {
       setSgTodosRefreshSignal((n) => n + 1);
     } else if (eventType === 'exams:updated') {
@@ -2131,6 +2143,7 @@ export default function App() {
     }
     if (hasApplicantReviewAccess(rpUserRef.current?.role, rpUserRef.current?.sgMemberships)) {
       void refreshApplicantExamSummary(token);
+      setTrainingTickerRefreshSignal((n) => n + 1);
     }
   };
 
@@ -4121,7 +4134,8 @@ export default function App() {
       (tab === 'einstellungstest_bearbeiten' ||
         tab === 'einstellungstest_bewerten' ||
         tab === 'sg2_temp_accounts' ||
-        tab === 'sg_chat') &&
+        tab === 'sg_chat' ||
+        tab === 'training_ticker') &&
       !hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships)
     ) {
       return;
@@ -4167,6 +4181,12 @@ export default function App() {
 
   const selectUkkTab = (tab: UkkTab) => {
     if ((tab === 'ukk_admin' || tab === 'ukk_admin_vehicles') && !isAdminOrHigher(rpUser?.role)) {
+      return;
+    }
+    if (
+      tab === 'ukk_training_ticker' &&
+      !hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships)
+    ) {
       return;
     }
     setActivePortal('ukk');
@@ -4223,7 +4243,8 @@ export default function App() {
       ((activeTab === 'einstellungstest_bearbeiten' ||
         activeTab === 'einstellungstest_bewerten' ||
         activeTab === 'sg2_temp_accounts' ||
-        activeTab === 'sg_chat') &&
+        activeTab === 'sg_chat' ||
+        activeTab === 'training_ticker') &&
         !hasApplicantReviewAccess(role, sgs)) ||
       ((activeTab === 'befoerderungsurkunden' ||
         activeTab === 'verleihungsurkunden' ||
@@ -4233,7 +4254,10 @@ export default function App() {
     ) {
       setActiveTab('home');
     }
-    if ((ukkTab === 'ukk_admin' || ukkTab === 'ukk_admin_vehicles') && !isAdminOrHigher(role)) {
+    if (
+      ((ukkTab === 'ukk_admin' || ukkTab === 'ukk_admin_vehicles') && !isAdminOrHigher(role)) ||
+      (ukkTab === 'ukk_training_ticker' && !hasApplicantReviewAccess(role, sgs))
+    ) {
       setUkkTab('ukk_home');
     }
   }, [rpUser?.role, rpUser?.rpName, rpSgKey, activeTab, ukkTab]);
@@ -4323,7 +4347,9 @@ export default function App() {
   const visibleRightNavItems = visibleNavItems.filter((item) => item.section === 'verwaltung');
 
   const visibleUkkNavItems = UKK_NAV_ITEMS.filter(
-    (item) => !item.adminOnly || isAdminOrHigher(rpUser?.role)
+    (item) =>
+      (!item.adminOnly || isAdminOrHigher(rpUser?.role)) &&
+      (!item.sgAnyOnly || userHasApplicantReview)
   );
   const visibleUkkLeftNavItems = visibleUkkNavItems.filter((item) => item.section === 'einsatz');
   const visibleUkkRightNavItems = visibleUkkNavItems.filter((item) => item.section === 'verwaltung');
@@ -4402,6 +4428,9 @@ export default function App() {
               ))}
             </ul>
           </section>
+          <div className="mt-3">
+            <LoginTrainingTickerBanner />
+          </div>
         </div>
         <div className="flex-1 flex flex-col">
           <RpLoginModal
@@ -5647,6 +5676,16 @@ export default function App() {
 
               {ukkTab === 'ukk_au_generator' && <UkkAuGeneratorView rpUser={rpUser} />}
 
+              {ukkTab === 'ukk_training_ticker' &&
+                hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) &&
+                rpToken && (
+                  <TrainingTickerManagerView
+                    rpToken={rpToken}
+                    rpUser={rpUser}
+                    refreshSignal={trainingTickerRefreshSignal}
+                  />
+                )}
+
               {ukkTab === 'ukk_duty_times' && (
                 <DutyTimesView
                   data={weeklyDutyData}
@@ -6582,6 +6621,16 @@ export default function App() {
                 initialChannel={sgChatInitialChannel}
                 messagesByChannel={sgChatMessages}
                 onMessagesChange={setSgChatMessages}
+              />
+            )}
+
+          {activeTab === 'training_ticker' &&
+            hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) &&
+            rpToken && (
+              <TrainingTickerManagerView
+                rpToken={rpToken}
+                rpUser={rpUser}
+                refreshSignal={trainingTickerRefreshSignal}
               />
             )}
 

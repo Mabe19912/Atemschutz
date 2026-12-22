@@ -90,6 +90,7 @@ export type UkkTab =
   | 'ukk_ausbildungsraum_3'
   | 'ukk_raum_quatschecke'
   | 'ukk_duty_times'
+  | 'ukk_training_ticker'
   | 'ukk_feedback_inbox'
   | 'ukk_admin_vehicles'
   | 'ukk_admin';
