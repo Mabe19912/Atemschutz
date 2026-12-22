@@ -44,6 +44,8 @@ interface TrainingRoomViewProps {
   onRequireLogin?: () => void;
 }
 
+type PresentationStreamMode = 'relay' | 'webrtc';
+
 const BF_LOGO_SRC = '/assets/aistudio/ElevenLabs_Background_removal_c995a961.png';
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -61,16 +63,17 @@ function getVideoEncodingLimits(viewerCount: number): {
   maxBitrate: number;
   maxFramerate: number;
 } {
-  if (viewerCount <= 2) return { maxBitrate: 1_500_000, maxFramerate: 20 };
-  if (viewerCount <= 5) return { maxBitrate: 950_000, maxFramerate: 15 };
-  if (viewerCount <= 10) return { maxBitrate: 600_000, maxFramerate: 12 };
-  return { maxBitrate: 420_000, maxFramerate: 10 };
+  if (viewerCount <= 2) return { maxBitrate: 1_200_000, maxFramerate: 15 };
+  if (viewerCount <= 5) return { maxBitrate: 800_000, maxFramerate: 12 };
+  if (viewerCount <= 10) return { maxBitrate: 500_000, maxFramerate: 10 };
+  return { maxBitrate: 350_000, maxFramerate: 8 };
 }
 
 async function applySenderEncodingLimits(
   pc: RTCPeerConnection,
   viewerCount: number
 ): Promise<void> {
+  if (pc.connectionState === 'closed' || pc.signalingState === 'closed') return;
   const { maxBitrate, maxFramerate } = getVideoEncodingLimits(viewerCount);
   const senders = pc.getSenders();
   for (const sender of senders) {
@@ -85,38 +88,52 @@ async function applySenderEncodingLimits(
         maxBitrate,
         maxFramerate,
       };
-      // Prioritize sharp presentation text/slides over high motion framerate
       (params as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference =
         'maintain-resolution';
       await sender.setParameters(params);
     } catch {
-      // Some browsers restrict setParameters before negotiation completes; safe to ignore
+      // Some browsers restrict setParameters depending on negotiation state
     }
   }
 }
 
-async function capturePresentationDisplay(): Promise<MediaStream> {
-  const videoConstraints: MediaTrackConstraints = {
-    frameRate: { ideal: 15, max: 20 },
-    width: { ideal: 1280, max: 1920 },
-    height: { ideal: 720, max: 1080 },
-  };
+async function capturePresentationDisplay(
+  includeSystemAudio: boolean,
+  mode: PresentationStreamMode
+): Promise<MediaStream> {
+  const videoConstraints: MediaTrackConstraints =
+    mode === 'webrtc'
+      ? {
+          frameRate: { ideal: 15, max: 20 },
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+        }
+      : {
+          frameRate: { ideal: 10, max: 15 },
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+        };
+
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
       video: videoConstraints,
-      audio: true,
+      audio: includeSystemAudio,
     });
   } catch (err) {
     const errName = err instanceof Error ? err.name : '';
     if (errName === 'NotAllowedError' || errName === 'AbortError') {
       throw err;
     }
-    // Fallback without system/tab audio in case Windows audio-loopback driver rejects capture
-    stream = await navigator.mediaDevices.getDisplayMedia({
-      video: videoConstraints,
-      audio: false,
-    });
+    if (includeSystemAudio) {
+      // Retry without system/tab audio in case Windows WASAPI loopback rejects capture
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: videoConstraints,
+        audio: false,
+      });
+    } else {
+      throw err;
+    }
   }
 
   const videoTrack = stream.getVideoTracks()[0];
@@ -130,6 +147,57 @@ async function capturePresentationDisplay(): Promise<MediaStream> {
     }
   }
   return stream;
+}
+
+function encodeCanvasFrame(canvas: HTMLCanvasElement, quality: number): string | null {
+  try {
+    const webp = canvas.toDataURL('image/webp', quality);
+    if (webp.startsWith('data:image/webp;base64,')) {
+      return webp;
+    }
+  } catch {
+    // fallback to jpeg below
+  }
+  try {
+    const jpeg = canvas.toDataURL('image/jpeg', quality);
+    if (jpeg.startsWith('data:image/jpeg;base64,')) {
+      return jpeg;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function computeFastCanvasSignature(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number
+): string {
+  try {
+    // Sample a tiny 16x9 patch across the frame using cheap getImageData on a 1px strip or sparse reads
+    // To avoid GPU readback overhead, read a tiny downscaled signature from a 16x9 scratch canvas
+    const data = ctx.getImageData(0, 0, width, height).data;
+    const stepX = Math.max(1, Math.floor(width / 16));
+    const stepY = Math.max(1, Math.floor(height / 9));
+    let hash1 = 2166136261;
+    let hash2 = 0;
+    for (let y = 0; y < height; y += stepY) {
+      for (let x = 0; x < width; x += stepX) {
+        const idx = (y * width + x) * 4;
+        // Quantize to 16-level buckets to ignore minor subpixel noise
+        const r = data[idx] >> 4;
+        const g = data[idx + 1] >> 4;
+        const b = data[idx + 2] >> 4;
+        const v = (r << 8) | (g << 4) | b;
+        hash1 = Math.imul(hash1 ^ v, 16777619);
+        hash2 = (hash2 + v) | 0;
+      }
+    }
+    return `${width}x${height}:${hash1 >>> 0}:${hash2}`;
+  } catch {
+    return `${Date.now()}`;
+  }
 }
 
 function formatElapsed(startedAt: string | null, nowMs: number): string {
@@ -162,12 +230,14 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     [roomId]
   );
   const isTrainingCategory = roomMeta.category === 'ausbildung';
+  const allowedRoomIdsKey = allowedRoomIds ? allowedRoomIds.join(',') : '';
   const switchableRooms = useMemo(() => {
-    const base = allowedRoomIds
-      ? TRAINING_ROOMS.filter((r) => allowedRoomIds.includes(r.id))
+    const allowedSet = allowedRoomIdsKey ? new Set(allowedRoomIdsKey.split(',')) : null;
+    const base = allowedSet
+      ? TRAINING_ROOMS.filter((r) => allowedSet.has(r.id))
       : TRAINING_ROOMS.filter((r) => r.category === roomMeta.category);
     return base.length > 0 ? base : [roomMeta];
-  }, [allowedRoomIds, roomMeta]);
+  }, [allowedRoomIdsKey, roomMeta]);
 
   const [wsConnected, setWsConnected] = useState(false);
   const [myPeerId, setMyPeerId] = useState<string | null>(null);
@@ -181,6 +251,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   });
   const [topicDraft, setTopicDraft] = useState('');
   const [showPresentationOptions, setShowPresentationOptions] = useState(false);
+  const [streamMode, setStreamMode] = useState<PresentationStreamMode>('relay');
+  const [includeSystemAudio, setIncludeSystemAudio] = useState(false);
   const [logoLoadError, setLogoLoadError] = useState(false);
   const [isPresentingLocal, setIsPresentingLocal] = useState(false);
   const [localScreenActive, setLocalScreenActive] = useState(false);
@@ -195,6 +267,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const [remoteHasVideo, setRemoteHasVideo] = useState(false);
   const [remoteVideoReady, setRemoteVideoReady] = useState(false);
   const [remoteHasAudio, setRemoteHasAudio] = useState(false);
+  const [remoteRelayFrame, setRemoteRelayFrame] = useState<string | null>(null);
   const [viewerMuted, setViewerMuted] = useState(false);
   const [viewerVolume, setViewerVolume] = useState(1);
   const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
@@ -206,7 +279,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const [chatDraft, setChatDraft] = useState('');
   const [unreadChat, setUnreadChat] = useState(0);
 
-  // Refs for WebSocket & WebRTC (keep stable references so WS never tears down on UI state changes)
+  // Refs for WebSocket & WebRTC (kept stable so WS never tears down on UI state changes)
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const keepaliveTimerRef = useRef<number | null>(null);
@@ -216,6 +289,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const onRoomSummariesChangeRef = useRef(onRoomSummariesChange);
   const sideTabRef = useRef(sideTab);
   const snapshotRef = useRef<TrainingRoomSnapshot>(snapshot);
+  const topicDraftRef = useRef(topicDraft);
+  const streamModeRef = useRef<PresentationStreamMode>(streamMode);
   const viewerMutedRef = useRef(viewerMuted);
   const viewerVolumeRef = useRef(viewerVolume);
   const localScreenActiveRef = useRef(localScreenActive);
@@ -226,13 +301,20 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const viewerRecoveryTimerRef = useRef<number | null>(null);
   const offerStaggerTimersRef = useRef<number[]>([]);
 
+  // Offscreen canvas frame-relay refs (CPU-lightweight, GPU-safe, NAT-proof)
+  const relayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const relayTimerRef = useRef<number | null>(null);
+  const lastFrameSignatureRef = useRef<string>('');
+  const lastFrameSentAtRef = useRef<number>(0);
+
   // Media streams & Audio mixing refs
   const screenStreamRef = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const mixedAudioDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const analyserRafRef = useRef<number | null>(null);
-  const outgoingStreamRef = useRef<MediaStream | null>(null);
+  const outgoingRtcStreamRef = useRef<MediaStream | null>(null);
+  const localPreviewTrackIdRef = useRef<string | null>(null);
 
   // PeerConnections
   const presenterPcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -246,6 +328,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const canModerate = Boolean(
@@ -257,6 +340,15 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         (roomId === 'raum_sg3' && hasSg3Access(rpUser.role, rpUser.sgMemberships)))
   );
 
+  // Prevent background PWA / Service Worker / App-Version auto-reloads while user is in a room
+  useEffect(() => {
+    const win = window as Window & { __bfActiveTrainingRoomCount?: number };
+    win.__bfActiveTrainingRoomCount = (win.__bfActiveTrainingRoomCount || 0) + 1;
+    return () => {
+      win.__bfActiveTrainingRoomCount = Math.max(0, (win.__bfActiveTrainingRoomCount || 1) - 1);
+    };
+  }, []);
+
   useEffect(() => {
     onRoomSummariesChangeRef.current = onRoomSummariesChange;
   }, [onRoomSummariesChange]);
@@ -264,6 +356,14 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   useEffect(() => {
     snapshotRef.current = snapshot;
   }, [snapshot]);
+
+  useEffect(() => {
+    topicDraftRef.current = topicDraft;
+  }, [topicDraft]);
+
+  useEffect(() => {
+    streamModeRef.current = streamMode;
+  }, [streamMode]);
 
   useEffect(() => {
     viewerMutedRef.current = viewerMuted;
@@ -309,7 +409,11 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const sendWs = useCallback((payload: Record<string, unknown>) => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(payload));
+      try {
+        ws.send(JSON.stringify(payload));
+      } catch {
+        // ignore transient socket errors
+      }
     }
   }, []);
 
@@ -321,6 +425,15 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     setMicLevel(0);
   }, []);
 
+  const stopScreenRelayLoop = useCallback(() => {
+    if (relayTimerRef.current !== null) {
+      window.clearInterval(relayTimerRef.current);
+      relayTimerRef.current = null;
+    }
+    lastFrameSignatureRef.current = '';
+    lastFrameSentAtRef.current = 0;
+  }, []);
+
   const clearOfferStaggerTimers = useCallback(() => {
     for (const timerId of offerStaggerTimersRef.current) {
       window.clearTimeout(timerId);
@@ -328,7 +441,82 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     offerStaggerTimersRef.current = [];
   }, []);
 
-  const closeViewerPc = useCallback(() => {
+  const captureAndSendRelayFrame = useCallback(
+    (forceSend = false) => {
+      if (!isPresentingRef.current || !localScreenActiveRef.current) return;
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      // Backpressure protection: skip frame if upload socket buffer is busy
+      if (ws.bufferedAmount > 400_000) return;
+
+      const videoEl = localVideoRef.current;
+      if (!videoEl || videoEl.readyState < 2 || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) {
+        return;
+      }
+
+      const maxW = streamModeRef.current === 'relay' ? 1280 : 960;
+      const maxH = streamModeRef.current === 'relay' ? 720 : 540;
+      const srcW = videoEl.videoWidth;
+      const srcH = videoEl.videoHeight;
+      const scale = Math.min(1, maxW / srcW, maxH / srcH);
+      const targetW = Math.max(2, Math.round((srcW * scale) / 2) * 2);
+      const targetH = Math.max(2, Math.round((srcH * scale) / 2) * 2);
+
+      let canvas = relayCanvasRef.current;
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        relayCanvasRef.current = canvas;
+      }
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
+      if (!ctx) return;
+      ctx.drawImage(videoEl, 0, 0, targetW, targetH);
+
+      const now = Date.now();
+      const sig = computeFastCanvasSignature(ctx, targetW, targetH);
+      const isStatic = sig === lastFrameSignatureRef.current;
+      const msSinceLast = now - lastFrameSentAtRef.current;
+      if (!forceSend && isStatic && msSinceLast < 4000) {
+        return;
+      }
+
+      const quality = streamModeRef.current === 'relay' ? 0.72 : 0.62;
+      let frameDataUrl = encodeCanvasFrame(canvas, quality);
+      if (!frameDataUrl) return;
+      // If a complex photo exceeds size budget, re-encode slightly smaller
+      if (frameDataUrl.length > 520_000) {
+        frameDataUrl = encodeCanvasFrame(canvas, 0.5);
+        if (!frameDataUrl || frameDataUrl.length > 850_000) return;
+      }
+
+      lastFrameSignatureRef.current = sig;
+      lastFrameSentAtRef.current = now;
+      sendWs({
+        type: 'training:screen_frame',
+        frameDataUrl,
+      });
+    },
+    [sendWs]
+  );
+
+  const startScreenRelayLoop = useCallback(() => {
+    stopScreenRelayLoop();
+    // In default 'relay' mode: adaptive ~3.3 fps (fast & razor-sharp for presentations, minimal CPU/GPU)
+    // In 'webrtc' mode: lightweight 0.8 fps server backup for viewers behind strict NAT/firewalls
+    const intervalMs = streamModeRef.current === 'relay' ? 300 : 1200;
+    window.setTimeout(() => {
+      captureAndSendRelayFrame(true);
+    }, 250);
+    relayTimerRef.current = window.setInterval(() => {
+      captureAndSendRelayFrame(false);
+    }, intervalMs);
+  }, [captureAndSendRelayFrame, stopScreenRelayLoop]);
+
+  const closeViewerPc = useCallback((clearRelay = true) => {
     viewerOfferEpochRef.current += 1;
     if (viewerRecoveryTimerRef.current !== null) {
       window.clearTimeout(viewerRecoveryTimerRef.current);
@@ -364,12 +552,23 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       }
       remoteVideoRef.current.srcObject = null;
     }
+    if (remoteAudioRef.current) {
+      try {
+        remoteAudioRef.current.pause();
+      } catch {
+        // ignore
+      }
+      remoteAudioRef.current.srcObject = null;
+    }
     setHasRemoteStream(false);
     setRemoteHasVideo(false);
     setRemoteVideoReady(false);
     setRemoteHasAudio(false);
     setNeedsAudioUnlock(false);
-    setStreamStatusText('');
+    if (clearRelay) {
+      setRemoteRelayFrame(null);
+      setStreamStatusText('');
+    }
   }, []);
 
   const closeAllPresenterPcs = useCallback(() => {
@@ -390,6 +589,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
 
   const stopLocalMediaResources = useCallback(() => {
     stopMicMeter();
+    stopScreenRelayLoop();
     if (screenStreamRef.current) {
       screenStreamRef.current.getTracks().forEach((t) => {
         t.onended = null;
@@ -409,8 +609,14 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       audioCtxRef.current = null;
     }
     mixedAudioDestRef.current = null;
-    outgoingStreamRef.current = null;
+    outgoingRtcStreamRef.current = null;
+    localPreviewTrackIdRef.current = null;
     if (localVideoRef.current) {
+      try {
+        localVideoRef.current.pause();
+      } catch {
+        // ignore
+      }
       localVideoRef.current.srcObject = null;
     }
     isPresentingRef.current = false;
@@ -418,105 +624,120 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     setLocalScreenActive(false);
     setLocalMicActive(false);
     setLocalMicMuted(false);
-  }, [stopMicMeter]);
+  }, [stopMicMeter, stopScreenRelayLoop]);
 
-  const rebuildOutgoingStream = useCallback(() => {
-    stopMicMeter();
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
+  const attachLocalPreviewTrack = useCallback((videoTrack: MediaStreamTrack | null) => {
+    const el = localVideoRef.current;
+    if (!el) return;
+    if (!videoTrack || videoTrack.readyState !== 'live') {
+      localPreviewTrackIdRef.current = null;
+      if (el.srcObject) {
+        el.srcObject = null;
+      }
+      return;
     }
-    mixedAudioDestRef.current = null;
-
-    const screenStream = screenStreamRef.current;
-    const micStream = micStreamRef.current;
-    const videoTrack = screenStream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
-    const screenAudioTracks =
-      screenStream?.getAudioTracks().filter((t) => t.readyState === 'live') || [];
-    const micAudioTracks = micStream?.getAudioTracks().filter((t) => t.readyState === 'live') || [];
-
-    const combined = new MediaStream();
-    if (videoTrack) {
-      combined.addTrack(videoTrack);
+    if (localPreviewTrackIdRef.current !== videoTrack.id || !el.srcObject) {
+      localPreviewTrackIdRef.current = videoTrack.id;
+      el.srcObject = new MediaStream([videoTrack]);
     }
+    void el.play().catch(() => {});
+  }, []);
 
-    // Mix microphone + optional screen/tab audio cleanly into a single outgoing track,
-    // and drive the live presenter microphone meter via AnalyserNode.
-    if (micAudioTracks.length > 0 || screenAudioTracks.length > 0) {
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx && (micAudioTracks.length > 0 || screenAudioTracks.length > 1)) {
-          const ctx = new AudioCtx();
-          if (ctx.state === 'suspended') {
-            void ctx.resume().catch(() => {});
-          }
-          audioCtxRef.current = ctx;
-          const dest = ctx.createMediaStreamDestination();
-          mixedAudioDestRef.current = dest;
+  const rebuildOutgoingStream = useCallback(
+    (modeOverride?: PresentationStreamMode) => {
+      stopMicMeter();
+      if (audioCtxRef.current) {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+      mixedAudioDestRef.current = null;
 
-          if (screenAudioTracks.length > 0) {
-            const screenAudioSrc = ctx.createMediaStreamSource(new MediaStream(screenAudioTracks));
-            screenAudioSrc.connect(dest);
-          }
+      const activeMode = modeOverride || streamModeRef.current;
+      const screenStream = screenStreamRef.current;
+      const micStream = micStreamRef.current;
+      const videoTrack = screenStream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+      const screenAudioTracks =
+        screenStream?.getAudioTracks().filter((t) => t.readyState === 'live') || [];
+      const micAudioTracks = micStream?.getAudioTracks().filter((t) => t.readyState === 'live') || [];
 
-          if (micAudioTracks.length > 0) {
-            const micOnlyStream = new MediaStream(micAudioTracks);
-            const micSrc = ctx.createMediaStreamSource(micOnlyStream);
-            const analyser = ctx.createAnalyser();
-            analyser.fftSize = 256;
-            micSrc.connect(analyser);
-            micSrc.connect(dest);
+      const rtcStream = new MediaStream();
+      // Only send video through WebRTC when explicitly in 'webrtc' video mode.
+      // In default 'relay' mode, video travels 100% via server-relayed frames (zero GPU encoder load!).
+      if (videoTrack && activeMode === 'webrtc') {
+        rtcStream.addTrack(videoTrack);
+      }
 
-            const samples = new Uint8Array(analyser.frequencyBinCount);
-            const tickMeter = () => {
-              if (!audioCtxRef.current) return;
-              analyser.getByteTimeDomainData(samples);
-              let sum = 0;
-              for (let i = 0; i < samples.length; i++) {
-                const v = (samples[i] - 128) / 128;
-                sum += v * v;
-              }
-              const rms = Math.sqrt(sum / samples.length);
-              const micLiveEnabled = micAudioTracks.some((t) => t.enabled);
-              setMicLevel(micLiveEnabled ? Math.min(100, Math.round(rms * 280)) : 0);
+      if (micAudioTracks.length > 0 || screenAudioTracks.length > 0) {
+        try {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          if (AudioCtx && (micAudioTracks.length > 0 || screenAudioTracks.length > 1)) {
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+              void ctx.resume().catch(() => {});
+            }
+            audioCtxRef.current = ctx;
+            const dest = ctx.createMediaStreamDestination();
+            mixedAudioDestRef.current = dest;
+
+            if (screenAudioTracks.length > 0) {
+              const screenAudioSrc = ctx.createMediaStreamSource(new MediaStream(screenAudioTracks));
+              screenAudioSrc.connect(dest);
+            }
+
+            if (micAudioTracks.length > 0) {
+              const micOnlyStream = new MediaStream(micAudioTracks);
+              const micSrc = ctx.createMediaStreamSource(micOnlyStream);
+              const analyser = ctx.createAnalyser();
+              analyser.fftSize = 256;
+              micSrc.connect(analyser);
+              micSrc.connect(dest);
+
+              const samples = new Uint8Array(analyser.frequencyBinCount);
+              const tickMeter = () => {
+                if (!audioCtxRef.current) return;
+                analyser.getByteTimeDomainData(samples);
+                let sum = 0;
+                for (let i = 0; i < samples.length; i++) {
+                  const v = (samples[i] - 128) / 128;
+                  sum += v * v;
+                }
+                const rms = Math.sqrt(sum / samples.length);
+                const micLiveEnabled = micAudioTracks.some((t) => t.enabled);
+                setMicLevel(micLiveEnabled ? Math.min(100, Math.round(rms * 280)) : 0);
+                analyserRafRef.current = window.requestAnimationFrame(tickMeter);
+              };
               analyserRafRef.current = window.requestAnimationFrame(tickMeter);
-            };
-            analyserRafRef.current = window.requestAnimationFrame(tickMeter);
+            }
+
+            dest.stream.getAudioTracks().forEach((t) => rtcStream.addTrack(t));
+          } else {
+            const firstAudio = micAudioTracks[0] || screenAudioTracks[0];
+            if (firstAudio) rtcStream.addTrack(firstAudio);
           }
-
-          dest.stream.getAudioTracks().forEach((t) => combined.addTrack(t));
-        } else {
-          // Fallback without AudioContext
+        } catch {
           const firstAudio = micAudioTracks[0] || screenAudioTracks[0];
-          if (firstAudio) combined.addTrack(firstAudio);
+          if (firstAudio) rtcStream.addTrack(firstAudio);
         }
-      } catch {
-        const firstAudio = micAudioTracks[0] || screenAudioTracks[0];
-        if (firstAudio) combined.addTrack(firstAudio);
       }
-    }
 
-    outgoingStreamRef.current = combined;
-    if (localVideoRef.current) {
-      if (videoTrack) {
-        localVideoRef.current.srcObject = new MediaStream([videoTrack]);
-        void localVideoRef.current.play().catch(() => {});
-      } else {
-        localVideoRef.current.srcObject = null;
-      }
-    }
+      outgoingRtcStreamRef.current = rtcStream;
+      attachLocalPreviewTrack(videoTrack);
 
-    return {
-      stream: combined,
-      hasVideo: Boolean(videoTrack),
-      hasAudio: micAudioTracks.some((t) => t.enabled) || screenAudioTracks.length > 0,
-      hasMic: micAudioTracks.length > 0,
-    };
-  }, [stopMicMeter]);
+      return {
+        rtcStream,
+        hasRtcTracks: rtcStream.getTracks().length > 0,
+        hasVideo: Boolean(videoTrack),
+        hasAudio: micAudioTracks.some((t) => t.enabled) || screenAudioTracks.length > 0,
+        hasMic: micAudioTracks.length > 0,
+      };
+    },
+    [attachLocalPreviewTrack, stopMicMeter]
+  );
 
   const rescaleAllPresenterEncodings = useCallback(() => {
+    if (streamModeRef.current !== 'webrtc') return;
     const count = Math.max(1, presenterPcsRef.current.size);
     for (const pc of presenterPcsRef.current.values()) {
       if (pc.connectionState !== 'closed') {
@@ -527,7 +748,15 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
 
   const sendOfferToViewer = useCallback(
     async (viewerPeerId: string) => {
-      if (!isPresentingRef.current || !outgoingStreamRef.current) return;
+      if (!isPresentingRef.current || !outgoingRtcStreamRef.current) return;
+      const liveTracks = outgoingRtcStreamRef.current
+        .getTracks()
+        .filter((t) => t.readyState === 'live');
+      if (liveTracks.length === 0) {
+        // Screen-only in Server-Relay mode needs zero WebRTC peer connections!
+        return;
+      }
+
       const existing = presenterPcsRef.current.get(viewerPeerId);
       if (existing) {
         try {
@@ -545,20 +774,10 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       const pc = new RTCPeerConnection(RTC_CONFIG);
       presenterPcsRef.current.set(viewerPeerId, pc);
 
-      const stream = outgoingStreamRef.current;
-      stream.getTracks().forEach((track) => {
-        if (track.readyState === 'live') {
-          pc.addTrack(track, stream);
-        }
+      const stream = outgoingRtcStreamRef.current;
+      liveTracks.forEach((track) => {
+        pc.addTrack(track, stream);
       });
-
-      // Scale encoder limits across all viewers to prevent GPU driver overload/crashes
-      const estimatedViewers = Math.max(
-        presenterPcsRef.current.size,
-        Math.max(1, snapshotRef.current.participants.length - 1)
-      );
-      await applySenderEncodingLimits(pc, estimatedViewers);
-      rescaleAllPresenterEncodings();
 
       pc.onicecandidate = (event) => {
         if (event.candidate && presenterPcsRef.current.get(viewerPeerId) === pc) {
@@ -572,7 +791,9 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
 
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'connected') {
-          void applySenderEncodingLimits(pc, Math.max(1, presenterPcsRef.current.size));
+          if (streamModeRef.current === 'webrtc') {
+            void applySenderEncodingLimits(pc, Math.max(1, presenterPcsRef.current.size));
+          }
         } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
           if (presenterPcsRef.current.get(viewerPeerId) === pc) {
             presenterPcsRef.current.delete(viewerPeerId);
@@ -586,11 +807,20 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         const offer = await pc.createOffer();
         if (presenterPcsRef.current.get(viewerPeerId) !== pc) return;
         await pc.setLocalDescription(offer);
+        if (presenterPcsRef.current.get(viewerPeerId) !== pc) return;
         sendWs({
           type: 'training:rtc_offer',
           targetPeerId: viewerPeerId,
           sdp: pc.localDescription,
         });
+        if (streamModeRef.current === 'webrtc') {
+          const estimatedViewers = Math.max(
+            presenterPcsRef.current.size,
+            Math.max(1, snapshotRef.current.participants.length - 1)
+          );
+          void applySenderEncodingLimits(pc, estimatedViewers);
+          rescaleAllPresenterEncodings();
+        }
       } catch (err) {
         console.error('Failed to create offer for viewer:', err);
       }
@@ -601,8 +831,11 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const scheduleStaggeredOffers = useCallback(
     (viewerIds: string[]) => {
       clearOfferStaggerTimers();
+      if (!outgoingRtcStreamRef.current || outgoingRtcStreamRef.current.getTracks().length === 0) {
+        return;
+      }
       viewerIds.forEach((viewerId, idx) => {
-        const delayMs = idx * 120;
+        const delayMs = idx * 140;
         if (delayMs === 0) {
           void sendOfferToViewer(viewerId);
         } else {
@@ -619,13 +852,20 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   );
 
   const renegotiateAllViewers = useCallback(() => {
+    const hasRtcTracks = Boolean(
+      outgoingRtcStreamRef.current?.getTracks().some((t) => t.readyState === 'live')
+    );
+    if (!hasRtcTracks) {
+      closeAllPresenterPcs();
+      return;
+    }
     const roomViewerIds = snapshotRef.current.participants
       .map((p) => p.peerId)
       .filter((id) => id && id !== myPeerIdRef.current);
     const activePcIds = Array.from(presenterPcsRef.current.keys());
     const allViewerIds = Array.from(new Set([...roomViewerIds, ...activePcIds]));
     scheduleStaggeredOffers(allViewerIds);
-  }, [scheduleStaggeredOffers]);
+  }, [closeAllPresenterPcs, scheduleStaggeredOffers]);
 
   const stopPresentation = useCallback(() => {
     const wasPresenting = isPresentingRef.current;
@@ -637,7 +877,9 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   }, [closeAllPresenterPcs, sendWs, stopLocalMediaResources]);
 
   const handleScreenTrackEnded = useCallback(() => {
+    stopScreenRelayLoop();
     screenStreamRef.current = null;
+    localScreenActiveRef.current = false;
     setLocalScreenActive(false);
     const hasMic = Boolean(
       micStreamRef.current?.getAudioTracks().some((t) => t.readyState === 'live')
@@ -651,9 +893,10 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       type: 'training:update_media',
       screenActive: false,
       micActive: localMicActiveRef.current && !localMicMutedRef.current,
+      streamMode: streamModeRef.current,
     });
     renegotiateAllViewers();
-  }, [rebuildOutgoingStream, renegotiateAllViewers, sendWs, stopPresentation]);
+  }, [rebuildOutgoingStream, renegotiateAllViewers, sendWs, stopPresentation, stopScreenRelayLoop]);
 
   const startPresentation = async (mode: 'screen_and_mic' | 'screen_only' | 'mic_only') => {
     if (!wsConnected || startingMedia) return;
@@ -670,7 +913,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
             'Bildschirmfreigabe wird von diesem Browser oder Gerät nicht unterstützt. Nutze alternativ „Nur Mikrofon“ oder öffne die Seite am Desktop.'
           );
         }
-        capturedScreen = await capturePresentationDisplay();
+        const wantTabAudio = mode === 'screen_and_mic' && includeSystemAudio;
+        capturedScreen = await capturePresentationDisplay(wantTabAudio, streamModeRef.current);
       }
 
       if (mode === 'screen_and_mic' || mode === 'mic_only') {
@@ -692,7 +936,6 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
             if (mode === 'mic_only') {
               throw micErr;
             }
-            // Screen capture succeeded, microphone denied -> proceed with screen only & inform user
             setErrorMsg(
               'Mikrofon konnte nicht aktiviert werden – die Bildschirmpräsentation läuft ohne Mikrofon weiter.'
             );
@@ -705,7 +948,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       }
 
       // Tear down any previous viewer/presenter session cleanly
-      closeViewerPc();
+      closeViewerPc(true);
       closeAllPresenterPcs();
       stopLocalMediaResources();
 
@@ -723,24 +966,33 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
 
       const built = rebuildOutgoingStream();
       isPresentingRef.current = true;
+      localScreenActiveRef.current = built.hasVideo;
+      localMicActiveRef.current = built.hasMic;
+      localMicMutedRef.current = false;
+
       setIsPresentingLocal(true);
       setShowPresentationOptions(false);
       setLocalScreenActive(built.hasVideo);
       setLocalMicActive(built.hasMic);
       setLocalMicMuted(false);
 
+      if (built.hasVideo) {
+        startScreenRelayLoop();
+      }
+
       sendWs({
         type: 'training:start_present',
-        topic: topicDraft.trim(),
+        topic: topicDraftRef.current.trim(),
         screenActive: built.hasVideo,
         micActive: built.hasMic,
+        streamMode: streamModeRef.current,
         takeover: false,
       });
     } catch (err) {
       capturedScreen?.getTracks().forEach((t) => t.stop());
       capturedMic?.getTracks().forEach((t) => t.stop());
       const message =
-        err instanceof Error && err.name === 'NotAllowedError'
+        err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError')
           ? 'Freigabe abgebrochen oder vom Browser blockiert. Bitte erlaube Bildschirm- bzw. Mikrofonzugriff.'
           : err instanceof Error
           ? err.message
@@ -755,12 +1007,13 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     if (!isPresentingRef.current) return;
     setErrorMsg(null);
     if (localScreenActive && screenStreamRef.current) {
-      // Stop screen share, keep mic if active
+      stopScreenRelayLoop();
       screenStreamRef.current.getTracks().forEach((t) => {
         t.onended = null;
         t.stop();
       });
       screenStreamRef.current = null;
+      localScreenActiveRef.current = false;
       setLocalScreenActive(false);
       if (!micStreamRef.current) {
         stopPresentation();
@@ -770,7 +1023,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       sendWs({
         type: 'training:update_media',
         screenActive: false,
-        micActive: localMicActive && !localMicMuted,
+        micActive: localMicActiveRef.current && !localMicMutedRef.current,
+        streamMode: streamModeRef.current,
       });
       renegotiateAllViewers();
       return;
@@ -782,7 +1036,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         setErrorMsg('Bildschirmfreigabe wird von diesem Browser nicht unterstützt.');
         return;
       }
-      const nextScreen = await capturePresentationDisplay();
+      const nextScreen = await capturePresentationDisplay(includeSystemAudio, streamModeRef.current);
       screenStreamRef.current?.getTracks().forEach((t) => {
         t.onended = null;
         t.stop();
@@ -792,19 +1046,40 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       if (vt) {
         vt.onended = () => handleScreenTrackEnded();
       }
+      localScreenActiveRef.current = true;
       setLocalScreenActive(true);
       rebuildOutgoingStream();
+      startScreenRelayLoop();
       sendWs({
         type: 'training:update_media',
         screenActive: true,
-        micActive: localMicActive && !localMicMuted,
+        micActive: localMicActiveRef.current && !localMicMutedRef.current,
+        streamMode: streamModeRef.current,
       });
       renegotiateAllViewers();
     } catch (err) {
-      if (err instanceof Error && err.name !== 'NotAllowedError') {
+      if (err instanceof Error && err.name !== 'NotAllowedError' && err.name !== 'AbortError') {
         setErrorMsg('Bildschirm konnte nicht geteilt werden.');
       }
     }
+  };
+
+  const handleSwitchStreamModeLive = (nextMode: PresentationStreamMode) => {
+    if (nextMode === streamModeRef.current) return;
+    streamModeRef.current = nextMode;
+    setStreamMode(nextMode);
+    if (!isPresentingRef.current) return;
+    rebuildOutgoingStream(nextMode);
+    if (localScreenActiveRef.current) {
+      startScreenRelayLoop();
+    }
+    sendWs({
+      type: 'training:update_media',
+      screenActive: localScreenActiveRef.current,
+      micActive: localMicActiveRef.current && !localMicMutedRef.current,
+      streamMode: nextMode,
+    });
+    renegotiateAllViewers();
   };
 
   const handleToggleMicWhileLive = async () => {
@@ -816,16 +1091,18 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       micStreamRef.current.getAudioTracks().forEach((track) => {
         track.enabled = !nextMuted;
       });
+      localMicMutedRef.current = nextMuted;
       setLocalMicMuted(nextMuted);
       sendWs({
         type: 'training:update_media',
-        screenActive: localScreenActive,
+        screenActive: localScreenActiveRef.current,
         micActive: !nextMuted,
+        streamMode: streamModeRef.current,
       });
       return;
     }
 
-    // Microphone wasn't enabled initially -> capture and add live!
+    // Microphone wasn't enabled initially -> capture and add live
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         setErrorMsg('Mikrofon wird von diesem Browser nicht unterstützt.');
@@ -840,13 +1117,16 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         video: false,
       });
       micStreamRef.current = nextMic;
+      localMicActiveRef.current = true;
+      localMicMutedRef.current = false;
       setLocalMicActive(true);
       setLocalMicMuted(false);
       rebuildOutgoingStream();
       sendWs({
         type: 'training:update_media',
-        screenActive: localScreenActive,
+        screenActive: localScreenActiveRef.current,
         micActive: true,
+        streamMode: streamModeRef.current,
       });
       renegotiateAllViewers();
     } catch {
@@ -863,32 +1143,57 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     });
   };
 
-  const tryPlayRemoteVideo = useCallback(() => {
-    const videoEl = remoteVideoRef.current;
+  const tryPlayRemoteMedia = useCallback(() => {
     const stream = remoteStreamRef.current;
-    if (!videoEl || !stream) return;
-    if (videoEl.srcObject !== stream) {
-      videoEl.srcObject = stream;
+    if (!stream) return;
+
+    const liveVideoTracks = stream.getVideoTracks().filter((t) => t.readyState === 'live');
+    const liveAudioTracks = stream.getAudioTracks().filter((t) => t.readyState === 'live');
+
+    if (liveVideoTracks.length > 0 && remoteVideoRef.current) {
+      const videoEl = remoteVideoRef.current;
+      if (videoEl.srcObject !== stream) {
+        videoEl.srcObject = stream;
+      }
+      // Pause separate audio element to prevent double audio playback
+      if (remoteAudioRef.current && remoteAudioRef.current.srcObject) {
+        remoteAudioRef.current.srcObject = null;
+      }
+      videoEl.volume = viewerVolumeRef.current;
+      videoEl.muted = viewerMutedRef.current;
+      void videoEl
+        .play()
+        .then(() => {
+          setNeedsAudioUnlock(false);
+        })
+        .catch(() => {
+          videoEl.muted = true;
+          setNeedsAudioUnlock(true);
+          void videoEl.play().catch(() => {});
+        });
+    } else if (liveAudioTracks.length > 0 && remoteAudioRef.current) {
+      const audioEl = remoteAudioRef.current;
+      if (audioEl.srcObject !== stream) {
+        audioEl.srcObject = stream;
+      }
+      audioEl.volume = viewerVolumeRef.current;
+      audioEl.muted = viewerMutedRef.current;
+      void audioEl
+        .play()
+        .then(() => {
+          setNeedsAudioUnlock(false);
+        })
+        .catch(() => {
+          setNeedsAudioUnlock(true);
+        });
     }
-    videoEl.volume = viewerVolumeRef.current;
-    videoEl.muted = viewerMutedRef.current;
-    void videoEl
-      .play()
-      .then(() => {
-        setNeedsAudioUnlock(false);
-      })
-      .catch(() => {
-        // Autoplay blocked with sound -> start muted so video renders and prompt user to unmute
-        videoEl.muted = true;
-        setNeedsAudioUnlock(true);
-        void videoEl.play().catch(() => {});
-      });
   }, []);
 
   const handleReceiveOffer = useCallback(
     async (fromPeerId: string, sdp: RTCSessionDescriptionInit) => {
       if (isPresentingRef.current) return;
-      closeViewerPc();
+      // Keep any existing server-relay screen frame visible while WebRTC negotiates!
+      closeViewerPc(false);
       const offerEpoch = viewerOfferEpochRef.current;
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
@@ -897,7 +1202,6 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       viewerPendingIceRef.current = [];
       const incomingStream = new MediaStream();
       remoteStreamRef.current = incomingStream;
-      setStreamStatusText('Verbinde mit Live-Übertragung…');
 
       const syncRemoteTracks = () => {
         if (viewerPcRef.current !== pc) return;
@@ -915,7 +1219,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         if (!hasV) {
           setRemoteVideoReady(false);
         }
-        tryPlayRemoteVideo();
+        tryPlayRemoteMedia();
       };
 
       pc.ontrack = (event) => {
@@ -957,18 +1261,17 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       const scheduleViewerRecovery = () => {
         if (viewerPcRef.current !== pc || isPresentingRef.current) return;
         if (viewerRecoveryTimerRef.current !== null) return;
-        if (viewerReconnectAttemptsRef.current >= 3) {
-          setStreamStatusText('Verbindung unterbrochen – klicke auf „Neu verbinden“.');
+        if (viewerReconnectAttemptsRef.current >= 2) {
+          // Don't show scary disconnect error if Server-Relay screen is already displaying fine!
           return;
         }
         viewerReconnectAttemptsRef.current += 1;
-        setStreamStatusText('Verbindung wird automatisch wiederhergestellt…');
         viewerRecoveryTimerRef.current = window.setTimeout(() => {
           viewerRecoveryTimerRef.current = null;
           if (!isPresentingRef.current && snapshotRef.current.presenterPeerId) {
             sendWs({ type: 'training:watch_request' });
           }
-        }, 1800 * viewerReconnectAttemptsRef.current);
+        }, 2000 * viewerReconnectAttemptsRef.current);
       };
 
       pc.onconnectionstatechange = () => {
@@ -976,13 +1279,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         if (pc.connectionState === 'connected') {
           viewerReconnectAttemptsRef.current = 0;
           setStreamStatusText('');
-          tryPlayRemoteVideo();
-        } else if (pc.connectionState === 'connecting') {
-          setStreamStatusText('Verbinde mit Live-Übertragung…');
+          tryPlayRemoteMedia();
         } else if (pc.connectionState === 'failed') {
-          scheduleViewerRecovery();
-        } else if (pc.connectionState === 'disconnected') {
-          setStreamStatusText('Verbindung instabil – prüfe Stream…');
           scheduleViewerRecovery();
         }
       };
@@ -1014,11 +1312,10 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       } catch (err) {
         if (viewerOfferEpochRef.current === offerEpoch) {
           console.error('Error answering WebRTC offer:', err);
-          setStreamStatusText('Stream konnte nicht aufgebaut werden – klicke auf „Neu verbinden“.');
         }
       }
     },
-    [closeViewerPc, sendWs, tryPlayRemoteVideo]
+    [closeViewerPc, sendWs, tryPlayRemoteMedia]
   );
 
   // Keep latest handlers in refs so WebSocket lifecycle NEVER tears down on state changes
@@ -1026,6 +1323,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
   const sendOfferToViewerRef = useRef(sendOfferToViewer);
   const scheduleStaggeredOffersRef = useRef(scheduleStaggeredOffers);
   const rescaleAllPresenterEncodingsRef = useRef(rescaleAllPresenterEncodings);
+  const captureAndSendRelayFrameRef = useRef(captureAndSendRelayFrame);
 
   useEffect(() => {
     handleReceiveOfferRef.current = handleReceiveOffer;
@@ -1043,51 +1341,60 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     rescaleAllPresenterEncodingsRef.current = rescaleAllPresenterEncodings;
   }, [rescaleAllPresenterEncodings]);
 
-  // Re-attach local preview stream whenever local presenter video becomes active
   useEffect(() => {
-    const el = localVideoRef.current;
-    if (!el) return;
-    if (isPresentingLocal && localScreenActive && screenStreamRef.current) {
-      const vt = screenStreamRef.current.getVideoTracks().find((t) => t.readyState === 'live');
-      if (vt) {
-        el.srcObject = new MediaStream([vt]);
-        void el.play().catch(() => {});
-      }
-    } else if (!localScreenActive) {
-      el.srcObject = null;
-    }
-  }, [isPresentingLocal, localScreenActive]);
+    captureAndSendRelayFrameRef.current = captureAndSendRelayFrame;
+  }, [captureAndSendRelayFrame]);
 
-  // Ensure remote video plays cleanly after state settles
+  // Keep local preview video bound when screen track is active
+  useEffect(() => {
+    if (isPresentingLocal && localScreenActive && screenStreamRef.current) {
+      const vt = screenStreamRef.current.getVideoTracks().find((t) => t.readyState === 'live') || null;
+      attachLocalPreviewTrack(vt);
+    } else if (!localScreenActive) {
+      attachLocalPreviewTrack(null);
+    }
+  }, [isPresentingLocal, localScreenActive, attachLocalPreviewTrack]);
+
+  // Ensure remote media plays cleanly after state settles
   useEffect(() => {
     if (!isPresentingLocal && hasRemoteStream && remoteStreamRef.current) {
-      tryPlayRemoteVideo();
+      tryPlayRemoteMedia();
     }
-  }, [isPresentingLocal, hasRemoteStream, remoteHasVideo, tryPlayRemoteVideo]);
+  }, [isPresentingLocal, hasRemoteStream, remoteHasVideo, remoteHasAudio, tryPlayRemoteMedia]);
 
-  // Sync viewer audio volume & mute directly onto the video element
+  // Sync viewer audio volume & mute directly onto both video & audio elements
   useEffect(() => {
-    const el = remoteVideoRef.current;
-    if (!el) return;
-    el.volume = viewerVolume;
-    if (!needsAudioUnlock) {
-      el.muted = viewerMuted;
+    const mediaEls: Array<HTMLMediaElement | null> = [
+      remoteVideoRef.current,
+      remoteAudioRef.current,
+    ];
+    for (const el of mediaEls) {
+      if (!el) continue;
+      el.volume = viewerVolume;
+      if (!needsAudioUnlock) {
+        el.muted = viewerMuted;
+      }
     }
   }, [viewerMuted, viewerVolume, needsAudioUnlock]);
 
   const handleUnlockAudio = () => {
-    const el = remoteVideoRef.current;
-    if (!el) return;
-    el.muted = false;
     const nextVol = viewerVolume > 0 ? viewerVolume : 1;
-    el.volume = nextVol;
     setViewerVolume(nextVol);
     setViewerMuted(false);
     setNeedsAudioUnlock(false);
-    void el.play().catch(() => {});
+    const mediaEls: Array<HTMLMediaElement | null> = [
+      remoteVideoRef.current,
+      remoteAudioRef.current,
+    ];
+    for (const el of mediaEls) {
+      if (!el || !el.srcObject) continue;
+      el.muted = false;
+      el.volume = nextVol;
+      void el.play().catch(() => {});
+    }
   };
 
-  // Connect & maintain /ws/training signaling socket
+  // Connect & maintain /ws/training signaling & live relay socket
   useEffect(() => {
     activeRoomIdRef.current = roomId;
     if (!rpToken || !rpUser) {
@@ -1137,6 +1444,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
             fromPeerId?: string;
             sdp?: RTCSessionDescriptionInit;
             candidate?: RTCIceCandidateInit;
+            frameDataUrl?: string;
             message?: TrainingRoomChatMessage;
             error?: string;
             reason?: string;
@@ -1153,6 +1461,36 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               onRoomSummariesChangeRef.current?.(payload.rooms);
             }
             ws.send(JSON.stringify({ type: 'training:join', roomId: activeRoomIdRef.current }));
+
+            // Seamless presenter recovery after a transient WebSocket reconnect
+            if (isPresentingRef.current) {
+              const hasLiveScreen = Boolean(
+                screenStreamRef.current?.getVideoTracks().some((t) => t.readyState === 'live')
+              );
+              const hasLiveMic = Boolean(
+                micStreamRef.current?.getAudioTracks().some((t) => t.readyState === 'live')
+              );
+              if (hasLiveScreen || hasLiveMic) {
+                ws.send(
+                  JSON.stringify({
+                    type: 'training:start_present',
+                    topic: topicDraftRef.current.trim(),
+                    screenActive: hasLiveScreen,
+                    micActive: hasLiveMic && !localMicMutedRef.current,
+                    streamMode: streamModeRef.current,
+                    takeover: false,
+                  })
+                );
+                if (hasLiveScreen) {
+                  window.setTimeout(() => {
+                    captureAndSendRelayFrameRef.current(true);
+                  }, 300);
+                }
+              } else {
+                closeAllPresenterPcs();
+                stopLocalMediaResources();
+              }
+            }
           } else if (payload.type === 'training:rooms:updated' && Array.isArray(payload.rooms)) {
             onRoomSummariesChangeRef.current?.(payload.rooms);
           } else if (payload.type === 'training:room_state' && payload.snapshot) {
@@ -1160,14 +1498,24 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               setSnapshot(payload.snapshot);
               if (!isPresentingRef.current) {
                 setTopicDraft(payload.snapshot.topic || '');
-                // If presenter stopped sharing screen (e.g. switched to audio-only), clear stale video surface
                 const presenterNow = payload.snapshot.participants.find(
                   (p) => p.peerId === payload.snapshot?.presenterPeerId
                 );
                 if (!presenterNow || !presenterNow.screenActive) {
                   setRemoteVideoReady(false);
+                  setRemoteRelayFrame(null);
                 }
               }
+            }
+          } else if (
+            payload.type === 'training:screen_frame' &&
+            payload.roomId === activeRoomIdRef.current &&
+            typeof payload.frameDataUrl === 'string' &&
+            payload.frameDataUrl.startsWith('data:image/')
+          ) {
+            if (!isPresentingRef.current) {
+              setRemoteRelayFrame(payload.frameDataUrl);
+              setStreamStatusText('');
             }
           } else if (payload.type === 'training:chat_message' && payload.message) {
             if (payload.roomId === activeRoomIdRef.current) {
@@ -1185,9 +1533,17 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
             Array.isArray(payload.viewerPeerIds)
           ) {
             scheduleStaggeredOffersRef.current(payload.viewerPeerIds);
+            if (localScreenActiveRef.current) {
+              window.setTimeout(() => {
+                captureAndSendRelayFrameRef.current(true);
+              }, 200);
+            }
           } else if (payload.type === 'training:viewer_joined' && payload.viewerPeerId) {
             if (isPresentingRef.current) {
               void sendOfferToViewerRef.current(payload.viewerPeerId);
+              if (localScreenActiveRef.current) {
+                captureAndSendRelayFrameRef.current(true);
+              }
             }
           } else if (payload.type === 'training:peer_left' && payload.peerId) {
             const pc = presenterPcsRef.current.get(payload.peerId);
@@ -1205,7 +1561,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               rescaleAllPresenterEncodingsRef.current();
             }
             if (viewerPresenterPeerIdRef.current === payload.peerId) {
-              closeViewerPc();
+              closeViewerPc(true);
             }
           } else if (payload.type === 'training:present_stopped') {
             if (isPresentingRef.current) {
@@ -1215,7 +1571,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                 setErrorMsg('Die Live-Übertragung wurde von der Moderation beendet.');
               }
             } else {
-              closeViewerPc();
+              closeViewerPc(true);
             }
           } else if (
             payload.type === 'training:rtc_offer' &&
@@ -1238,7 +1594,9 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                   for (const cand of queued) {
                     await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
                   }
-                  void applySenderEncodingLimits(pc, Math.max(1, presenterPcsRef.current.size));
+                  if (streamModeRef.current === 'webrtc') {
+                    void applySenderEncodingLimits(pc, Math.max(1, presenterPcsRef.current.size));
+                  }
                 })
                 .catch(() => {});
             }
@@ -1287,7 +1645,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         setWsConnected(false);
         wsRef.current = null;
         if (!disposed) {
-          reconnectTimerRef.current = window.setTimeout(connect, 2500);
+          reconnectTimerRef.current = window.setTimeout(connect, 2200);
         }
       };
 
@@ -1304,7 +1662,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       if (reconnectTimerRef.current !== null) {
         window.clearTimeout(reconnectTimerRef.current);
       }
-      closeViewerPc();
+      closeViewerPc(true);
       closeAllPresenterPcs();
       stopLocalMediaResources();
       if (wsRef.current) {
@@ -1337,7 +1695,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         closeAllPresenterPcs();
         stopLocalMediaResources();
       }
-      closeViewerPc();
+      closeViewerPc(true);
       setErrorMsg(null);
       setShowPresentationOptions(false);
       setUnreadChat(0);
@@ -1358,12 +1716,26 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
     [snapshot.participants, snapshot.presenterPeerId]
   );
 
-  // Auto-recovery if presenter is actively sharing screen but viewer hasn't decoded frames yet
+  // Viewer has an active visual presentation when either WebRTC video is decoded OR Server-Relay image is present
+  const viewerHasVisualScreen = Boolean(
+    !isPresentingLocal &&
+      activePresenter?.screenActive &&
+      ((hasRemoteStream && remoteHasVideo && remoteVideoReady) || Boolean(remoteRelayFrame))
+  );
+  const viewerUsingWebRtcVideo = Boolean(
+    !isPresentingLocal &&
+      activePresenter?.screenActive &&
+      hasRemoteStream &&
+      remoteHasVideo &&
+      remoteVideoReady
+  );
+
+  // Gentle auto-request if presenter is sharing screen and viewer hasn't received ANY visual frame yet
   useEffect(() => {
     if (!wsConnected || isPresentingLocal || !activePresenter || !activePresenter.screenActive) {
       return;
     }
-    if (remoteVideoReady) {
+    if (viewerHasVisualScreen) {
       viewerReconnectAttemptsRef.current = 0;
       return;
     }
@@ -1374,12 +1746,12 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
         viewerReconnectAttemptsRef.current < 3
       ) {
         viewerReconnectAttemptsRef.current += 1;
-        setStreamStatusText('Fordere Bildschirm-Stream erneut an…');
+        setStreamStatusText('Fordere Bildschirm-Übertragung erneut an…');
         sendWs({ type: 'training:watch_request' });
       }
-    }, 5500);
+    }, 4500);
     return () => window.clearTimeout(timer);
-  }, [wsConnected, isPresentingLocal, activePresenter, remoteVideoReady, sendWs]);
+  }, [wsConnected, isPresentingLocal, activePresenter, viewerHasVisualScreen, sendWs]);
 
   const myParticipant = useMemo(
     () => snapshot.participants.find((p) => p.peerId === myPeerId) || null,
@@ -1470,8 +1842,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               <span>{roomMeta.subtitle}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
-                {snapshot.participants.length}{' '}
-                {snapshot.participants.length === 1 ? 'Teilnehmer' : 'Teilnehmer'}
+                {snapshot.participants.length} Teilnehmer
               </span>
               {activePresenter && (
                 <>
@@ -1567,12 +1938,15 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-stretch">
         {/* Left: Live Presentation Stage & Controls */}
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden flex flex-col">
+          {/* Hidden dedicated audio element for audio-only & server-relay screen presentations */}
+          <audio ref={remoteAudioRef} autoPlay playsInline className="sr-only" />
+
           {/* Video / Presentation Canvas */}
           <div
             ref={stageContainerRef}
             className="relative aspect-video w-full bg-slate-950 flex items-center justify-center overflow-hidden"
           >
-            {/* Local Presenter Video Preview (never display:none so hardware decoder stays active) */}
+            {/* Local Presenter Video Preview (never display:none so canvas capture & preview stay live) */}
             <video
               ref={localVideoRef}
               autoPlay
@@ -1581,6 +1955,9 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               onLoadedMetadata={() => {
                 if (localVideoRef.current && isPresentingLocal && localScreenActive) {
                   void localVideoRef.current.play().catch(() => {});
+                  window.setTimeout(() => {
+                    captureAndSendRelayFrameRef.current(true);
+                  }, 150);
                 }
               }}
               className={`w-full h-full object-contain transition-opacity duration-150 ${
@@ -1590,7 +1967,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               }`}
             />
 
-            {/* Remote Viewer Video/Audio Element (never display:none so Chromium decodes frames reliably) */}
+            {/* Remote Viewer WebRTC Video Element (active when in WebRTC video mode and frames decoded) */}
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -1601,7 +1978,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                 if (el.videoWidth > 0 && el.videoHeight > 0) {
                   setRemoteVideoReady(true);
                 }
-                tryPlayRemoteVideo();
+                tryPlayRemoteMedia();
               }}
               onLoadedData={() => {
                 const el = remoteVideoRef.current;
@@ -1622,11 +1999,23 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                 }
               }}
               className={`w-full h-full object-contain transition-opacity duration-150 ${
-                !isPresentingLocal && hasRemoteStream && remoteHasVideo && remoteVideoReady
+                viewerUsingWebRtcVideo
                   ? 'opacity-100 relative z-0'
                   : 'opacity-0 pointer-events-none absolute inset-0'
               }`}
             />
+
+            {/* Remote Viewer Server-Relayed Live Presentation Image (NAT/Firewall/GPU-crash proof!) */}
+            {!isPresentingLocal &&
+              activePresenter?.screenActive &&
+              remoteRelayFrame &&
+              !viewerUsingWebRtcVideo && (
+                <img
+                  src={remoteRelayFrame}
+                  alt="Live-Bildschirmpräsentation"
+                  className="w-full h-full object-contain relative z-0 select-none"
+                />
+              )}
 
             {/* Local Presenter: Audio-Only Stage (kein Bildschirm -> BF-Logo sichtbar) */}
             {isPresentingLocal && !localScreenActive && (
@@ -1669,57 +2058,56 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               </div>
             )}
 
-            {/* Viewer: Audio-Only or Loading Video Stage (Sprecher ohne Bildschirm oder Video wird noch dekodiert) */}
-            {!isPresentingLocal &&
-              activePresenter &&
-              (!hasRemoteStream || !remoteHasVideo || !remoteVideoReady) && (
-                <div className="relative z-10 flex flex-col items-center justify-center text-center px-6 py-8 max-w-md space-y-4">
-                  {!logoLoadError ? (
-                    <img
-                      src={BF_LOGO_SRC}
-                      alt="Wappen Berufsfeuerwehr Domstadt Köln"
-                      referrerPolicy="no-referrer"
-                      onError={() => setLogoLoadError(true)}
-                      className="h-24 sm:h-32 w-auto object-contain select-none drop-shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
-                      {activePresenter.screenActive ? (
-                        <Monitor className="w-7 h-7" />
-                      ) : (
-                        <Volume2 className="w-7 h-7" />
-                      )}
-                    </div>
-                  )}
-                  <div className="space-y-1">
-                    <div className="text-base font-semibold text-white">
-                      {activePresenter.rank ? `${activePresenter.rank} ` : ''}
-                      {activePresenter.rpName}{' '}
-                      {activePresenter.screenActive ? 'überträgt live' : 'spricht im Raum'}
-                    </div>
-                    <p className="text-xs text-slate-400">
-                      {streamStatusText ||
-                        (activePresenter.screenActive
-                          ? 'Bildschirmpräsentation wird geladen…'
-                          : 'Gesprächsrunde aktiv (ohne Bildschirmpräsentation).')}
-                    </p>
+            {/* Viewer: Audio-Only or Waiting for First Frame Stage */}
+            {!isPresentingLocal && activePresenter && !viewerHasVisualScreen && (
+              <div className="relative z-10 flex flex-col items-center justify-center text-center px-6 py-8 max-w-md space-y-4">
+                {!logoLoadError ? (
+                  <img
+                    src={BF_LOGO_SRC}
+                    alt="Wappen Berufsfeuerwehr Domstadt Köln"
+                    referrerPolicy="no-referrer"
+                    onError={() => setLogoLoadError(true)}
+                    className="h-24 sm:h-32 w-auto object-contain select-none drop-shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400">
+                    {activePresenter.screenActive ? (
+                      <Monitor className="w-7 h-7" />
+                    ) : (
+                      <Volume2 className="w-7 h-7" />
+                    )}
                   </div>
-                  {(activePresenter.screenActive || !hasRemoteStream) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        viewerReconnectAttemptsRef.current = 0;
-                        setStreamStatusText('Fordere Stream neu an…');
-                        sendWs({ type: 'training:watch_request' });
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Stream neu anfordern</span>
-                    </button>
-                  )}
+                )}
+                <div className="space-y-1">
+                  <div className="text-base font-semibold text-white">
+                    {activePresenter.rank ? `${activePresenter.rank} ` : ''}
+                    {activePresenter.rpName}{' '}
+                    {activePresenter.screenActive ? 'überträgt live' : 'spricht im Raum'}
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    {streamStatusText ||
+                      (activePresenter.screenActive
+                        ? 'Bildschirmpräsentation wird geladen…'
+                        : 'Gesprächsrunde aktiv (ohne Bildschirmpräsentation).')}
+                  </p>
                 </div>
-              )}
+                {(activePresenter.screenActive || !hasRemoteStream) && (
+                  <button
+                    type="button"
+                    disabled={!wsConnected}
+                    onClick={() => {
+                      viewerReconnectAttemptsRef.current = 0;
+                      setStreamStatusText('Fordere Übertragung neu an…');
+                      sendWs({ type: 'training:watch_request' });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Bild neu laden</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Standby State: Berufsfeuerwehr-Logo + Button "Präsentation starten" (für alle Räume) */}
             {!isPresentingLocal && !activePresenter && (
@@ -1749,7 +2137,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
 
                 {!rpUser.isTemporary && (
                   showPresentationOptions ? (
-                    <div className="w-full max-w-md space-y-3 rounded-xl border border-slate-800 bg-slate-900/90 p-4">
+                    <div className="w-full max-w-md space-y-3 rounded-xl border border-slate-800 bg-slate-900/95 p-4 text-left">
                       <input
                         type="text"
                         value={topicDraft}
@@ -1759,24 +2147,66 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                         aria-label="Präsentationsthema"
                         className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                       />
-                      <div className="flex flex-wrap items-center justify-center gap-2">
+
+                      {/* Transport Mode Selector */}
+                      <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => setStreamMode('relay')}
+                          className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${
+                            streamMode === 'relay'
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Präsentation (Stabil)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStreamMode('webrtc')}
+                          className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${
+                            streamMode === 'webrtc'
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Video-Modus (Direkt)
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        {streamMode === 'relay'
+                          ? 'Empfohlen für Folien, PDFs & Browser: läuft über den Server, schont die Grafikkarte neben GTA und funktioniert bei jedem Kollegen.'
+                          : 'Direkt-Stream (WebRTC) für bewegte Videos – mit automatischem Server-Fallback bei strengem Router/NAT.'}
+                      </p>
+
+                      <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={includeSystemAudio}
+                          onChange={(e) => setIncludeSystemAudio(e.target.checked)}
+                          className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                        />
+                        <span>Browser-Tab-/Systemton zusätzlich freigeben (optional)</span>
+                      </label>
+
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={!wsConnected || startingMedia}
+                          onClick={() => void startPresentation('screen_only')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-xs font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Monitor className="w-3.5 h-3.5" />
+                          <span>{startingMedia ? 'Startet…' : 'Nur Bildschirm'}</span>
+                        </button>
                         <button
                           type="button"
                           disabled={!wsConnected || startingMedia}
                           onClick={() => void startPresentation('screen_and_mic')}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0"
                         >
-                          <Monitor className="w-3.5 h-3.5" />
-                          <span>{startingMedia ? 'Startet…' : 'Bildschirm + Ton'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!wsConnected || startingMedia}
-                          onClick={() => void startPresentation('screen_only')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <Monitor className="w-3.5 h-3.5" />
-                          <span>Nur Bildschirm</span>
+                          <Mic className="w-3.5 h-3.5" />
+                          <span>Bildschirm + Mikro</span>
                         </button>
                         <button
                           type="button"
@@ -1813,8 +2243,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               </div>
             )}
 
-            {/* Viewer Autoplay Unlock Overlay */}
-            {!isPresentingLocal && hasRemoteStream && needsAudioUnlock && (
+            {/* Viewer Autoplay Unlock Overlay (only when remote audio track exists and browser blocked autoplay) */}
+            {!isPresentingLocal && hasRemoteStream && remoteHasAudio && needsAudioUnlock && (
               <div className="absolute inset-x-0 bottom-4 z-20 flex justify-center px-4 pointer-events-none">
                 <button
                   type="button"
@@ -1827,8 +2257,8 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
               </div>
             )}
 
-            {/* Live Scrim Overlay (Top-Left Presenter Info when Video is Running) */}
-            {(isPresentingLocal || (hasRemoteStream && remoteHasVideo && remoteVideoReady)) && (
+            {/* Live Scrim Overlay (Top-Left Presenter Info when Screen is Running) */}
+            {((isPresentingLocal && localScreenActive) || viewerHasVisualScreen) && (
               <div className="absolute top-0 inset-x-0 z-10 bg-gradient-to-b from-black/75 via-black/30 to-transparent px-4 py-3 flex items-center justify-between gap-2 pointer-events-none">
                 <div className="flex items-center gap-2 text-xs text-white min-w-0">
                   <span className="inline-flex items-center gap-1 font-bold text-red-400 shrink-0">
@@ -1838,7 +2268,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                   <span className="text-white/50">·</span>
                   <span className="truncate font-medium">
                     {isPresentingLocal
-                      ? 'Deine Übertragung (Vorschau stummgeschaltet)'
+                      ? `Deine Übertragung (${streamMode === 'relay' ? 'Stabil-Modus' : 'Video-Modus'})`
                       : `${activePresenter?.rank ? `${activePresenter.rank} ` : ''}${activePresenter?.rpName || 'Ausbilder'}`}
                   </span>
                 </div>
@@ -1875,6 +2305,19 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                       </>
                     )}
                   </button>
+
+                  {localScreenActive && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSwitchStreamModeLive(streamMode === 'relay' ? 'webrtc' : 'relay')
+                      }
+                      title="Zwischen GPU-schonendem Stabil-Modus und Direkt-Video umschalten"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                    >
+                      <span>{streamMode === 'relay' ? 'Modus: Stabil' : 'Modus: Direkt-Video'}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -2011,7 +2454,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                       disabled={!wsConnected}
                       onClick={() => {
                         viewerReconnectAttemptsRef.current = 0;
-                        setStreamStatusText('Fordere Stream neu an…');
+                        setStreamStatusText('Fordere Übertragung neu an…');
                         sendWs({ type: 'training:watch_request' });
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap"

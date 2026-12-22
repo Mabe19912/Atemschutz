@@ -2261,6 +2261,8 @@ export default function App() {
       }
       if (activeTabRef.current === 'pruefungen') return false;
       // Laufende Präsentationen & Gesprächsrunden in Räumen niemals unterbrechen
+      const win = window as Window & { __bfActiveTrainingRoomCount?: number };
+      if ((win.__bfActiveTrainingRoomCount || 0) > 0) return false;
       if (isTemporaryUserRef.current) return false;
       if (activePortalRef.current === 'ukk' && TAB_TO_ROOM_ID[ukkTabRef.current]) return false;
       if (activePortalRef.current === 'bf' && TAB_TO_ROOM_ID[activeTabRef.current]) return false;

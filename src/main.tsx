@@ -5,6 +5,8 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 
 function isUserActivelyEditing(): boolean {
+  const win = window as Window & { __bfActiveTrainingRoomCount?: number };
+  if ((win.__bfActiveTrainingRoomCount || 0) > 0) return true;
   const el = document.activeElement as HTMLElement | null;
   if (!el) return false;
   const tag = el.tagName;
@@ -18,7 +20,7 @@ function scheduleSafeReload(): void {
   swReloadQueued = true;
   const attempt = () => {
     if (isUserActivelyEditing()) {
-      window.setTimeout(attempt, 4000);
+      window.setTimeout(attempt, 5000);
       return;
     }
     window.location.reload();

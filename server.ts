@@ -7879,6 +7879,10 @@ async function startServer() {
     topic: string;
     presenterPeerId: string | null;
     startedAt: string | null;
+    streamMode: 'relay' | 'webrtc';
+    latestFrameDataUrl: string | null;
+    latestFrameSeq: number;
+    latestFrameAt: number;
     peers: Map<string, TrainingPeerEntry>;
     messages: TrainingRoomChatMessage[];
   }
@@ -7891,6 +7895,10 @@ async function startServer() {
         topic: '',
         presenterPeerId: null,
         startedAt: null,
+        streamMode: 'relay',
+        latestFrameDataUrl: null,
+        latestFrameSeq: 0,
+        latestFrameAt: 0,
         peers: new Map(),
         messages: [],
       },
@@ -8002,6 +8010,9 @@ async function startServer() {
     if (room.presenterPeerId === peer.peerId || wasPresenting) {
       room.presenterPeerId = null;
       room.startedAt = null;
+      room.latestFrameDataUrl = null;
+      room.latestFrameSeq = 0;
+      room.latestFrameAt = 0;
       broadcastToTrainingRoom(prevRoomId, {
         type: 'training:present_stopped',
         roomId: prevRoomId,
@@ -11064,7 +11075,7 @@ async function startServer() {
   }
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
-  const trainingWss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+  const trainingWss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     try {
       const pathname = new URL(req.url || '/', 'http://localhost').pathname;
@@ -11329,15 +11340,43 @@ async function startServer() {
         if (parsed.type === 'training:join') {
           const roomId = parsed.roomId;
           if (!isTrainingRoomId(roomId)) return;
+          const room = trainingRoomsState.get(roomId)!;
+
+          // Prune any stale non-open sockets in this room before joining
+          for (const [existingPeerId, existingPeer] of room.peers.entries()) {
+            if (existingPeer.ws.readyState !== WebSocket.OPEN) {
+              room.peers.delete(existingPeerId);
+              if (room.presenterPeerId === existingPeerId) {
+                room.presenterPeerId = null;
+                room.startedAt = null;
+                room.latestFrameDataUrl = null;
+                room.latestFrameSeq = 0;
+              }
+            }
+          }
+
           if (peer.roomId === roomId) {
             sendToTrainingPeer(peer, {
               type: 'training:room_state',
               snapshot: getTrainingRoomSnapshot(roomId),
             });
+            if (
+              room.presenterPeerId &&
+              room.presenterPeerId !== peer.peerId &&
+              room.latestFrameDataUrl
+            ) {
+              sendToTrainingPeer(peer, {
+                type: 'training:screen_frame',
+                roomId,
+                fromPeerId: room.presenterPeerId,
+                frameDataUrl: room.latestFrameDataUrl,
+                seq: room.latestFrameSeq,
+                sentAt: room.latestFrameAt,
+              });
+            }
             return;
           }
           leaveCurrentTrainingRoom(peer);
-          const room = trainingRoomsState.get(roomId)!;
           peer.roomId = roomId;
           peer.joinedAt = new Date().toISOString();
           peer.isPresenting = false;
@@ -11352,10 +11391,20 @@ async function startServer() {
           });
           broadcastTrainingRoomsSummary();
 
-          // If someone is already live in this room, notify presenter to send WebRTC offer immediately
+          // If someone is already live in this room, send cached frame immediately and notify presenter
           if (room.presenterPeerId && room.presenterPeerId !== peer.peerId) {
             const presenter = room.peers.get(room.presenterPeerId);
             if (presenter && presenter.isPresenting) {
+              if (presenter.screenActive && room.latestFrameDataUrl) {
+                sendToTrainingPeer(peer, {
+                  type: 'training:screen_frame',
+                  roomId,
+                  fromPeerId: presenter.peerId,
+                  frameDataUrl: room.latestFrameDataUrl,
+                  seq: room.latestFrameSeq,
+                  sentAt: room.latestFrameAt,
+                });
+              }
               sendToTrainingPeer(presenter, {
                 type: 'training:viewer_joined',
                 roomId,
@@ -11390,6 +11439,7 @@ async function startServer() {
               : '';
           const screenActive = Boolean(parsed.screenActive);
           const micActive = Boolean(parsed.micActive);
+          const streamMode = parsed.streamMode === 'webrtc' ? 'webrtc' : 'relay';
           const sgs = peer.sgMemberships as SgMembership[];
           const canModerate =
             !peer.isTemporary &&
@@ -11398,12 +11448,20 @@ async function startServer() {
               (room.roomId === 'raum_sg3' && hasSg3Access(peer.role, sgs)) ||
               isAdminOrHigher(peer.role));
 
+          const currentPresenter = room.presenterPeerId
+            ? room.peers.get(room.presenterPeerId)
+            : undefined;
+          const isSameUserReconnect = Boolean(
+            currentPresenter && currentPresenter.userId === peer.userId
+          );
+
           if (
             room.presenterPeerId &&
             room.presenterPeerId !== peer.peerId &&
+            currentPresenter &&
+            !isSameUserReconnect &&
             !(parsed.takeover === true && canModerate)
           ) {
-            const currentPresenter = room.peers.get(room.presenterPeerId);
             sendToTrainingPeer(peer, {
               type: 'training:error',
               error: `In diesem Raum überträgt bereits ${currentPresenter?.rpName || 'ein anderer Ausbilder'}.`,
@@ -11420,7 +11478,7 @@ async function startServer() {
               sendToTrainingPeer(oldPresenter, {
                 type: 'training:present_stopped',
                 roomId: room.roomId,
-                reason: 'takeover',
+                reason: isSameUserReconnect ? 'reconnected' : 'takeover',
               });
             }
           }
@@ -11428,6 +11486,12 @@ async function startServer() {
           room.presenterPeerId = peer.peerId;
           room.topic = topic;
           room.startedAt = new Date().toISOString();
+          room.streamMode = streamMode;
+          if (!screenActive) {
+            room.latestFrameDataUrl = null;
+            room.latestFrameSeq = 0;
+            room.latestFrameAt = 0;
+          }
           peer.isPresenting = true;
           peer.screenActive = screenActive;
           peer.micActive = micActive;
@@ -11451,9 +11515,17 @@ async function startServer() {
           if (room.presenterPeerId !== peer.peerId) return;
           if (typeof parsed.screenActive === 'boolean') {
             peer.screenActive = parsed.screenActive;
+            if (!parsed.screenActive) {
+              room.latestFrameDataUrl = null;
+              room.latestFrameSeq = 0;
+              room.latestFrameAt = 0;
+            }
           }
           if (typeof parsed.micActive === 'boolean') {
             peer.micActive = parsed.micActive;
+          }
+          if (parsed.streamMode === 'relay' || parsed.streamMode === 'webrtc') {
+            room.streamMode = parsed.streamMode;
           }
           if (typeof parsed.topic === 'string') {
             room.topic = parsed.topic.replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -11463,6 +11535,53 @@ async function startServer() {
             snapshot: getTrainingRoomSnapshot(room.roomId),
           });
           broadcastTrainingRoomsSummary();
+          return;
+        }
+
+        if (parsed.type === 'training:screen_frame') {
+          if (room.presenterPeerId !== peer.peerId || !peer.isPresenting || !peer.screenActive) {
+            return;
+          }
+          const frameDataUrl = typeof parsed.frameDataUrl === 'string' ? parsed.frameDataUrl : '';
+          if (
+            !frameDataUrl ||
+            frameDataUrl.length > 900_000 ||
+            !/^data:image\/(webp|jpeg|png);base64,/i.test(frameDataUrl)
+          ) {
+            return;
+          }
+          const nowTs = Date.now();
+          if (nowTs - room.latestFrameAt < 140) {
+            // Gentle server-side rate guard (max ~7 fps)
+            return;
+          }
+          room.latestFrameDataUrl = frameDataUrl;
+          room.latestFrameSeq += 1;
+          room.latestFrameAt = nowTs;
+
+          const serialized = JSON.stringify({
+            type: 'training:screen_frame',
+            roomId: room.roomId,
+            fromPeerId: peer.peerId,
+            frameDataUrl,
+            seq: room.latestFrameSeq,
+            sentAt: nowTs,
+          });
+
+          for (const targetPeer of room.peers.values()) {
+            if (targetPeer.peerId === peer.peerId) continue;
+            // Skip frame for temporarily congested viewers instead of stalling or leaking RAM
+            if (
+              targetPeer.ws.readyState === WebSocket.OPEN &&
+              targetPeer.ws.bufferedAmount < 1_000_000
+            ) {
+              try {
+                targetPeer.ws.send(serialized);
+              } catch {
+                // ignore closed socket
+              }
+            }
+          }
           return;
         }
 
@@ -11484,6 +11603,9 @@ async function startServer() {
           }
           room.presenterPeerId = null;
           room.startedAt = null;
+          room.latestFrameDataUrl = null;
+          room.latestFrameSeq = 0;
+          room.latestFrameAt = 0;
 
           broadcastToTrainingRoom(room.roomId, {
             type: 'training:present_stopped',
@@ -11502,6 +11624,16 @@ async function startServer() {
           if (room.presenterPeerId && room.presenterPeerId !== peer.peerId) {
             const presenter = room.peers.get(room.presenterPeerId);
             if (presenter && presenter.isPresenting) {
+              if (presenter.screenActive && room.latestFrameDataUrl) {
+                sendToTrainingPeer(peer, {
+                  type: 'training:screen_frame',
+                  roomId: room.roomId,
+                  fromPeerId: presenter.peerId,
+                  frameDataUrl: room.latestFrameDataUrl,
+                  seq: room.latestFrameSeq,
+                  sentAt: room.latestFrameAt,
+                });
+              }
               sendToTrainingPeer(presenter, {
                 type: 'training:viewer_joined',
                 roomId: room.roomId,
