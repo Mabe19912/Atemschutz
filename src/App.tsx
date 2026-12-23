@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   Activity,
   AlertTriangle,
@@ -462,6 +462,8 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
 
 const THEME_STORAGE_KEY = 'bf_koeln_theme_v1';
 const RP_SESSION_STORAGE_KEY = 'bf_koeln_rp_session_v1';
+const ONE_TIME_FORCE_LOGOUT_KEY = 'bf_koeln_xmas2026_force_logout_v1';
+let pendingOneTimeFirebaseSignOut = false;
 
 interface StoredRpSession {
   token: string;
@@ -473,6 +475,12 @@ interface StoredRpSession {
 
 function loadStoredRpSession(): StoredRpSession | null {
   try {
+    if (localStorage.getItem(ONE_TIME_FORCE_LOGOUT_KEY) !== '1') {
+      localStorage.removeItem(RP_SESSION_STORAGE_KEY);
+      localStorage.setItem(ONE_TIME_FORCE_LOGOUT_KEY, '1');
+      pendingOneTimeFirebaseSignOut = true;
+      return null;
+    }
     const raw = localStorage.getItem(RP_SESSION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredRpSession> | null;
@@ -2371,6 +2379,18 @@ export default function App() {
       return;
     }
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (pendingOneTimeFirebaseSignOut && nextUser) {
+        pendingOneTimeFirebaseSignOut = false;
+        try {
+          if (auth) await signOut(auth);
+        } catch {
+          // ignore sign-out error
+        }
+        setUser(null);
+        setAuthReady(true);
+        return;
+      }
+      pendingOneTimeFirebaseSignOut = false;
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser && nextUser.emailVerified) {

@@ -6,6 +6,7 @@ import {
   Music,
   Pause,
   Play,
+  Power,
   Repeat,
 } from 'lucide-react';
 
@@ -13,6 +14,27 @@ const SPOTIFY_PLAYLIST_ID = '0cy6DJ0CIg050McHHtRldr';
 const SPOTIFY_PLAYLIST_URI = `spotify:playlist:${SPOTIFY_PLAYLIST_ID}`;
 const SPOTIFY_PLAYLIST_URL = `https://open.spotify.com/playlist/${SPOTIFY_PLAYLIST_ID}`;
 const SPOTIFY_EMBED_URL = `https://open.spotify.com/embed/playlist/${SPOTIFY_PLAYLIST_ID}?utm_source=generator&theme=0`;
+const SPOTIFY_USER_PAUSED_KEY = 'bf_koeln_xmas2026_spotify_paused_v1';
+
+function readPersistedUserPaused(): boolean {
+  try {
+    return localStorage.getItem(SPOTIFY_USER_PAUSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writePersistedUserPaused(paused: boolean): void {
+  try {
+    if (paused) {
+      localStorage.setItem(SPOTIFY_USER_PAUSED_KEY, '1');
+    } else {
+      localStorage.removeItem(SPOTIFY_USER_PAUSED_KEY);
+    }
+  } catch {
+    // ignore storage quota/privacy restrictions
+  }
+}
 
 interface SpotifyPlaybackUpdateEvent {
   data?: {
@@ -53,11 +75,13 @@ declare global {
 type AppViewMode = 'login' | 'portal';
 
 export const SpotifyPlaylistPlayer: React.FC = () => {
+  const initialUserPaused = readPersistedUserPaused();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<SpotifyEmbedController | null>(null);
-  const userPausedRef = useRef(false);
+  const userPausedRef = useRef<boolean>(initialUserPaused);
   const hasPlayedOnceRef = useRef(false);
   const loopRestartTimerRef = useRef<number | null>(null);
+  const retryTimersRef = useRef<number[]>([]);
 
   const [appView, setAppView] = useState<AppViewMode>(() =>
     typeof document !== 'undefined' && document.body.dataset.appView === 'portal'
@@ -68,12 +92,26 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
     typeof window !== 'undefined' ? window.innerWidth >= 1120 : true
   );
   const [expanded, setExpanded] = useState<boolean>(() =>
-    typeof document !== 'undefined' ? document.body.dataset.appView !== 'portal' : true
+    initialUserPaused
+      ? false
+      : typeof document !== 'undefined'
+      ? document.body.dataset.appView !== 'portal'
+      : true
   );
   const [apiReady, setApiReady] = useState(false);
   const [fallbackEmbed, setFallbackEmbed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [userStopped, setUserStopped] = useState<boolean>(initialUserPaused);
   const [needsGesture, setNeedsGesture] = useState(false);
+
+  const clearScheduledTimers = () => {
+    if (loopRestartTimerRef.current !== null) {
+      window.clearTimeout(loopRestartTimerRef.current);
+      loopRestartTimerRef.current = null;
+    }
+    retryTimersRef.current.forEach((id) => window.clearTimeout(id));
+    retryTimersRef.current = [];
+  };
 
   // Sync mit Startseite vs. eingeloggtem Portal (ohne den Player neu zu mounten)
   useEffect(() => {
@@ -81,7 +119,9 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
       const detail = (e as CustomEvent<{ mode?: AppViewMode }>).detail;
       if (detail?.mode === 'login' || detail?.mode === 'portal') {
         setAppView(detail.mode);
-        setExpanded(detail.mode === 'login');
+        if (!userPausedRef.current) {
+          setExpanded(detail.mode === 'login');
+        }
       }
     };
 
@@ -101,14 +141,6 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    const retryTimers: number[] = [];
-
-    const clearLoopTimer = () => {
-      if (loopRestartTimerRef.current !== null) {
-        window.clearTimeout(loopRestartTimerRef.current);
-        loopRestartTimerRef.current = null;
-      }
-    };
 
     const tryAutoPlay = (controller: SpotifyEmbedController | null) => {
       if (cancelled || !controller || userPausedRef.current || hasPlayedOnceRef.current) return;
@@ -148,9 +180,12 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
             setApiReady(true);
             setFallbackEmbed(false);
 
+            // Wenn der Nutzer den Player vorher pausiert/abgeschaltet hat, bleibt er strikt aus!
+            if (userPausedRef.current) return;
+
             // Sofortiger Auto-Start beim Aufruf der Seite + kurze Wiederholungen
             tryAutoPlay(controller);
-            retryTimers.push(
+            retryTimersRef.current.push(
               window.setTimeout(() => tryAutoPlay(controller), 350),
               window.setTimeout(() => tryAutoPlay(controller), 950),
               window.setTimeout(() => {
@@ -172,18 +207,33 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
             if (!paused) {
               hasPlayedOnceRef.current = true;
               userPausedRef.current = false;
+              writePersistedUserPaused(false);
+              setUserStopped(false);
               setIsPlaying(true);
               setNeedsGesture(false);
-              clearLoopTimer();
+              clearScheduledTimers();
               return;
             }
 
             setIsPlaying(false);
 
-            // Endlosschleife: Wenn die Playlist am Ende angekommen ist und nicht manuell pausiert wurde, neu starten
             const reachedTrackEnd = duration > 0 && position >= duration - 1200;
+
+            // Nutzer hat direkt im Spotify-Iframe pausiert -> dauerhaft pausiert merken, nicht wieder anlaufen!
+            if (hasPlayedOnceRef.current && !reachedTrackEnd) {
+              userPausedRef.current = true;
+              writePersistedUserPaused(true);
+              setUserStopped(true);
+              setNeedsGesture(false);
+              clearScheduledTimers();
+              return;
+            }
+
+            // Endlosschleife: Nur wenn die Playlist am Ende angekommen ist und NICHT manuell pausiert wurde
             if (hasPlayedOnceRef.current && !userPausedRef.current && reachedTrackEnd) {
-              clearLoopTimer();
+              if (loopRestartTimerRef.current !== null) {
+                window.clearTimeout(loopRestartTimerRef.current);
+              }
               loopRestartTimerRef.current = window.setTimeout(() => {
                 if (cancelled || userPausedRef.current || !controllerRef.current) return;
                 try {
@@ -210,13 +260,17 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
       }
     }, 5500);
 
-    // Falls der Browser Autoplay erst nach erstem Klick/Tastendruck freigibt: sofort beim ersten Kontakt starten
+    // Falls der Browser Autoplay erst nach erstem Klick/Tastendruck freigibt: nur starten, wenn NICHT pausiert/abgeschaltet
     const onFirstGesture = () => {
       if (userPausedRef.current || hasPlayedOnceRef.current) return;
       tryAutoPlay(controllerRef.current);
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible' && !userPausedRef.current && !hasPlayedOnceRef.current) {
+      if (
+        document.visibilityState === 'visible' &&
+        !userPausedRef.current &&
+        !hasPlayedOnceRef.current
+      ) {
         tryAutoPlay(controllerRef.current);
       }
     };
@@ -260,8 +314,7 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
     return () => {
       cancelled = true;
       window.clearTimeout(fallbackTimer);
-      retryTimers.forEach((id) => window.clearTimeout(id));
-      clearLoopTimer();
+      clearScheduledTimers();
       window.removeEventListener('pointerdown', onFirstGesture, true);
       window.removeEventListener('mousedown', onFirstGesture, true);
       window.removeEventListener('touchstart', onFirstGesture, true);
@@ -279,26 +332,45 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
     };
   }, []);
 
+  const handlePausePermanently = (collapseAfter = false) => {
+    userPausedRef.current = true;
+    writePersistedUserPaused(true);
+    setUserStopped(true);
+    setNeedsGesture(false);
+    setIsPlaying(false);
+    clearScheduledTimers();
+    try {
+      controllerRef.current?.pause();
+    } catch {
+      // ignore
+    }
+    if (collapseAfter) {
+      setExpanded(false);
+    }
+  };
+
   const handleTogglePlay = () => {
     const ctrl = controllerRef.current;
+    if (isPlaying) {
+      handlePausePermanently(false);
+      return;
+    }
+    userPausedRef.current = false;
+    writePersistedUserPaused(false);
+    setUserStopped(false);
+    setNeedsGesture(false);
     if (!ctrl || !apiReady) {
       setExpanded(true);
       return;
     }
-    if (isPlaying) {
-      userPausedRef.current = true;
-      ctrl.pause();
-      setIsPlaying(false);
-    } else {
-      userPausedRef.current = false;
-      setNeedsGesture(false);
-      ctrl.play();
-    }
+    ctrl.play();
   };
 
   const handleRestartLoop = () => {
     const ctrl = controllerRef.current;
     userPausedRef.current = false;
+    writePersistedUserPaused(false);
+    setUserStopped(false);
     setNeedsGesture(false);
     if (!ctrl) {
       setExpanded(true);
@@ -307,7 +379,9 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
     try {
       ctrl.loadUri(SPOTIFY_PLAYLIST_URI);
       window.setTimeout(() => {
-        ctrl.play();
+        if (!userPausedRef.current) {
+          ctrl.play();
+        }
       }, 300);
     } catch {
       ctrl.play();
@@ -345,6 +419,8 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
               className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
                 isPlaying
                   ? 'bg-emerald-500/20 text-emerald-400'
+                  : userStopped
+                  ? 'bg-slate-700/80 text-slate-400'
                   : 'bg-amber-500/20 text-amber-400'
               }`}
             >
@@ -359,6 +435,8 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
                 <span className="truncate">
                   {isPlaying
                     ? 'Läuft in Dauerschleife'
+                    : userStopped
+                    ? 'Ausgeschaltet (bleibt aus)'
                     : needsGesture
                     ? 'Klicken zum Starten'
                     : 'Dauerschleife aktiv'}
@@ -371,7 +449,7 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
             <button
               type="button"
               onClick={handleTogglePlay}
-              title={isPlaying ? 'Pause' : 'Abspielen'}
+              title={isPlaying ? 'Pausieren (bleibt aus)' : 'Abspielen'}
               aria-label={isPlaying ? 'Playlist pausieren' : 'Playlist abspielen'}
               className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
             >
@@ -380,6 +458,19 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
               ) : (
                 <Play className="w-3.5 h-3.5 ml-0.5" />
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePausePermanently(true)}
+              title="Player abschalten (bleibt dauerhaft aus)"
+              aria-label="Player abschalten"
+              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors ${
+                userStopped
+                  ? 'border-red-500/60 bg-red-950/80 text-red-300 hover:bg-red-900/80'
+                  : 'border-slate-700 bg-slate-800/80 hover:bg-red-950/70 hover:border-red-500/50 text-slate-300 hover:text-red-300'
+              }`}
+            >
+              <Power className="w-3.5 h-3.5" />
             </button>
             {apiReady && (
               <button
@@ -405,7 +496,7 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              title={expanded ? 'Player minimieren (läuft weiter)' : 'Player einblenden'}
+              title={expanded ? 'Player minimieren' : 'Player einblenden'}
               aria-label={expanded ? 'Player minimieren' : 'Player einblenden'}
               className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
             >

@@ -1362,6 +1362,9 @@ function verifyToken(token: string, secret: string): TokenPayload | null {
   }
 }
 
+// Einmaliger Weihnachts-Zwangslogout (23.12.2026): Alle vor diesem Zeitpunkt ausgestellten Sitzungen werden einmalig abgemeldet, damit alle Kollegen die Startseite sehen.
+const GLOBAL_FORCE_LOGOUT_BEFORE_MS = Date.parse('2026-12-23T11:06:30.000Z');
+
 async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null> {
   const store = await ensureStore();
   const secret = await getSessionSecret();
@@ -1370,13 +1373,14 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   const rpPayload = verifyToken(token, secret);
   if (rpPayload) {
     const invalidBeforeMap = await loadUserInvalidBeforeMap();
-    const invalidBefore = invalidBeforeMap[rpPayload.uid];
-    if (invalidBefore) {
+    const invalidBefore = invalidBeforeMap[rpPayload.uid] || 0;
+    const effectiveInvalidBefore = Math.max(invalidBefore, GLOBAL_FORCE_LOGOUT_BEFORE_MS);
+    if (effectiveInvalidBefore > 0) {
       const issuedAt =
         typeof rpPayload.iat === 'number' && Number.isFinite(rpPayload.iat)
           ? rpPayload.iat
           : rpPayload.exp - TOKEN_TTL_MS;
-      if (issuedAt <= invalidBefore) return null;
+      if (issuedAt <= effectiveInvalidBefore) return null;
     }
 
     const row = await store.getUserById(rpPayload.uid);
@@ -1438,10 +1442,11 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
   if (existingByUid) {
     if (existingByUid.deletedAt) return null;
     const invalidBeforeMap = await loadUserInvalidBeforeMap();
-    const invalidBefore = invalidBeforeMap[existingByUid.id];
+    const invalidBefore = invalidBeforeMap[existingByUid.id] || 0;
+    const effectiveInvalidBefore = Math.max(invalidBefore, GLOBAL_FORCE_LOGOUT_BEFORE_MS);
     const tokenIatMs =
       typeof decoded.iat === 'number' && Number.isFinite(decoded.iat) ? decoded.iat * 1000 : 0;
-    if (invalidBefore && tokenIatMs > 0 && tokenIatMs <= invalidBefore) {
+    if (effectiveInvalidBefore > 0 && tokenIatMs > 0 && tokenIatMs <= effectiveInvalidBefore) {
       return null;
     }
     let storedRole = normalizeRole(existingByUid.role);
