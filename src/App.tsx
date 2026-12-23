@@ -73,6 +73,8 @@ import { ExamArchiveView } from './components/ExamArchiveView';
 import { ExamsView } from './components/ExamsView';
 import { FeedbackInboxView } from './components/FeedbackInboxView';
 import { FestiveTickerBanner } from './components/FestiveTickerBanner';
+import { ChristmasHeroBanner } from './components/ChristmasHeroBanner';
+import { Year2026GalleryCard } from './components/Year2026GalleryCard';
 import { FloatingFeedbackWidget } from './components/FloatingFeedbackWidget';
 import {
   CLOCK_IN_EASTER_EGG_AUDIO_URL,
@@ -4430,14 +4432,8 @@ export default function App() {
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
         <FestiveTickerBanner />
         <div className="max-w-5xl w-full mx-auto px-6 pt-4 space-y-3">
-          <section className="max-w-lg mx-auto rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900 overflow-hidden shadow-lg">
-            <img
-              src="/assets/aistudio/image_ee7c89e3_cb7852ca.jpg"
-              alt="Frohe Weihnachten wünscht Werner – Feuerwehr Stadt Köln"
-              referrerPolicy="no-referrer"
-              className="w-full h-auto block object-contain"
-            />
-          </section>
+          <ChristmasHeroBanner />
+          <Year2026GalleryCard />
           <section className="rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
               <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
