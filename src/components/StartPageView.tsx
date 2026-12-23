@@ -803,6 +803,16 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Weihnachtsgruß-Banner (kompakt & zentriert, ohne Beschnitt) */}
+      <section className="max-w-lg mx-auto rounded-xl border border-amber-500/35 bg-white dark:bg-slate-900 overflow-hidden shadow-md">
+        <img
+          src="/assets/aistudio/image_ee7c89e3_cb7852ca.jpg"
+          alt="Frohe Weihnachten wünscht Werner – Feuerwehr Stadt Köln"
+          referrerPolicy="no-referrer"
+          className="w-full h-auto block object-contain"
+        />
+      </section>
+
       {/* Zone 1: Aufgeräumter Leitstellen-Kopf (eine ruhige Ebene, ohne verschachtelte Unterkarten) */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">

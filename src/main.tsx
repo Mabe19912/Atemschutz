@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { SpotifyPlaylistPlayer } from './components/SpotifyPlaylistPlayer.tsx';
 import './index.css';
 
 function isUserActivelyEditing(): boolean {
@@ -62,5 +63,6 @@ if ('serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />
+    <SpotifyPlaylistPlayer />
   </ErrorBoundary>
 );

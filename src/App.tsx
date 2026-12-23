@@ -4403,11 +4403,35 @@ export default function App() {
     );
   }
 
+  const isChristmasStartTickerPaused = (() => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Europe/Berlin',
+        month: 'numeric',
+        day: 'numeric',
+      }).formatToParts(new Date(nowMs));
+      const month = Number(parts.find((p) => p.type === 'month')?.value);
+      const day = Number(parts.find((p) => p.type === 'day')?.value);
+      return month === 12 && day >= 23 && day < 27;
+    } catch {
+      const d = new Date(nowMs);
+      return d.getMonth() === 11 && d.getDate() >= 23 && d.getDate() < 27;
+    }
+  })();
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
         <FestiveTickerBanner />
-        <div className="max-w-5xl w-full mx-auto px-6 pt-4">
+        <div className="max-w-5xl w-full mx-auto px-6 pt-4 space-y-3">
+          <section className="max-w-lg mx-auto rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900 overflow-hidden shadow-lg">
+            <img
+              src="/assets/aistudio/image_ee7c89e3_cb7852ca.jpg"
+              alt="Frohe Weihnachten wünscht Werner – Feuerwehr Stadt Köln"
+              referrerPolicy="no-referrer"
+              className="w-full h-auto block object-contain"
+            />
+          </section>
           <section className="rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
               <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
@@ -4459,9 +4483,11 @@ export default function App() {
               ))}
             </ul>
           </section>
-          <div className="mt-3">
-            <LoginTrainingTickerBanner />
-          </div>
+          {!isChristmasStartTickerPaused && (
+            <div className="mt-3">
+              <LoginTrainingTickerBanner />
+            </div>
+          )}
         </div>
         <div className="flex-1 flex flex-col">
           <RpLoginModal
@@ -5456,17 +5482,21 @@ export default function App() {
             </button>
           </div>
 
-          {/* Interner SG 1 BF Update-Ticker: ausschließlich auf BF-Seite & streng sichtbar nur für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF */}
-          {activePortal === 'bf' && userHasSg1 && rpToken && rpUser && (
-            <div className="max-w-[1200px] w-full mx-auto px-6 pb-2.5">
-              <Sg1UpdateTickerBar
-                ticker={sg1Ticker}
-                rpToken={rpToken}
-                onTickerUpdated={setSg1Ticker}
-                onOpenManager={() => selectTab('sg1_ticker')}
-              />
-            </div>
-          )}
+          {/* Interner SG 1 BF Update-Ticker: ausschließlich auf BF-Seite & streng sichtbar nur für Inhaber, Superadmin, Admin & Mitarbeiter SG 1 BF (auf Startseite über Weihnachten bis 27.12 pausiert) */}
+          {activePortal === 'bf' &&
+            userHasSg1 &&
+            rpToken &&
+            rpUser &&
+            !(activeTab === 'home' && isChristmasStartTickerPaused) && (
+              <div className="max-w-[1200px] w-full mx-auto px-6 pb-2.5">
+                <Sg1UpdateTickerBar
+                  ticker={sg1Ticker}
+                  rpToken={rpToken}
+                  onTickerUpdated={setSg1Ticker}
+                  onOpenManager={() => selectTab('sg1_ticker')}
+                />
+              </div>
+            )}
 
           {/* Inhaber-Rundnachricht-Eingabezeile auf der Startseite (nur für Rolle Inhaber sichtbar) */}
           {rpToken &&

@@ -294,6 +294,16 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Weihnachtsgruß-Banner (kompakt & zentriert, ohne Beschnitt) */}
+      <section className="max-w-lg mx-auto rounded-xl border border-amber-500/35 bg-white dark:bg-slate-900 overflow-hidden shadow-md">
+        <img
+          src="/assets/aistudio/image_ee7c89e3_cb7852ca.jpg"
+          alt="Frohe Weihnachten wünscht Werner – Feuerwehr Stadt Köln"
+          referrerPolicy="no-referrer"
+          className="w-full h-auto block object-contain"
+        />
+      </section>
+
       {/* Top UKK-Kopf: Identisch zur BF Startseite — UKK Logo + Uhrzeit/Datum + Live-Wetter Köln */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
