@@ -758,6 +758,12 @@ export default function App() {
   const isCloudMode = Boolean(user && user.emailVerified);
   const isAuthenticated = Boolean(rpUser || isCloudMode);
 
+  useEffect(() => {
+    const mode = isAuthenticated ? 'portal' : 'login';
+    document.body.dataset.appView = mode;
+    window.dispatchEvent(new CustomEvent('app:view-change', { detail: { mode } }));
+  }, [isAuthenticated]);
+
   const refreshClockedInUsers = async (tokenOverride?: string) => {
     const activeToken = tokenOverride || rpToken;
     if (!activeToken) return;
