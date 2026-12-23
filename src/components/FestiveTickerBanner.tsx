@@ -1,10 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { SnowfallOverlay } from './SnowfallOverlay';
 
-// Die drei neuen Einsatzfahrzeuge (16:9 transparent PNG)
-const HLF_MAN_IMAGE = '/assets/aistudio/image_5a9af52a_19dfb157.png';
-const HLF_SCANIA_HASPEL_IMAGE = '/assets/aistudio/image_4e2e9392_f4a687ec.png';
-const ELW_SPRINTER_IMAGE = '/assets/aistudio/image_464b34bc_f1f2c64f.png';
+// Die drei Einsatzfahrzeuge (16:9 transparent PNG – geteilt mit Fuhrpark)
+const HLF_MAN_IMAGE = '/assets/aistudio/L_schgruppenfahrzeug_19dfb157.png';
+const HLF_SCANIA_HASPEL_IMAGE = '/assets/aistudio/HLF20_f4a687ec.png';
+const ELW_SPRINTER_IMAGE = '/assets/aistudio/Einsatzleitwagen_1_f1f2c64f.png';
 
 const VEHICLE_WIDTH = 88;
 const MIN_BUMPER_GAP = 22;
