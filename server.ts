@@ -9675,6 +9675,8 @@ async function startServer() {
     clipFilename?: string;
     clipMime?: string;
     clipSizeBytes?: number;
+    clipVerifyStatus: 'pending' | 'approved' | 'rejected';
+    clipVerifiedAt?: string;
     likedByUserIds: string[];
     enteredAt: string;
   }
@@ -9821,6 +9823,7 @@ async function startServer() {
           clipKind: entry.clipKind,
           clipTitle: '',
           clipUrl: '',
+          clipVerifyStatus: entry.clipVerifyStatus,
           likedByUserIds: [],
           enteredAt: entry.enteredAt,
         };
@@ -9953,6 +9956,10 @@ async function startServer() {
                     e.inviteVerifyStatus === 'approved' || e.inviteVerifyStatus === 'rejected'
                       ? e.inviteVerifyStatus
                       : 'pending';
+                  const clipVerifyStatus =
+                    e.clipVerifyStatus === 'approved' || e.clipVerifyStatus === 'rejected'
+                      ? e.clipVerifyStatus
+                      : 'pending';
                   return {
                     userId: e.userId,
                     rpName: e.rpName.slice(0, 80),
@@ -9980,6 +9987,10 @@ async function startServer() {
                     ...(typeof e.clipMime === 'string' && e.clipMime ? { clipMime: e.clipMime } : {}),
                     ...(typeof e.clipSizeBytes === 'number' && Number.isFinite(e.clipSizeBytes)
                       ? { clipSizeBytes: e.clipSizeBytes }
+                      : {}),
+                    clipVerifyStatus,
+                    ...(typeof e.clipVerifiedAt === 'string' && e.clipVerifiedAt
+                      ? { clipVerifiedAt: e.clipVerifiedAt }
                       : {}),
                     likedByUserIds: Array.isArray(e.likedByUserIds)
                       ? e.likedByUserIds.filter((id): id is string => typeof id === 'string')
@@ -10100,6 +10111,10 @@ async function startServer() {
               ...(typeof e.clipSizeBytes === 'number' && Number.isFinite(e.clipSizeBytes)
                 ? { clipSizeBytes: e.clipSizeBytes }
                 : {}),
+              clipVerifyStatus:
+                e.clipVerifyStatus === 'approved' || e.clipVerifyStatus === 'rejected'
+                  ? e.clipVerifyStatus
+                  : 'pending',
               likedByUserIds: Array.isArray(e.likedByUserIds)
                 ? e.likedByUserIds.filter((id): id is string => typeof id === 'string')
                 : [],
@@ -10333,7 +10348,9 @@ async function startServer() {
               clipFilename: filename,
               clipMime: magic.mime,
               clipSizeBytes: buf.length,
+              clipVerifyStatus: 'pending',
             };
+            delete state.entries[existingIdx].clipVerifiedAt;
           } else {
             state.entries.push({
               userId: user.id,
@@ -10350,6 +10367,7 @@ async function startServer() {
               clipFilename: filename,
               clipMime: magic.mime,
               clipSizeBytes: buf.length,
+              clipVerifyStatus: 'pending',
               likedByUserIds: [],
               enteredAt: new Date().toISOString(),
             });
@@ -10516,6 +10534,8 @@ async function startServer() {
             (hasInvitedName && rawInvitedName !== prev.invitedColleagueName) ||
             (hasInvitedBadge && rawInvitedBadge !== prev.invitedColleagueBadge);
 
+          const clipChanged = Boolean(rawClipUrl && rawClipUrl !== prev.clipUrl);
+
           state.entries[existingIdx] = {
             ...prev,
             rpName: user.rpName,
@@ -10536,9 +10556,18 @@ async function startServer() {
             ...(nextClipFilename ? { clipFilename: nextClipFilename } : {}),
             ...(nextClipMime ? { clipMime: nextClipMime } : {}),
             ...(nextClipSizeBytes ? { clipSizeBytes: nextClipSizeBytes } : {}),
+            clipVerifyStatus: clipChanged ? 'pending' : prev.clipVerifyStatus,
+            ...(clipChanged
+              ? {}
+              : prev.clipVerifiedAt
+              ? { clipVerifiedAt: prev.clipVerifiedAt }
+              : {}),
           };
           if (inviteChanged) {
             delete state.entries[existingIdx].inviteVerifiedAt;
+          }
+          if (clipChanged) {
+            delete state.entries[existingIdx].clipVerifiedAt;
           }
           if (!nextClipFilename) {
             delete state.entries[existingIdx].clipFilename;
@@ -10558,6 +10587,7 @@ async function startServer() {
             clipKind: rawClipUrl ? 'link' : 'none',
             clipTitle: rawClipTitle || rawAnswer.slice(0, 80),
             clipUrl: rawClipUrl,
+            clipVerifyStatus: 'pending',
             likedByUserIds: [],
             enteredAt: new Date().toISOString(),
           });
@@ -10575,7 +10605,76 @@ async function startServer() {
     }
   });
 
-  // Inhaber-Prüfung: Hat sich der angegebene neue Kollege wirklich neu angemeldet? (nur Werner Prinz)
+  // Inhaber-Prüfung: Teilnehmer / geworbenen Kollegen und/oder Clip bestätigen bzw. ablehnen (nur Werner Prinz)
+  const parseRaffleVerifyStatus = (
+    raw: unknown
+  ): 'pending' | 'approved' | 'rejected' | null =>
+    raw === 'approved' || raw === 'rejected' || raw === 'pending' ? raw : null;
+
+  app.post(
+    '/api/raffle/entries/:userId/verify',
+    requireRpAuth,
+    requireRpOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const targetUserId = String(req.params.userId || '').trim();
+        const body = (req.body || {}) as Record<string, unknown>;
+        const approveAll = body.approveAll === true;
+        const rejectAll = body.rejectAll === true;
+        const nextInvite = approveAll
+          ? 'approved'
+          : rejectAll
+          ? 'rejected'
+          : parseRaffleVerifyStatus(body.inviteStatus);
+        const nextClip = approveAll
+          ? 'approved'
+          : rejectAll
+          ? 'rejected'
+          : parseRaffleVerifyStatus(body.clipStatus);
+
+        if (!nextInvite && !nextClip) {
+          res.status(400).json({ error: 'Ungültiger Prüfstatus.' });
+          return;
+        }
+        let notFound = false;
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          const entry = state.entries.find((e) => e.userId === targetUserId);
+          if (!entry) {
+            notFound = true;
+            return state;
+          }
+          const nowIso = new Date().toISOString();
+          if (nextInvite) {
+            entry.inviteVerifyStatus = nextInvite;
+            if (nextInvite === 'pending') {
+              delete entry.inviteVerifiedAt;
+            } else {
+              entry.inviteVerifiedAt = nowIso;
+            }
+          }
+          if (nextClip) {
+            entry.clipVerifyStatus = nextClip;
+            if (nextClip === 'pending') {
+              delete entry.clipVerifiedAt;
+            } else {
+              entry.clipVerifiedAt = nowIso;
+            }
+          }
+          return saveRaffleState(state);
+        });
+        if (notFound) {
+          res.status(404).json({ error: 'Teilnehmer nicht gefunden.' });
+          return;
+        }
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle verify entry error:', error);
+        res.status(500).json({ error: 'Prüfstatus konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
   app.post(
     '/api/raffle/entries/:userId/verify-invite',
     requireRpAuth,
@@ -10583,12 +10682,7 @@ async function startServer() {
     async (req: AuthedRequest, res: Response) => {
       try {
         const targetUserId = String(req.params.userId || '').trim();
-        const nextStatus =
-          req.body?.status === 'approved' ||
-          req.body?.status === 'rejected' ||
-          req.body?.status === 'pending'
-            ? req.body.status
-            : null;
+        const nextStatus = parseRaffleVerifyStatus(req.body?.status);
         if (!nextStatus) {
           res.status(400).json({ error: 'Ungültiger Prüfstatus.' });
           return;
@@ -10827,7 +10921,14 @@ async function startServer() {
                 return false;
               }
             }
-            if (state.requireClip && entry.clipKind === 'none') return false;
+            if (state.requireClip) {
+              if (entry.clipKind === 'none') return false;
+              if (onlyApprovedInvites) {
+                if (entry.clipVerifyStatus !== 'approved') return false;
+              } else if (entry.clipVerifyStatus === 'rejected') {
+                return false;
+              }
+            }
             return true;
           };
 

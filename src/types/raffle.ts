@@ -38,6 +38,8 @@ export interface RaffleEntry {
   clipFilename?: string;
   clipMime?: string;
   clipSizeBytes?: number;
+  clipVerifyStatus?: RaffleInviteVerifyStatus;
+  clipVerifiedAt?: string;
   likedByUserIds: string[];
   enteredAt: string;
 }
