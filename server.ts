@@ -9633,8 +9633,8 @@ async function startServer() {
   // Verwalten & Auslosen: Inhaber, Superadmin & Admin (serverseitiges crypto.randomInt)
   // ============================================================
 
-  const RAFFLE_META_KEY = 'community_raffle_state_v3';
-  const RAFFLE_PREV_META_KEY = 'community_raffle_state_v2';
+  const RAFFLE_META_KEY = 'community_raffle_state_v4';
+  const RAFFLE_PREV_META_KEY = 'community_raffle_state_v3';
   const RAFFLE_CLIPS_DIR = path.resolve(ROOT_DIR, 'server-uploads', 'raffle-clips');
   const MAX_RAFFLE_CLIP_BYTES = 20 * 1024 * 1024; // 20 MB
 
@@ -9664,6 +9664,11 @@ async function startServer() {
     rank: string;
     org: 'bf' | 'ukk';
     answer: string;
+    invitedColleagueName: string;
+    invitedColleagueBadge: string;
+    invitedColleagueProvided?: boolean;
+    inviteVerifyStatus: 'pending' | 'approved' | 'rejected';
+    inviteVerifiedAt?: string;
     clipKind: 'none' | 'upload' | 'link';
     clipTitle: string;
     clipUrl: string;
@@ -9781,15 +9786,27 @@ async function startServer() {
   ): ServerRaffleState & { viewerCanSeeClips: boolean } => {
     const canSeeAllClips = isRaffleClipOwner(viewer);
     if (canSeeAllClips) {
-      return { ...state, viewerCanSeeClips: true };
+      return {
+        ...state,
+        viewerCanSeeClips: true,
+        entries: state.entries.map((entry) => ({
+          ...entry,
+          invitedColleagueProvided: Boolean(
+            entry.invitedColleagueName.trim() && entry.invitedColleagueBadge.trim()
+          ),
+        })),
+      };
     }
     const viewerId = viewer?.id || '';
     return {
       ...state,
       viewerCanSeeClips: false,
       entries: state.entries.map((entry) => {
+        const provided = Boolean(
+          entry.invitedColleagueName.trim() && entry.invitedColleagueBadge.trim()
+        );
         if (entry.userId === viewerId) {
-          return { ...entry, likedByUserIds: [] };
+          return { ...entry, invitedColleagueProvided: provided, likedByUserIds: [] };
         }
         return {
           userId: entry.userId,
@@ -9797,6 +9814,10 @@ async function startServer() {
           rank: entry.rank,
           org: entry.org,
           answer: '',
+          invitedColleagueName: '',
+          invitedColleagueBadge: '',
+          invitedColleagueProvided: provided,
+          inviteVerifyStatus: entry.inviteVerifyStatus,
           clipKind: entry.clipKind,
           clipTitle: '',
           clipUrl: '',
@@ -9819,9 +9840,9 @@ async function startServer() {
   const createDefaultRaffleState = (): ServerRaffleState => ({
     id: 'raffle_nitro_elw1_2026',
     title: 'Gewinnspiel 2026: 3 Monate Nitro & FiveM ELW1!',
-    subtitle: 'BF Köln & UKK Köln · 1 Kollegen einladen & Clip-Link 2026 einsenden',
+    subtitle: 'BF Köln & UKK Köln · Neuen Kollegen werben (Name + Dienstnr.) & Clip-Link 2026',
     description:
-      'Wir pushen gemeinsam unser BF- & UKK-Portal! Werner Prinz verlost 2 starke Preise: 1. Platz: 3 Monate Discord Nitro · 2. Platz: das FiveM Einsatzleitfahrzeug Benefactor Tourer ELW1 LBX3 L2H2 (ELS) von Lenand®. So bist du im Lostopf: (1) Lade mindestens einen weiteren Kollegen von BF Köln oder UKK Köln über deinen persönlichen Link ein und (2) sende deinen witzigsten Clip aus 2026 als Link ein (z. B. Medal.tv, YouTube, Streamable). Alle Clips sind privat – nur Werner Prinz (Inhaber) kann sie sehen!',
+      'Wir wollen neue Kollegen auf unser BF- & UKK-Portal holen! Werner Prinz verlost 2 starke Preise: 1. Platz: 3 Monate Discord Nitro · 2. Platz: das FiveM Einsatzleitfahrzeug Benefactor Tourer ELW1 LBX3 L2H2 (ELS) von Lenand®. So bist du im Lostopf: (1) Hol einen NEUEN Kollegen von BF Köln oder UKK Köln auf die Seite (keine bereits angemeldeten Nutzer) und gib seinen Namen sowie seine Dienstnummer an – Werner Prinz prüft später, ob er sich angemeldet hat. (2) Sende deinen witzigsten Clip aus 2026 als Link ein (z. B. Medal.tv, YouTube, Streamable). Alle Clips sind privat – nur Werner Prinz kann sie sehen!',
     questionPrompt: 'Kurzer Titel / Hinweis zu deinem Clip 2026:',
     budgetEur: 35,
     status: 'open',
@@ -9928,12 +9949,28 @@ async function startServer() {
                 .map((e) => {
                   const clipKind =
                     e.clipKind === 'upload' || e.clipKind === 'link' ? e.clipKind : 'none';
+                  const verifyStatus =
+                    e.inviteVerifyStatus === 'approved' || e.inviteVerifyStatus === 'rejected'
+                      ? e.inviteVerifyStatus
+                      : 'pending';
                   return {
                     userId: e.userId,
                     rpName: e.rpName.slice(0, 80),
                     rank: typeof e.rank === 'string' ? e.rank.slice(0, 80) : '',
                     org: e.org === 'ukk' ? 'ukk' : 'bf',
                     answer: typeof e.answer === 'string' ? e.answer.slice(0, 240) : '',
+                    invitedColleagueName:
+                      typeof e.invitedColleagueName === 'string'
+                        ? e.invitedColleagueName.trim().slice(0, 80)
+                        : '',
+                    invitedColleagueBadge:
+                      typeof e.invitedColleagueBadge === 'string'
+                        ? e.invitedColleagueBadge.trim().slice(0, 40)
+                        : '',
+                    inviteVerifyStatus: verifyStatus,
+                    ...(typeof e.inviteVerifiedAt === 'string' && e.inviteVerifiedAt
+                      ? { inviteVerifiedAt: e.inviteVerifiedAt }
+                      : {}),
                     clipKind,
                     clipTitle: typeof e.clipTitle === 'string' ? e.clipTitle.slice(0, 120) : '',
                     clipUrl: typeof e.clipUrl === 'string' ? e.clipUrl.slice(0, 500) : '',
@@ -10041,6 +10078,18 @@ async function startServer() {
               rank: typeof e.rank === 'string' ? e.rank.slice(0, 80) : '',
               org: e.org === 'ukk' ? 'ukk' : 'bf',
               answer: typeof e.answer === 'string' ? e.answer.slice(0, 240) : '',
+              invitedColleagueName:
+                typeof e.invitedColleagueName === 'string'
+                  ? e.invitedColleagueName.trim().slice(0, 80)
+                  : '',
+              invitedColleagueBadge:
+                typeof e.invitedColleagueBadge === 'string'
+                  ? e.invitedColleagueBadge.trim().slice(0, 40)
+                  : '',
+              inviteVerifyStatus:
+                e.inviteVerifyStatus === 'approved' || e.inviteVerifyStatus === 'rejected'
+                  ? e.inviteVerifyStatus
+                  : 'pending',
               clipKind: e.clipKind === 'upload' || e.clipKind === 'link' ? e.clipKind : 'none',
               clipTitle: typeof e.clipTitle === 'string' ? e.clipTitle.slice(0, 120) : '',
               clipUrl: typeof e.clipUrl === 'string' ? e.clipUrl.slice(0, 500) : '',
@@ -10281,6 +10330,9 @@ async function startServer() {
               rank: user.rank || '',
               org: user.org === 'ukk' ? 'ukk' : 'bf',
               answer: rawTitle,
+              invitedColleagueName: '',
+              invitedColleagueBadge: '',
+              inviteVerifyStatus: 'pending',
               clipKind: 'upload',
               clipTitle: rawTitle || `Clip 2026 von ${user.rpName}`,
               clipUrl,
@@ -10343,7 +10395,7 @@ async function startServer() {
     res.sendFile(resolved);
   });
 
-  // Teilnahme speichern / Clip-Link + Beschreibung aktualisieren
+  // Teilnahme speichern: Neuen Kollegen (Name & Dienstnummer) und/oder Clip-Link aktualisieren
   app.post('/api/raffle/enter', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
       const user = req.rpUser!;
@@ -10351,16 +10403,50 @@ async function startServer() {
         res.status(403).json({ error: 'Temporäre Bewerber-Konten können nicht am Gewinnspiel teilnehmen.' });
         return;
       }
-      const rawAnswer =
-        typeof req.body?.answer === 'string' ? req.body.answer.trim().slice(0, 240) : '';
-      const rawClipTitle =
-        typeof req.body?.clipTitle === 'string' ? req.body.clipTitle.trim().slice(0, 120) : '';
+      const hasAnswer = typeof req.body?.answer === 'string';
+      const rawAnswer = hasAnswer ? req.body.answer.trim().slice(0, 240) : '';
+      const hasClipTitle = typeof req.body?.clipTitle === 'string';
+      const rawClipTitle = hasClipTitle ? req.body.clipTitle.trim().slice(0, 120) : '';
       const rawClipUrl =
         typeof req.body?.clipUrl === 'string' ? req.body.clipUrl.trim().slice(0, 500) : '';
+
+      const hasInvitedName = typeof req.body?.invitedColleagueName === 'string';
+      const rawInvitedName = hasInvitedName
+        ? req.body.invitedColleagueName.trim().slice(0, 80)
+        : '';
+      const hasInvitedBadge = typeof req.body?.invitedColleagueBadge === 'string';
+      const rawInvitedBadge = hasInvitedBadge
+        ? req.body.invitedColleagueBadge.trim().slice(0, 40)
+        : '';
 
       if (rawClipUrl && !isSafeExternalClipUrl(rawClipUrl)) {
         res.status(400).json({
           error: 'Bitte gib einen gültigen HTTPS-Clip-Link an (z. B. Medal.tv, YouTube oder Streamable).',
+        });
+        return;
+      }
+
+      if (
+        hasInvitedName &&
+        rawInvitedName &&
+        rawInvitedName.toLowerCase() === user.rpName.trim().toLowerCase()
+      ) {
+        res.status(400).json({
+          error: 'Du kannst dich nicht selbst als neuen Kollegen angeben.',
+        });
+        return;
+      }
+
+      if ((hasInvitedName && !hasInvitedBadge) || (!hasInvitedName && hasInvitedBadge)) {
+        res.status(400).json({
+          error: 'Bitte gib sowohl den Namen als auch die Dienstnummer des neuen Kollegen an.',
+        });
+        return;
+      }
+
+      if (hasInvitedName && hasInvitedBadge && (!rawInvitedName || !rawInvitedBadge)) {
+        res.status(400).json({
+          error: 'Name und Dienstnummer des neuen Kollegen dürfen nicht leer sein.',
         });
         return;
       }
@@ -10394,19 +10480,36 @@ async function startServer() {
             nextClipSizeBytes = undefined;
           }
 
+          const nextInvitedName = hasInvitedName ? rawInvitedName : prev.invitedColleagueName;
+          const nextInvitedBadge = hasInvitedBadge ? rawInvitedBadge : prev.invitedColleagueBadge;
+          const inviteChanged =
+            (hasInvitedName && rawInvitedName !== prev.invitedColleagueName) ||
+            (hasInvitedBadge && rawInvitedBadge !== prev.invitedColleagueBadge);
+
           state.entries[existingIdx] = {
             ...prev,
             rpName: user.rpName,
             rank: user.rank || '',
             org: user.org === 'ukk' ? 'ukk' : 'bf',
-            answer: rawAnswer,
+            answer: hasAnswer ? rawAnswer : prev.answer,
+            invitedColleagueName: nextInvitedName,
+            invitedColleagueBadge: nextInvitedBadge,
+            inviteVerifyStatus: inviteChanged ? 'pending' : prev.inviteVerifyStatus,
+            ...(inviteChanged
+              ? {}
+              : prev.inviteVerifiedAt
+              ? { inviteVerifiedAt: prev.inviteVerifiedAt }
+              : {}),
             clipKind: nextClipKind,
-            clipTitle: rawClipTitle || prev.clipTitle || rawAnswer.slice(0, 80),
+            clipTitle: hasClipTitle ? rawClipTitle || prev.clipTitle : prev.clipTitle,
             clipUrl: nextClipUrl,
             ...(nextClipFilename ? { clipFilename: nextClipFilename } : {}),
             ...(nextClipMime ? { clipMime: nextClipMime } : {}),
             ...(nextClipSizeBytes ? { clipSizeBytes: nextClipSizeBytes } : {}),
           };
+          if (inviteChanged) {
+            delete state.entries[existingIdx].inviteVerifiedAt;
+          }
           if (!nextClipFilename) {
             delete state.entries[existingIdx].clipFilename;
             delete state.entries[existingIdx].clipMime;
@@ -10419,6 +10522,9 @@ async function startServer() {
             rank: user.rank || '',
             org: user.org === 'ukk' ? 'ukk' : 'bf',
             answer: rawAnswer,
+            invitedColleagueName: rawInvitedName,
+            invitedColleagueBadge: rawInvitedBadge,
+            inviteVerifyStatus: 'pending',
             clipKind: rawClipUrl ? 'link' : 'none',
             clipTitle: rawClipTitle || rawAnswer.slice(0, 80),
             clipUrl: rawClipUrl,
@@ -10438,6 +10544,52 @@ async function startServer() {
       res.status(500).json({ error: 'Teilnahme konnte nicht gespeichert werden.' });
     }
   });
+
+  // Inhaber-Prüfung: Hat sich der angegebene neue Kollege wirklich neu angemeldet? (nur Werner Prinz)
+  app.post(
+    '/api/raffle/entries/:userId/verify-invite',
+    requireRpAuth,
+    requireRpOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const targetUserId = String(req.params.userId || '').trim();
+        const nextStatus =
+          req.body?.status === 'approved' ||
+          req.body?.status === 'rejected' ||
+          req.body?.status === 'pending'
+            ? req.body.status
+            : null;
+        if (!nextStatus) {
+          res.status(400).json({ error: 'Ungültiger Prüfstatus.' });
+          return;
+        }
+        let notFound = false;
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          const entry = state.entries.find((e) => e.userId === targetUserId);
+          if (!entry) {
+            notFound = true;
+            return state;
+          }
+          entry.inviteVerifyStatus = nextStatus;
+          if (nextStatus === 'pending') {
+            delete entry.inviteVerifiedAt;
+          } else {
+            entry.inviteVerifiedAt = new Date().toISOString();
+          }
+          return saveRaffleState(state);
+        });
+        if (notFound) {
+          res.status(404).json({ error: 'Teilnehmer nicht gefunden.' });
+          return;
+        }
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle verify invite error:', error);
+        res.status(500).json({ error: 'Prüfstatus konnte nicht gespeichert werden.' });
+      }
+    }
+  );
 
   // Private Favoriten-Markierung für Clips (nur für Inhaber Werner Prinz)
   app.post(
@@ -10629,13 +10781,22 @@ async function startServer() {
       try {
         const drawer = req.rpUser!;
         const includeUnqualified = Boolean(req.body?.includeUnqualified);
+        const onlyApprovedInvites = Boolean(req.body?.onlyApprovedInvites);
         let errorMsg = '';
         const raffle = await withRaffleLock(async () => {
           const state = await loadRaffleState();
-          const getInviteCount = (uid: string) =>
-            state.invites.filter((inv) => inv.inviterUserId === uid).length;
           const isQualified = (entry: ServerRaffleEntry) => {
-            if (state.requireInvite && getInviteCount(entry.userId) < 1) return false;
+            if (state.requireInvite) {
+              const hasColleague = Boolean(
+                entry.invitedColleagueName.trim() && entry.invitedColleagueBadge.trim()
+              );
+              if (!hasColleague) return false;
+              if (onlyApprovedInvites) {
+                if (entry.inviteVerifyStatus !== 'approved') return false;
+              } else if (entry.inviteVerifyStatus === 'rejected') {
+                return false;
+              }
+            }
             if (state.requireClip && entry.clipKind === 'none') return false;
             return true;
           };
@@ -10647,7 +10808,9 @@ async function startServer() {
           if (pool.length === 0) {
             errorMsg = includeUnqualified
               ? 'Im Lostopf befindet sich noch kein Teilnehmer.'
-              : 'Es hat noch kein Teilnehmer beide Bedingungen erfüllt (1 Kollegen einladen + Clip 2026 einreichen).';
+              : onlyApprovedInvites
+              ? 'Es wurde noch kein Teilnehmer vom Inhaber als bestätigt freigegeben.'
+              : 'Es hat noch kein Teilnehmer beide Bedingungen erfüllt (neuen Kollegen mit Name & Dienstnummer angeben + Clip 2026 einreichen).';
             return state;
           }
           if (state.prizes.length === 0) {
@@ -10672,7 +10835,8 @@ async function startServer() {
               org: picked.org,
               answer: picked.answer,
               clipTitle: picked.clipTitle,
-              invitedCount: getInviteCount(picked.userId),
+              invitedCount:
+                picked.invitedColleagueName.trim() && picked.invitedColleagueBadge.trim() ? 1 : 0,
               drawnAt,
             });
           }

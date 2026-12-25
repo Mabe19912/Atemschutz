@@ -19,6 +19,7 @@ export interface RaffleInviteRecord {
 }
 
 export type RaffleClipKind = 'none' | 'upload' | 'link';
+export type RaffleInviteVerifyStatus = 'pending' | 'approved' | 'rejected';
 
 export interface RaffleEntry {
   userId: string;
@@ -26,6 +27,11 @@ export interface RaffleEntry {
   rank: string;
   org: 'bf' | 'ukk';
   answer: string;
+  invitedColleagueName: string;
+  invitedColleagueBadge: string;
+  invitedColleagueProvided?: boolean;
+  inviteVerifyStatus: RaffleInviteVerifyStatus;
+  inviteVerifiedAt?: string;
   clipKind: RaffleClipKind;
   clipTitle: string;
   clipUrl: string;
@@ -89,7 +95,7 @@ export const RAFFLE_BUDGET_PRESETS: RaffleBudgetPreset[] = [
   {
     id: 'nitro_and_elw1',
     name: '1. Platz: 3 Mon. Nitro · 2. Platz: FiveM ELW1 (Aktiv)',
-    tagline: 'Hauptpreis 3 Monate Discord Nitro + Platz 2 Lenand® Benefactor Tourer ELW1 (FiveM)',
+    tagline: 'Neuen BF-/UKK-Kollegen werben (Name & Dienstnummer) + Clip-Link 2026 einsenden',
     budgetEur: 35,
     prizes: [
       {

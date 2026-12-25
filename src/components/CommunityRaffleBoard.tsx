@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Car,
   Check,
   CheckCircle2,
@@ -27,9 +28,10 @@ import {
   Trophy,
   Unlock,
   Upload,
+  UserCheck,
   UserPlus,
   Users,
-  Video,
+  XCircle,
 } from 'lucide-react';
 import type { DutyUser, RpUser } from './RpLoginModal';
 import { isAdminOrHigher, isOwnerRole } from '../types/sg1AndExams';
@@ -37,6 +39,7 @@ import {
   RAFFLE_BUDGET_PRESETS,
   type RaffleBudgetPreset,
   type RaffleEntry,
+  type RaffleInviteVerifyStatus,
   type RafflePrize,
   type RaffleState,
 } from '../types/raffle';
@@ -58,6 +61,14 @@ function formatEur(value: number): string {
 function formatFileSizeMb(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
   return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
+function normalizeMatchText(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function normalizeBadgeText(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 function extractSafeYouTubeId(urlStr: string): string | null {
@@ -192,19 +203,19 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(true);
 
-  // Clip-Einreichung: Link ist Standard (primär), Datei-Upload optional
+  // Schritt 1: Neuen geworbenen Kollegen (Name + Dienstnummer) angeben
+  const [invitedNameInput, setInvitedNameInput] = useState('');
+  const [invitedBadgeInput, setInvitedBadgeInput] = useState('');
+  const [savingColleague, setSavingColleague] = useState(false);
+  const [copiedPortalLink, setCopiedPortalLink] = useState(false);
+
+  // Schritt 2: Clip-Einreichung (Link ist Standard, Datei-Upload optional)
   const [clipMode, setClipMode] = useState<'link' | 'upload'>('link');
   const [clipTitleInput, setClipTitleInput] = useState('');
   const [clipUrlInput, setClipUrlInput] = useState('');
   const [uploadingClip, setUploadingClip] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Einladungen
-  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
-  const [copiedInviteMsg, setCopiedInviteMsg] = useState(false);
-  const [selectedInviterId, setSelectedInviterId] = useState('');
-  const [claimingInvite, setClaimingInvite] = useState(false);
 
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -222,6 +233,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
   const [drawingStep, setDrawingStep] = useState<string | null>(null);
   const [confirmResetMode, setConfirmResetMode] = useState<'redraw' | 'new_round' | null>(null);
   const [copiedDiscord, setCopiedDiscord] = useState(false);
+  const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
 
   const showTempMessage = useCallback((type: 'ok' | 'err', text: string) => {
     setFeedbackMsg({ type, text });
@@ -245,6 +257,8 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
           setRaffle(data.raffle);
           const own = data.raffle.entries.find((e) => e.userId === rpUser.id);
           if (own) {
+            setInvitedNameInput((prev) => (prev === '' ? own.invitedColleagueName || '' : prev));
+            setInvitedBadgeInput((prev) => (prev === '' ? own.invitedColleagueBadge || '' : prev));
             setClipTitleInput((prev) => (prev === '' ? own.clipTitle || own.answer : prev));
             if (own.clipKind === 'link' && own.clipUrl) {
               setClipUrlInput((prev) => (prev === '' ? own.clipUrl : prev));
@@ -270,10 +284,10 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     }
   }, [refreshSignal, loadRaffle]);
 
-  const personalInviteUrl = useMemo(() => {
+  const portalOriginUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
-    return `${window.location.origin}/?ref=${encodeURIComponent(rpUser.id)}`;
-  }, [rpUser.id]);
+    return window.location.origin;
+  }, []);
 
   const myEntry = useMemo(
     () => raffle?.entries.find((e) => e.userId === rpUser.id) ?? null,
@@ -285,46 +299,66 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     [raffle, rpUser.id]
   );
 
-  const myInvitedColleagues = useMemo(
-    () => raffle?.invites.filter((inv) => inv.inviterUserId === rpUser.id) ?? [],
-    [raffle, rpUser.id]
-  );
-
-  const myClaimedInviter = useMemo(
-    () => raffle?.invites.find((inv) => inv.invitedUserId === rpUser.id) ?? null,
-    [raffle, rpUser.id]
-  );
-
-  const getInviteCountForUser = useCallback(
-    (uid: string) => raffle?.invites.filter((inv) => inv.inviterUserId === uid).length ?? 0,
-    [raffle]
-  );
+  const hasEntryColleague = useCallback((entry: RaffleEntry): boolean => {
+    if (typeof entry.invitedColleagueProvided === 'boolean') {
+      return entry.invitedColleagueProvided;
+    }
+    return Boolean(entry.invitedColleagueName?.trim() && entry.invitedColleagueBadge?.trim());
+  }, []);
 
   const isEntryQualified = useCallback(
-    (entry: RaffleEntry): boolean => {
+    (entry: RaffleEntry, onlyApproved = false): boolean => {
       if (!raffle) return false;
-      if (raffle.requireInvite && getInviteCountForUser(entry.userId) < 1) return false;
+      if (raffle.requireInvite) {
+        if (!hasEntryColleague(entry)) return false;
+        if (onlyApproved) {
+          if (entry.inviteVerifyStatus !== 'approved') return false;
+        } else if (entry.inviteVerifyStatus === 'rejected') {
+          return false;
+        }
+      }
       if (raffle.requireClip && entry.clipKind === 'none') return false;
       return true;
     },
-    [raffle, getInviteCountForUser]
+    [raffle, hasEntryColleague]
   );
 
   const qualifiedCount = useMemo(() => {
     if (!raffle) return 0;
-    return raffle.entries.filter(isEntryQualified).length;
+    return raffle.entries.filter((e) => isEntryQualified(e, false)).length;
   }, [raffle, isEntryQualified]);
 
-  const myInviteDone = !raffle?.requireInvite || myInvitedColleagues.length >= 1;
+  const approvedQualifiedCount = useMemo(() => {
+    if (!raffle) return 0;
+    return raffle.entries.filter((e) => isEntryQualified(e, true)).length;
+  }, [raffle, isEntryQualified]);
+
+  const myColleagueProvided = Boolean(myEntry && hasEntryColleague(myEntry));
+  const myInviteRejected = myEntry?.inviteVerifyStatus === 'rejected';
+  const myInviteApproved = myEntry?.inviteVerifyStatus === 'approved';
+  const myInviteDone = !raffle?.requireInvite || (myColleagueProvided && !myInviteRejected);
   const myClipDone = !raffle?.requireClip || Boolean(myEntry && myEntry.clipKind !== 'none');
   const myFullyQualified = Boolean(myEntry) && myInviteDone && myClipDone;
   const canSeeAllClips = Boolean(raffle?.viewerCanSeeClips) && isOwnerViewer;
 
-  const selectableInviters = useMemo(() => {
-    return registeredUsers
-      .filter((u) => u.id !== rpUser.id && u.rpName && u.rpName.trim().length > 0)
-      .sort((a, b) => a.rpName.localeCompare(b.rpName, 'de'));
-  }, [registeredUsers, rpUser.id]);
+  // Hilfsfunktion für Werner Prinz: Prüft automatisch, ob ein Nutzer mit diesem Namen oder dieser Dienstnummer bereits im Portal registriert ist
+  const findPortalRegistrationMatch = useCallback(
+    (colleagueName: string, colleagueBadge: string) => {
+      const normName = normalizeMatchText(colleagueName);
+      const normBadge = normalizeBadgeText(colleagueBadge);
+      if (!normName && !normBadge) return null;
+      return (
+        registeredUsers.find((u) => {
+          const uName = normalizeMatchText(u.rpName || '');
+          const uBadge = normalizeBadgeText(u.serviceNumber || '');
+          if (normBadge && uBadge && uBadge === normBadge) return true;
+          if (normName && uName && (uName === normName || uName.includes(normName))) return true;
+          return false;
+        }) || null
+      );
+    },
+    [registeredUsers]
+  );
 
   const openAdminEditor = () => {
     if (!raffle) return;
@@ -335,76 +369,96 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     setDraftEndsAtLabel(raffle.endsAtLabel);
     setDraftRequireInvite(raffle.requireInvite);
     setDraftRequireClip(raffle.requireClip);
-    setDraftPrizes(raffle.prizes.map((p) => ({ ...p, highlights: p.highlights ? [...p.highlights] : undefined })));
+    setDraftPrizes(
+      raffle.prizes.map((p) => ({
+        ...p,
+        highlights: p.highlights ? [...p.highlights] : undefined,
+      }))
+    );
     setConfirmResetMode(null);
     setShowAdminPanel((v) => !v);
   };
 
-  const handleCopyInviteLink = async () => {
+  const handleCopyPortalLink = async () => {
     try {
-      await navigator.clipboard.writeText(personalInviteUrl);
-      setCopiedInviteLink(true);
-      window.setTimeout(() => setCopiedInviteLink(false), 2500);
+      await navigator.clipboard.writeText(portalOriginUrl);
+      setCopiedPortalLink(true);
+      window.setTimeout(() => setCopiedPortalLink(false), 2500);
     } catch {
       showTempMessage('err', 'Zwischenablage nicht verfügbar.');
     }
   };
 
-  const handleCopyPersonalDiscordInvite = async () => {
-    const p1 = raffle?.prizes[0]?.label || '3 Monate Discord Nitro';
-    const p2 = raffle?.prizes[1]?.label || '';
-    const text = [
-      `🎁 **BF Köln & UKK Köln Gewinnspiel 2026!**`,
-      `🏆 **1. Platz:** ${p1}`,
-      ...(p2 ? [`🚒 **2. Platz:** ${p2}`] : []),
-      `Schau mal über meinen persönlichen Link auf unserer BF-/UKK-Seite vorbei und logg dich kurz ein (oder registriere dich):`,
-      personalInviteUrl,
-      `Damit zählt meine Einladung – und du kannst direkt selbst deinen witzigsten Clip aus 2026 als Link einsenden (Clips sieht nur Werner Prinz privat)! 🚒🚑🎬`,
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedInviteMsg(true);
-      window.setTimeout(() => setCopiedInviteMsg(false), 2500);
-    } catch {
-      showTempMessage('err', 'Zwischenablage nicht verfügbar.');
-    }
-  };
-
-  const handleClaimManualInviter = async (e: React.FormEvent) => {
+  const handleSaveNewColleague = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedInviterId || claimingInvite) return;
-    setClaimingInvite(true);
+    if (!rpToken || savingColleague) return;
+    const trimmedName = invitedNameInput.trim();
+    const trimmedBadge = invitedBadgeInput.trim();
+    if (!trimmedName || !trimmedBadge) {
+      showTempMessage(
+        'err',
+        'Bitte gib sowohl den vollständigen Namen als auch die Dienstnummer des neuen Kollegen an.'
+      );
+      return;
+    }
+    setSavingColleague(true);
     try {
-      const res = await fetch('/api/raffle/claim-invite', {
+      const res = await fetch('/api/raffle/enter', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${rpToken}`,
         },
-        body: JSON.stringify({ inviterUserId: selectedInviterId }),
+        body: JSON.stringify({
+          invitedColleagueName: trimmedName,
+          invitedColleagueBadge: trimmedBadge,
+        }),
       });
-      const data = (await res.json()) as {
-        raffle?: RaffleState;
-        inviterName?: string;
-        alreadyClaimed?: boolean;
-        error?: string;
-      };
+      const data = (await res.json()) as { raffle?: RaffleState; error?: string };
       if (!res.ok || !data.raffle) {
-        showTempMessage('err', data.error || 'Einladung konnte nicht bestätigt werden.');
+        showTempMessage('err', data.error || 'Angaben konnten nicht gespeichert werden.');
         return;
       }
       setRaffle(data.raffle);
-      setSelectedInviterId('');
       showTempMessage(
         'ok',
-        data.alreadyClaimed
-          ? 'Deine Einladung war bereits hinterlegt.'
-          : `Einladung von ${data.inviterName || 'deinem Kollegen'} wurde bestätigt!`
+        'Neuer Kollege gespeichert! Werner Prinz prüft später, ob er sich neu auf der Seite angemeldet hat.'
       );
     } catch {
-      showTempMessage('err', 'Verbindungsfehler beim Bestätigen.');
+      showTempMessage('err', 'Verbindungsfehler beim Speichern.');
     } finally {
-      setClaimingInvite(false);
+      setSavingColleague(false);
+    }
+  };
+
+  const handleOwnerVerifyInvite = async (
+    targetUserId: string,
+    status: RaffleInviteVerifyStatus
+  ) => {
+    if (!rpToken || !canSeeAllClips || verifyingUserId) return;
+    setVerifyingUserId(targetUserId);
+    try {
+      const res = await fetch(
+        `/api/raffle/entries/${encodeURIComponent(targetUserId)}/verify-invite`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${rpToken}`,
+          },
+          body: JSON.stringify({ status }),
+        }
+      );
+      const data = (await res.json()) as { raffle?: RaffleState; error?: string };
+      if (!res.ok || !data.raffle) {
+        showTempMessage('err', data.error || 'Prüfstatus konnte nicht gespeichert werden.');
+        return;
+      }
+      setRaffle(data.raffle);
+    } catch {
+      showTempMessage('err', 'Verbindungsfehler beim Prüfen.');
+    } finally {
+      setVerifyingUserId(null);
     }
   };
 
@@ -533,9 +587,11 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         return;
       }
       setRaffle(data.raffle);
+      setInvitedNameInput('');
+      setInvitedBadgeInput('');
       setClipTitleInput('');
       setClipUrlInput('');
-      showTempMessage('ok', 'Dein Clip-Eintrag wurde entfernt.');
+      showTempMessage('ok', 'Deine Teilnahme wurde entfernt.');
     } catch {
       showTempMessage('err', 'Verbindungsfehler beim Entfernen.');
     } finally {
@@ -552,7 +608,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     );
     if (preset.id === 'nitro_and_elw1') {
       setDraftTitle('Gewinnspiel 2026: 3 Monate Nitro & FiveM ELW1!');
-      setDraftSubtitle('BF Köln & UKK Köln · 1 Kollegen einladen & Clip-Link 2026 einsenden');
+      setDraftSubtitle('BF Köln & UKK Köln · Neuen Kollegen werben (Name + Dienstnr.) & Clip-Link 2026');
       setDraftRequireInvite(true);
       setDraftRequireClip(true);
     } else {
@@ -640,15 +696,15 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     }
   };
 
-  const handleRunDraw = async (includeUnqualified = false) => {
+  const handleRunDraw = async (onlyApprovedInvites = false) => {
     if (!raffle || !rpToken || drawingStep) return;
-    const eligibleCount = includeUnqualified ? raffle.entries.length : qualifiedCount;
+    const eligibleCount = onlyApprovedInvites ? approvedQualifiedCount : qualifiedCount;
     if (eligibleCount === 0) {
       showTempMessage(
         'err',
-        includeUnqualified
-          ? 'Noch keine Teilnehmer eingetragen.'
-          : 'Noch kein Teilnehmer hat beide Bedingungen erfüllt (1 Kollegen einladen + Clip 2026 einreichen).'
+        onlyApprovedInvites
+          ? 'Noch kein Teilnehmer wurde von dir als bestätigt freigegeben.'
+          : 'Noch kein Teilnehmer hat beide Bedingungen erfüllt (neuen Kollegen mit Name & Dienstnummer angeben + Clip-Link 2026 einsenden).'
       );
       return;
     }
@@ -662,7 +718,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${rpToken}`,
           },
-          body: JSON.stringify({ includeUnqualified }),
+          body: JSON.stringify({ onlyApprovedInvites }),
         });
         const data = (await res.json()) as { raffle?: RaffleState; error?: string };
         if (!res.ok || !data.raffle) {
@@ -702,7 +758,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
       showTempMessage(
         'ok',
         mode === 'new_round'
-          ? 'Neue Gewinnspiel-Runde gestartet (Lostopf & Einladungen geleert).'
+          ? 'Neue Gewinnspiel-Runde gestartet (Lostopf geleert).'
           : 'Ziehung zurückgesetzt – alle Teilnehmer & Clips bleiben erhalten.'
       );
     } catch {
@@ -730,7 +786,6 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
 
   const handleCopyDiscordPost = async () => {
     if (!raffle) return;
-    const portalOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     const prizeLines = raffle.prizes
       .map(
         (p) =>
@@ -745,7 +800,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         ? [
             `🎉🏆 **GEWINNER-BEKANNTGABE: ${raffle.title}** 🏆🎉`,
             '',
-            `Vielen Dank an alle Kolleginnen & Kollegen der Berufsfeuerwehr Köln & des Unfallklinikums Köln für eure Einladungen und genialen 2026-Clips! Der Zufallsgenerator hat entschieden:`,
+            `Vielen Dank an alle Kolleginnen & Kollegen der Berufsfeuerwehr Köln & des Unfallklinikums Köln für eure Unterstützung und genialen 2026-Clips! Der Zufallsgenerator hat entschieden:`,
             '',
             ...raffle.winners.map(
               (w) =>
@@ -759,12 +814,12 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         : [
             `🎁🔥 **${raffle.title}** 🔥🎁`,
             '',
-            `Wir pushen gemeinsam unsere BF- & UKK-Seite – Werner Prinz verlost gleich **${raffle.prizes.length} starke Preise**:`,
+            `Wir wollen **neue Kollegen** auf unser BF- & UKK-Portal holen – Werner Prinz verlost gleich **${raffle.prizes.length} starke Preise**:`,
             prizeLines,
             '',
             `**So einfach bist du im Lostopf:**`,
-            `1️⃣ Melde dich im BF-/UKK-Portal an: ${portalOrigin}`,
-            `2️⃣ **Lade mindestens 1 weiteren Kollegen** von BF Köln oder UKK Köln über deinen persönlichen Einladungslink auf der Startseite ein!`,
+            `1️⃣ Melde dich im BF-/UKK-Portal an: ${portalOriginUrl}`,
+            `2️⃣ **Hol einen NEUEN Kollegen** von BF Köln oder UKK Köln auf die Seite (es zählen nur neue Kollegen, keine bereits registrierten Nutzer!) und gib im Gewinnspiel **Name + Dienstnummer** des neuen Kollegen an – Werner Prinz prüft später, ob er sich angemeldet hat!`,
             `3️⃣ **Sende deinen witzigsten Clip aus 2026 als Link ein** (z. B. Medal.tv, YouTube, Streamable) – deine Einsendung ist **privat** und nur für Werner Prinz sichtbar! 🔒🎬`,
             '',
             `⏰ **Teilnahmeschluss:** ${raffle.endsAtLabel}`,
@@ -789,14 +844,13 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     0
   );
 
-  // Für Inhaber: Favoriten zuerst, dann neueste; für andere: Qualifizierte zuerst, dann alphabetisch
   const sortedEntries = [...raffle.entries].sort((a, b) => {
     if (canSeeAllClips) {
       const favDiff = (b.likedByUserIds?.length || 0) - (a.likedByUserIds?.length || 0);
       if (favDiff !== 0) return favDiff;
       return b.enteredAt.localeCompare(a.enteredAt);
     }
-    const qualDiff = Number(isEntryQualified(b)) - Number(isEntryQualified(a));
+    const qualDiff = Number(isEntryQualified(b, false)) - Number(isEntryQualified(a, false));
     if (qualDiff !== 0) return qualDiff;
     return a.rpName.localeCompare(b.rpName, 'de');
   });
@@ -841,8 +895,8 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
               )}
             </div>
             <p className="text-xs text-indigo-100/90 mt-0.5 truncate">
-              {qualifiedCount} qualifiziert · {raffle.entries.filter((e) => e.clipKind !== 'none').length}{' '}
-              Clips eingereicht · {raffle.invites.length} Einladungen
+              {qualifiedCount} im Lostopf · {approvedQualifiedCount} vom Inhaber bestätigt ·{' '}
+              {raffle.entries.filter((e) => e.clipKind !== 'none').length} Clips eingereicht
               {raffle.endsAtLabel ? ` · Schluss: ${raffle.endsAtLabel}` : ''}
             </p>
           </div>
@@ -860,7 +914,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
               {myFullyQualified ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Voll qualifiziert!</span>
+                  <span>{myInviteApproved ? 'Bestätigt im Lostopf!' : 'Eingereicht (In Prüfung)'}</span>
                 </>
               ) : (
                 <span>
@@ -911,7 +965,6 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             </div>
           )}
 
-          {/* Spannungs-Anzeige während der Ziehung */}
           {drawingStep && (
             <div className="rounded-xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/40 p-5 text-center space-y-2 animate-pulse">
               <Sparkles className="w-8 h-8 text-amber-500 mx-auto" />
@@ -924,7 +977,6 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             </div>
           )}
 
-          {/* Beschreibung */}
           <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
             {raffle.description}
           </p>
@@ -949,9 +1001,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-extrabold uppercase tracking-wide ${
-                          isFirst
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-red-500 text-white'
+                          isFirst ? 'bg-amber-400 text-slate-950' : 'bg-red-500 text-white'
                         }`}
                       >
                         {isFirst ? <Trophy className="w-3.5 h-3.5" /> : <Car className="w-3.5 h-3.5" />}
@@ -1023,7 +1073,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             })}
           </div>
 
-          {/* Gewinner-Podium (wenn ausgelost) */}
+          {/* Gewinner-Podium */}
           {raffle.status === 'drawn' && raffle.winners.length > 0 && (
             <div className="rounded-xl border-2 border-amber-400/70 bg-gradient-to-b from-amber-50 via-white to-amber-50/40 dark:from-amber-950/40 dark:via-slate-900 dark:to-slate-950 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1073,9 +1123,6 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                     <div className="text-xs text-slate-600 dark:text-slate-400">
                       {winner.org === 'ukk' ? 'UKK Köln' : 'BF Köln'}
                       {winner.userRank ? ` · ${winner.userRank}` : ''}
-                      {typeof winner.invitedCount === 'number'
-                        ? ` · ${winner.invitedCount} eingeladene Kollegen`
-                        : ''}
                     </div>
                     {canSeeAllClips && winner.clipTitle && (
                       <p className="text-xs italic text-slate-700 dark:text-slate-200 pt-1">
@@ -1091,152 +1138,151 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
           {/* 2-Schritte-Qualifikation (wenn offen) */}
           {raffle.status === 'open' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* SCHRITT 1: 1 BF- oder UKK-Mitarbeiter einladen */}
+              {/* SCHRITT 1: NEUEN BF- oder UKK-Kollegen werben (Name + Dienstnummer) */}
               <div
                 className={`rounded-xl border p-4 space-y-3 ${
-                  myInviteDone
+                  myInviteRejected
+                    ? 'border-red-400/80 bg-red-50/50 dark:bg-red-950/20'
+                    : myInviteDone
                     ? 'border-emerald-400/70 bg-emerald-50/50 dark:bg-emerald-950/20'
                     : 'border-indigo-300/70 dark:border-indigo-800/80 bg-indigo-50/40 dark:bg-indigo-950/20'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    {myInviteDone ? (
+                    {myInviteRejected ? (
+                      <XCircle className="w-5 h-5 text-red-500 shrink-0" />
+                    ) : myInviteDone ? (
                       <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                     ) : (
                       <Circle className="w-5 h-5 text-indigo-500 shrink-0" />
                     )}
                     <div>
                       <div className="text-xs font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
-                        Schritt 1 · Seite pushen
+                        Schritt 1 · Neuen Kollegen werben
                       </div>
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                        1 BF- oder UKK-Mitarbeiter einladen
+                        Name &amp; Dienstnummer vom NEUEN Kollegen angeben
                       </h3>
                     </div>
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded text-[11px] font-bold shrink-0 ${
-                      myInviteDone
+                      myInviteRejected
+                        ? 'bg-red-500/20 text-red-700 dark:text-red-300'
+                        : myInviteApproved
                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                        : myColleagueProvided
+                        ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {myInvitedColleagues.length}/1 eingeladen
+                    {myInviteRejected
+                      ? 'Abgelehnt'
+                      : myInviteApproved
+                      ? 'Bestätigt'
+                      : myColleagueProvided
+                      ? 'In Prüfung'
+                      : 'Offen'}
                   </span>
                 </div>
 
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Teile deinen persönlichen Link im Discord oder per Nachricht. Sobald sich ein Kollege von BF oder UKK darüber anmeldet oder registriert, zählt deine Einladung automatisch!
-                </p>
+                <div className="rounded-lg border border-amber-300/70 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/35 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-950 dark:text-amber-200">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Wichtig:</strong> Es zählen ausschließlich <strong>neue Kollegen</strong> von BF Köln oder UKK Köln, die sich neu auf der Seite anmelden – keine bereits bestehenden Nutzer! Werner Prinz prüft später, ob sich der angegebene Kollege angemeldet hat.
+                  </span>
+                </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      readOnly
-                      value={personalInviteUrl}
-                      onFocus={(e) => e.currentTarget.select()}
-                      aria-label="Dein persönlicher Einladungslink"
-                      className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] font-mono text-slate-700 dark:text-slate-200"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyInviteLink()}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shrink-0 transition-colors"
-                    >
-                      {copiedInviteLink ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Kopiert</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Link</span>
-                        </>
-                      )}
-                    </button>
+                <form onSubmit={(e) => void handleSaveNewColleague(e)} className="space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-7 space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        Name des neuen Kollegen *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={80}
+                        value={invitedNameInput}
+                        onChange={(e) => setInvitedNameInput(e.target.value)}
+                        placeholder="z. B. Max Mustermann"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400"
+                      />
+                    </div>
+                    <div className="sm:col-span-5 space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        Dienstnummer *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={40}
+                        value={invitedBadgeInput}
+                        onChange={(e) => setInvitedBadgeInput(e.target.value)}
+                        placeholder="z. B. BF-142 / UKK-28"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400"
+                      />
+                    </div>
                   </div>
 
                   <button
-                    type="button"
-                    onClick={() => void handleCopyPersonalDiscordInvite()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-indigo-400/60 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-xs font-semibold text-indigo-700 dark:text-indigo-200 transition-colors"
+                    type="submit"
+                    disabled={savingColleague}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow disabled:opacity-60 transition-colors"
                   >
-                    {copiedInviteMsg ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Einladungstext für Discord kopiert!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Share2 className="w-3.5 h-3.5" />
-                        <span>Fertige Discord-Einladung mit deinem Link kopieren</span>
-                      </>
-                    )}
+                    <UserPlus className="w-4 h-4" />
+                    <span>
+                      {savingColleague
+                        ? 'Speichere…'
+                        : myColleagueProvided
+                        ? 'Neuen Kollegen aktualisieren'
+                        : 'Neuen Kollegen angeben'}
+                    </span>
                   </button>
-                </div>
+                </form>
 
-                {myInvitedColleagues.length > 0 && (
-                  <div className="rounded-lg bg-emerald-100/70 dark:bg-emerald-950/40 border border-emerald-300/60 dark:border-emerald-800 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>Deine bestätigten Einladungen:</span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap gap-1.5">
-                      {myInvitedColleagues.map((inv) => (
-                        <span
-                          key={inv.invitedUserId}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 text-[11px] font-semibold"
-                        >
-                          {inv.invitedName} ({inv.invitedOrg === 'ukk' ? 'UKK' : 'BF'})
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {!myClaimedInviter ? (
-                  <form
-                    onSubmit={(e) => void handleClaimManualInviter(e)}
-                    className="pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5"
+                {myEntry && myColleagueProvided && (
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-[11px] space-y-0.5 ${
+                      myInviteRejected
+                        ? 'bg-red-100/70 dark:bg-red-950/40 border-red-300 dark:border-red-800 text-red-900 dark:text-red-200'
+                        : myInviteApproved
+                        ? 'bg-emerald-100/70 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                        : 'bg-white/80 dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
                   >
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                      Wurdest du von einem Kollegen eingeladen? (1× bestätigbar)
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={selectedInviterId}
-                        onChange={(e) => setSelectedInviterId(e.target.value)}
-                        className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                      >
-                        <option value="">Kollegen auswählen…</option>
-                        {selectableInviters.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.rpName}
-                            {u.rank ? ` (${u.rank})` : ''}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="submit"
-                        disabled={!selectedInviterId || claimingInvite}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-bold text-xs disabled:opacity-50 shrink-0"
-                      >
-                        {claimingInvite ? '…' : 'Bestätigen'}
-                      </button>
+                    <div className="font-bold">
+                      Angegebener neuer Kollege: {myEntry.invitedColleagueName} (Dnr.{' '}
+                      {myEntry.invitedColleagueBadge})
                     </div>
-                  </form>
-                ) : (
-                  <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                    Eingeladen von{' '}
-                    <strong className="text-slate-800 dark:text-slate-200">
-                      {myClaimedInviter.inviterName}
-                    </strong>{' '}
-                    (bestätigt).
+                    <div>
+                      {myInviteApproved
+                        ? '✓ Anmeldung wurde von Werner Prinz geprüft & bestätigt!'
+                        : myInviteRejected
+                        ? '✗ Nicht bestätigt – bitte prüfe, ob sich dein neuer Kollege wirklich angemeldet hat, oder korrigiere die Angaben.'
+                        : '⏳ Status: In Prüfung – Werner Prinz prüft später, ob sich der Kollege angemeldet hat.'}
+                    </div>
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPortalLink()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-400/60 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-[11px] font-semibold text-indigo-700 dark:text-indigo-200 transition-colors"
+                >
+                  {copiedPortalLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Portal-Link kopiert – jetzt an den neuen Kollegen schicken!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Portal-Link zum Weiterleiten an den neuen Kollegen kopieren</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               {/* SCHRITT 2: Witzigsten Clip aus 2026 als Link senden (primär) oder optional hochladen */}
@@ -1274,7 +1320,6 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   </span>
                 </div>
 
-                {/* Datenschutz-Hinweis: Nur Inhaber Werner Prinz kann Clips sehen */}
                 <div className="rounded-lg border border-indigo-300/60 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/40 px-3 py-2 flex items-start gap-2 text-[11px] text-indigo-900 dark:text-indigo-200">
                   <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-300 shrink-0 mt-0.5" />
                   <span>
@@ -1283,7 +1328,6 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   </span>
                 </div>
 
-                {/* Modus-Auswahl: Clip-Link (Standard) oder Video-Datei (optional) */}
                 <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1">
                   <button
                     type="button"
@@ -1416,7 +1460,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                       onClick={() => void handleWithdraw()}
                       className="text-red-700 dark:text-red-300 underline shrink-0"
                     >
-                      Entfernen
+                      Teilnahme entfernen
                     </button>
                   </div>
                 )}
@@ -1424,7 +1468,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             </div>
           )}
 
-          {/* Gesamtstatus-Leiste für den eigenen Account */}
+          {/* Gesamtstatus-Leiste */}
           {raffle.status === 'open' && (
             <div
               className={`rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
@@ -1438,14 +1482,14 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   <>
                     <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
                     <span>
-                      Perfekt, {rpUser.rpName}! Beide Bedingungen sind erfüllt – dein Los für Platz 1 (3 Monate Nitro) &amp; Platz 2 (FiveM ELW1) ist sicher im Lostopf!
+                      Super, {rpUser.rpName}! Beide Angaben sind eingereicht – sobald Werner Prinz die Neuanmeldung deines Kollegen geprüft hat, zählt dein Los für Platz 1 &amp; Platz 2!
                     </span>
                   </>
                 ) : (
                   <>
                     <Clock className="w-4 h-4 text-amber-500 shrink-0" />
                     <span>
-                      Sobald beide Haken grün sind (1 eingeladener Kollege + dein Clip-Link 2026), bist du automatisch für Platz 1 &amp; Platz 2 qualifiziert.
+                      Gib zuerst Name &amp; Dienstnummer eines NEUEN Kollegen an und sende deinen Clip-Link 2026 ab, um im Lostopf zu landen.
                     </span>
                   </>
                 )}
@@ -1472,19 +1516,19 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             </div>
           )}
 
-          {/* EXKLUSIVE CLIP-ANSICHT NUR FÜR INHABER (WERNER PRINZ) vs. DATENSCHUTZ-TEILNEHMERLISTE FÜR ALLE ANDEREN */}
+          {/* EXKLUSIVE PRÜF- & CLIP-ANSICHT NUR FÜR INHABER (WERNER PRINZ) */}
           {canSeeAllClips ? (
             <div className="space-y-3 rounded-xl border border-amber-400/60 bg-amber-50/35 dark:bg-amber-950/15 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-amber-100">
                   <Eye className="w-4 h-4 text-amber-500" />
                   <span>
-                    Eingereichte Clips 2026 ({sortedEntries.length} Einträge · {qualifiedCount}{' '}
-                    voll qualifiziert)
+                    Inhaber-Prüfung &amp; Clips 2026 ({sortedEntries.length} Einträge ·{' '}
+                    {approvedQualifiedCount} bestätigt · {qualifiedCount} im Lostopf)
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-200 text-[10px] font-extrabold uppercase tracking-wide">
                     <Lock className="w-3 h-3" />
-                    Nur für Inhaber sichtbar
+                    Nur für Werner Prinz sichtbar
                   </span>
                 </div>
                 {raffle.status === 'drawn' && (
@@ -1510,24 +1554,32 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
 
               {sortedEntries.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-4 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
-                  Noch keine Clips eingereicht – sobald Kollegen ihre Links senden, erscheinen sie privat hier für dich.
+                  Noch keine Einsendungen vorhanden – sobald Teilnehmer ihren neuen Kollegen (Name + Dienstnummer) &amp; Clip-Link eintragen, prüfst du sie hier privat.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {sortedEntries.map((entry) => {
-                    const invCount = getInviteCountForUser(entry.userId);
-                    const qualified = isEntryQualified(entry);
+                    const hasColleague = hasEntryColleague(entry);
+                    const qualified = isEntryQualified(entry, false);
                     const isFavorite = entry.likedByUserIds.includes(rpUser.id);
                     const ytId =
                       entry.clipKind === 'link' ? extractSafeYouTubeId(entry.clipUrl) : null;
+                    const portalMatch = hasColleague
+                      ? findPortalRegistrationMatch(
+                          entry.invitedColleagueName,
+                          entry.invitedColleagueBadge
+                        )
+                      : null;
 
                     return (
                       <div
                         key={entry.userId}
                         className={`rounded-xl border p-3 space-y-2.5 flex flex-col justify-between ${
-                          qualified
-                            ? 'border-emerald-400/60 bg-white dark:bg-slate-950/90'
-                            : 'border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/60'
+                          entry.inviteVerifyStatus === 'rejected'
+                            ? 'border-red-400/60 bg-red-50/40 dark:bg-red-950/20'
+                            : entry.inviteVerifyStatus === 'approved' && qualified
+                            ? 'border-emerald-400/70 bg-white dark:bg-slate-950/95'
+                            : 'border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-950/70'
                         }`}
                       >
                         <div className="space-y-2">
@@ -1556,6 +1608,110 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                             )}
                           </div>
 
+                          {/* Geworbener neuer Kollege + Portal-Abgleich + 1-Klick-Prüfung für Werner */}
+                          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 p-2.5 space-y-1.5">
+                            <div className="text-[10px] font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300 flex items-center justify-between gap-1">
+                              <span>Angegebener neuer Kollege</span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded ${
+                                  entry.inviteVerifyStatus === 'approved'
+                                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                    : entry.inviteVerifyStatus === 'rejected'
+                                    ? 'bg-red-500/20 text-red-700 dark:text-red-300'
+                                    : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                                }`}
+                              >
+                                {entry.inviteVerifyStatus === 'approved'
+                                  ? 'Bestätigt'
+                                  : entry.inviteVerifyStatus === 'rejected'
+                                  ? 'Abgelehnt'
+                                  : 'Ungeprüft'}
+                              </span>
+                            </div>
+
+                            {hasColleague ? (
+                              <>
+                                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                                  {entry.invitedColleagueName}{' '}
+                                  <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                    (Dnr. {entry.invitedColleagueBadge})
+                                  </span>
+                                </div>
+                                <div
+                                  className={`text-[10px] font-semibold flex items-center gap-1 ${
+                                    portalMatch
+                                      ? 'text-emerald-700 dark:text-emerald-300'
+                                      : 'text-amber-700 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {portalMatch ? (
+                                    <>
+                                      <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                                      <span>
+                                        Im Portal registriert: {portalMatch.rpName}
+                                        {portalMatch.serviceNumber
+                                          ? ` (${portalMatch.serviceNumber})`
+                                          : ''}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Noch kein Konto im Portal gefunden</span>
+                                    </>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={verifyingUserId === entry.userId}
+                                    onClick={() =>
+                                      void handleOwnerVerifyInvite(
+                                        entry.userId,
+                                        entry.inviteVerifyStatus === 'approved'
+                                          ? 'pending'
+                                          : 'approved'
+                                      )
+                                    }
+                                    className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded text-[11px] font-bold border transition-colors ${
+                                      entry.inviteVerifyStatus === 'approved'
+                                        ? 'bg-emerald-600 border-emerald-500 text-white'
+                                        : 'bg-white dark:bg-slate-950 border-emerald-400/70 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                                    }`}
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>Bestätigen</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={verifyingUserId === entry.userId}
+                                    onClick={() =>
+                                      void handleOwnerVerifyInvite(
+                                        entry.userId,
+                                        entry.inviteVerifyStatus === 'rejected'
+                                          ? 'pending'
+                                          : 'rejected'
+                                      )
+                                    }
+                                    className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded text-[11px] font-bold border transition-colors ${
+                                      entry.inviteVerifyStatus === 'rejected'
+                                        ? 'bg-red-600 border-red-500 text-white'
+                                        : 'bg-white dark:bg-slate-950 border-red-400/70 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40'
+                                    }`}
+                                  >
+                                    <XCircle className="w-3 h-3" />
+                                    <span>Ablehnen</span>
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 italic">
+                                Noch kein neuer Kollege angegeben
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Privater Clip-Player / Link */}
                           {entry.clipKind === 'upload' && entry.clipUrl ? (
                             <AuthenticatedClipVideo
                               clipUrl={entry.clipUrl}
@@ -1588,9 +1744,9 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                                 href={entry.clipUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="w-full h-32 rounded-lg border border-indigo-400/40 bg-gradient-to-br from-slate-900 via-indigo-950/70 to-slate-950 hover:border-amber-400/70 flex flex-col items-center justify-center gap-1.5 text-white px-3 text-center transition-colors"
+                                className="w-full h-28 rounded-lg border border-indigo-400/40 bg-gradient-to-br from-slate-900 via-indigo-950/70 to-slate-950 hover:border-amber-400/70 flex flex-col items-center justify-center gap-1.5 text-white px-3 text-center transition-colors"
                               >
-                                <span className="w-9 h-9 rounded-full bg-indigo-500/30 border border-indigo-300/40 flex items-center justify-center">
+                                <span className="w-8 h-8 rounded-full bg-indigo-500/30 border border-indigo-300/40 flex items-center justify-center">
                                   <ExternalLink className="w-4 h-4 text-amber-300" />
                                 </span>
                                 <span className="text-xs font-bold">Clip-Link ansehen</span>
@@ -1606,33 +1762,22 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                               </a>
                             )
                           ) : (
-                            <div className="h-20 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="h-16 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-[11px] text-slate-500 dark:text-slate-400">
                               Noch kein Clip eingereicht
                             </div>
                           )}
                         </div>
 
                         <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
-                            <span
-                              className={`px-1.5 py-0.5 rounded ${
-                                invCount >= 1
-                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                              }`}
-                            >
-                              {invCount >= 1 ? `✓ ${invCount} eingeladen` : '0/1 eingeladen'}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded ${
-                                qualified
-                                  ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
-                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                              }`}
-                            >
-                              {qualified ? 'Im Lostopf' : 'Unvollständig'}
-                            </span>
-                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              qualified
+                                ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {qualified ? 'Im Lostopf' : 'Nicht qualifiziert'}
+                          </span>
 
                           <button
                             type="button"
@@ -1661,24 +1806,24 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   <Users className="w-4 h-4 text-amber-500" />
                   <span>
                     Lostopf &amp; Teilnehmer ({sortedEntries.length} Einträge · {qualifiedCount}{' '}
-                    voll qualifiziert)
+                    im Lostopf)
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>Clips sind privat (nur Werner Prinz kann sie sehen)</span>
+                  <span>Clips &amp; Werbedaten sind privat (nur Werner Prinz kann sie prüfen)</span>
                 </span>
               </div>
 
               {sortedEntries.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-4 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
-                  Noch keine Teilnehmer im Lostopf – lade einen Kollegen ein und sende deinen Clip-Link aus 2026!
+                  Noch keine Teilnehmer im Lostopf – gib deinen neuen Kollegen (Name + Dienstnummer) an und sende deinen Clip-Link aus 2026!
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {sortedEntries.map((entry) => {
-                    const invCount = getInviteCountForUser(entry.userId);
-                    const qualified = isEntryQualified(entry);
+                    const hasColleague = hasEntryColleague(entry);
+                    const qualified = isEntryQualified(entry, false);
                     const isMe = entry.userId === rpUser.id;
                     return (
                       <div
@@ -1704,12 +1849,22 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                             </span>
                             <span
                               className={`px-1.5 py-0.5 rounded ${
-                                invCount >= 1
+                                entry.inviteVerifyStatus === 'approved'
                                   ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                  : entry.inviteVerifyStatus === 'rejected'
+                                  ? 'bg-red-500/20 text-red-700 dark:text-red-300'
+                                  : hasColleague
+                                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
                                   : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                               }`}
                             >
-                              {invCount >= 1 ? `✓ ${invCount} eingeladen` : '0/1 eingeladen'}
+                              {entry.inviteVerifyStatus === 'approved'
+                                ? '✓ Kollege bestätigt'
+                                : entry.inviteVerifyStatus === 'rejected'
+                                ? '✗ Nicht bestätigt'
+                                : hasColleague
+                                ? '⏳ Kollege in Prüfung'
+                                : 'Kein Kollege'}
                             </span>
                             <span
                               className={`px-1.5 py-0.5 rounded ${
@@ -1752,17 +1907,35 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
+                  {canSeeAllClips && approvedQualifiedCount > 0 && (
+                    <button
+                      type="button"
+                      disabled={Boolean(drawingStep)}
+                      onClick={() => void handleRunDraw(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition-colors disabled:opacity-50"
+                    >
+                      <UserCheck className="w-4 h-4" />
+                      <span>
+                        Nur bestätigte auslosen ({approvedQualifiedCount})
+                      </span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     disabled={Boolean(drawingStep) || qualifiedCount === 0}
                     onClick={() => void handleRunDraw(false)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition-colors disabled:opacity-50"
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold shadow transition-colors disabled:opacity-50 ${
+                      canSeeAllClips && approvedQualifiedCount > 0
+                        ? 'border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                        : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    }`}
                   >
                     <Trophy className="w-4 h-4" />
                     <span>
                       {raffle.status === 'drawn'
-                        ? `Erneut auslosen (${qualifiedCount} qualifiziert)`
-                        : `Auslosung starten (${qualifiedCount} qualifiziert)`}
+                        ? `Erneut auslosen (${qualifiedCount} im Lostopf)`
+                        : `Auslosung starten (${qualifiedCount} im Lostopf)`}
                     </span>
                   </button>
 
@@ -1823,8 +1996,8 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                 <div className="rounded-lg border border-amber-400/70 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-amber-900 dark:text-amber-100 font-medium">
                     {confirmResetMode === 'new_round'
-                      ? 'Wirklich eine neue Runde starten? Alle aktuellen Clips, Einladungen und Gewinner werden gelöscht.'
-                      : 'Gewinner zurücksetzen und Teilnahme wieder öffnen? Alle Clips & Einladungen bleiben erhalten.'}
+                      ? 'Wirklich eine neue Runde starten? Alle aktuellen Einsendungen, Clips und Gewinner werden gelöscht.'
+                      : 'Gewinner zurücksetzen und Teilnahme wieder öffnen? Alle Einsendungen & Clips bleiben erhalten.'}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -1881,7 +2054,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                         onChange={(e) => setDraftRequireInvite(e.target.checked)}
                         className="rounded border-slate-400"
                       />
-                      <span>Pflicht: Mind. 1 BF/UKK-Kollegen einladen</span>
+                      <span>Pflicht: Neuen BF/UKK-Kollegen (Name + Dienstnr.) angeben</span>
                     </label>
                     <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
                       <input

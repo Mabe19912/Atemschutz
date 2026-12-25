@@ -465,7 +465,6 @@ const UKK_NAV_ITEMS: NavItemDef<UkkTab>[] = [
 const THEME_STORAGE_KEY = 'bf_koeln_theme_v1';
 const RP_SESSION_STORAGE_KEY = 'bf_koeln_rp_session_v1';
 const ONE_TIME_FORCE_LOGOUT_KEY = 'bf_koeln_xmas2026_force_logout_v1';
-const PENDING_RAFFLE_REF_KEY = 'bf_koeln_pending_raffle_ref_v1';
 let pendingOneTimeFirebaseSignOut = false;
 
 interface StoredRpSession {
@@ -734,23 +733,6 @@ export default function App() {
   );
   const [sgTodosRefreshSignal, setSgTodosRefreshSignal] = useState(0);
   const [raffleRefreshSignal, setRaffleRefreshSignal] = useState(0);
-  const [pendingRaffleRefId, setPendingRaffleRefId] = useState<string | null>(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const fromUrl = params.get('ref')?.trim().slice(0, 80) || '';
-      if (fromUrl) {
-        localStorage.setItem(PENDING_RAFFLE_REF_KEY, fromUrl);
-        params.delete('ref');
-        const nextQuery = params.toString();
-        const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
-        window.history.replaceState({}, '', cleanUrl);
-        return fromUrl;
-      }
-      return localStorage.getItem(PENDING_RAFFLE_REF_KEY) || null;
-    } catch {
-      return null;
-    }
-  });
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
@@ -794,45 +776,6 @@ export default function App() {
     document.body.dataset.appView = mode;
     window.dispatchEvent(new CustomEvent('app:view-change', { detail: { mode } }));
   }, [isAuthenticated]);
-
-  // Einladungslink (?ref=...) automatisch nach Anmeldung / Registrierung dem einladenden Kollegen gutschreiben
-  useEffect(() => {
-    if (!pendingRaffleRefId || !rpToken || !rpUser || rpUser.isTemporary) return;
-    if (pendingRaffleRefId === rpUser.id) {
-      try {
-        localStorage.removeItem(PENDING_RAFFLE_REF_KEY);
-      } catch {
-        // ignore
-      }
-      setPendingRaffleRefId(null);
-      return;
-    }
-    let cancelled = false;
-    fetch('/api/raffle/claim-invite', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${rpToken}`,
-      },
-      body: JSON.stringify({ inviterUserId: pendingRaffleRefId }),
-    })
-      .then(() => {
-        if (cancelled) return;
-        try {
-          localStorage.removeItem(PENDING_RAFFLE_REF_KEY);
-        } catch {
-          // ignore
-        }
-        setPendingRaffleRefId(null);
-        setRaffleRefreshSignal((n) => n + 1);
-      })
-      .catch(() => {
-        // retry on next reload if offline
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [pendingRaffleRefId, rpToken, rpUser]);
 
   const refreshClockedInUsers = async (tokenOverride?: string) => {
     const activeToken = tokenOverride || rpToken;
@@ -4517,7 +4460,7 @@ export default function App() {
         <div className="max-w-5xl w-full mx-auto px-6 pt-4 space-y-3">
           <ChristmasHeroBanner />
           <Year2026GalleryCard />
-          <RaffleLoginTeaser pendingRefId={pendingRaffleRefId} />
+          <RaffleLoginTeaser />
           <section className="rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
               <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
