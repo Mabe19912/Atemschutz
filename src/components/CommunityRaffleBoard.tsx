@@ -235,6 +235,12 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
   const [copiedDiscord, setCopiedDiscord] = useState(false);
   const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
   const adminEditorRef = useRef<HTMLFormElement | null>(null);
+  const mutationSeqRef = useRef(0);
+
+  const applyRaffleFromMutation = useCallback((next: RaffleState) => {
+    mutationSeqRef.current += 1;
+    setRaffle(next);
+  }, []);
 
   const showTempMessage = useCallback((type: 'ok' | 'err', text: string) => {
     setFeedbackMsg({ type, text });
@@ -246,6 +252,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
   const loadRaffle = useCallback(
     async (silent = false) => {
       if (!rpToken) return;
+      const startedMutationSeq = mutationSeqRef.current;
       if (!silent) setLoading(true);
       try {
         const res = await fetch('/api/raffle', {
@@ -255,7 +262,17 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         if (!res.ok) return;
         const data = (await res.json()) as { raffle?: RaffleState };
         if (data.raffle) {
-          setRaffle(data.raffle);
+          // Ignore stale GET responses if a newer local mutation already completed while this GET was in flight
+          if (mutationSeqRef.current !== startedMutationSeq) return;
+          setRaffle((curr) => {
+            if (!curr) return data.raffle!;
+            const currTs = Date.parse(curr.updatedAt || '');
+            const nextTs = Date.parse(data.raffle!.updatedAt || '');
+            if (Number.isFinite(currTs) && Number.isFinite(nextTs) && nextTs < currTs) {
+              return curr;
+            }
+            return data.raffle!;
+          });
           const own = data.raffle.entries.find((e) => e.userId === rpUser.id);
           if (own) {
             setInvitedNameInput((prev) => (prev === '' ? own.invitedColleagueName || '' : prev));
@@ -310,19 +327,32 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
   const isEntryQualified = useCallback(
     (entry: RaffleEntry, onlyApproved = false): boolean => {
       if (!raffle) return false;
+      const hasColleague = hasEntryColleague(entry);
       if (raffle.requireInvite) {
-        if (!hasEntryColleague(entry)) return false;
+        if (entry.inviteVerifyStatus === 'rejected') return false;
         if (onlyApproved) {
           if (entry.inviteVerifyStatus !== 'approved') return false;
-        } else if (entry.inviteVerifyStatus === 'rejected') {
+        } else if (!hasColleague && entry.inviteVerifyStatus !== 'approved') {
           return false;
         }
       }
       if (raffle.requireClip) {
-        if (entry.clipKind === 'none') return false;
+        if (entry.clipVerifyStatus === 'rejected') return false;
         if (onlyApproved) {
           if (entry.clipVerifyStatus !== 'approved') return false;
-        } else if (entry.clipVerifyStatus === 'rejected') {
+        } else if (entry.clipKind === 'none' && entry.clipVerifyStatus !== 'approved') {
+          return false;
+        }
+      }
+      if (!raffle.requireInvite && !raffle.requireClip) {
+        if (entry.inviteVerifyStatus === 'rejected' || entry.clipVerifyStatus === 'rejected') {
+          return false;
+        }
+        if (
+          onlyApproved &&
+          entry.inviteVerifyStatus !== 'approved' &&
+          entry.clipVerifyStatus !== 'approved'
+        ) {
           return false;
         }
       }
@@ -341,15 +371,34 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     return raffle.entries.filter((e) => isEntryQualified(e, true)).length;
   }, [raffle, isEntryQualified]);
 
+  const approvedInvitesCount = useMemo(() => {
+    if (!raffle) return 0;
+    return raffle.entries.filter((e) => e.inviteVerifyStatus === 'approved').length;
+  }, [raffle]);
+
+  const approvedClipsCount = useMemo(() => {
+    if (!raffle) return 0;
+    return raffle.entries.filter((e) => e.clipVerifyStatus === 'approved').length;
+  }, [raffle]);
+
+  const submittedClipsCount = useMemo(() => {
+    if (!raffle) return 0;
+    return raffle.entries.filter((e) => e.clipKind !== 'none').length;
+  }, [raffle]);
+
   const myColleagueProvided = Boolean(myEntry && hasEntryColleague(myEntry));
   const myInviteRejected = myEntry?.inviteVerifyStatus === 'rejected';
   const myInviteApproved = myEntry?.inviteVerifyStatus === 'approved';
   const myClipRejected = myEntry?.clipVerifyStatus === 'rejected';
   const myClipApproved = myEntry?.clipVerifyStatus === 'approved';
-  const myInviteDone = !raffle?.requireInvite || (myColleagueProvided && !myInviteRejected);
-  const colleagueMissingForClip = Boolean(raffle?.requireInvite && !myColleagueProvided);
+  const myInviteDone =
+    !raffle?.requireInvite || ((myColleagueProvided || myInviteApproved) && !myInviteRejected);
+  const colleagueMissingForClip = Boolean(
+    raffle?.requireInvite && !myColleagueProvided && !myInviteApproved
+  );
   const myClipDone =
-    !raffle?.requireClip || Boolean(myEntry && myEntry.clipKind !== 'none' && !myClipRejected);
+    !raffle?.requireClip ||
+    Boolean(myEntry && (myEntry.clipKind !== 'none' || myClipApproved) && !myClipRejected);
   const myFullyQualified = Boolean(myEntry) && myInviteDone && myClipDone;
   const myFullyApproved =
     myFullyQualified &&
@@ -444,7 +493,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Angaben konnten nicht gespeichert werden.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       showTempMessage(
         'ok',
         'Neuer Kollege gespeichert! Schritt 2 (Video / Clip-Link einsenden) ist jetzt für dich freigeschaltet.'
@@ -485,7 +534,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Prüfstatus konnte nicht gespeichert werden.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       showTempMessage('ok', successText);
     } catch {
       showTempMessage('err', 'Verbindungsfehler beim Speichern der Bestätigung.');
@@ -538,7 +587,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Video-Upload fehlgeschlagen.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       setClipTitleInput(titleToSend);
       showTempMessage(
         'ok',
@@ -591,7 +640,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Clip-Link konnte nicht gespeichert werden.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       showTempMessage(
         'ok',
         'Dein Clip-Link wurde privat eingereicht (nur für Werner Prinz sichtbar)!'
@@ -612,7 +661,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
       });
       const data = (await res.json()) as { raffle?: RaffleState };
       if (res.ok && data.raffle) {
-        setRaffle(data.raffle);
+        applyRaffleFromMutation(data.raffle);
       }
     } catch {
       // ignore
@@ -632,7 +681,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Austragen fehlgeschlagen.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       setInvitedNameInput('');
       setInvitedBadgeInput('');
       setClipTitleInput('');
@@ -669,19 +718,44 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
     if (!rpToken || savingConfig) return;
     setSavingConfig(true);
     try {
+      const normalizeOptionalHttpsUrl = (raw?: string): string | undefined => {
+        const trimmed = (raw || '').trim();
+        if (!trimmed) return undefined;
+        if (/^https?:\/\//i.test(trimmed)) return trimmed;
+        return `https://${trimmed}`;
+      };
       const cleanedPrizes = draftPrizes
-        .map((p, idx) => ({
-          ...p,
-          rank: idx + 1,
-          label: p.label.trim(),
-          description: p.description.trim(),
-          valueEur: Number.isFinite(Number(p.valueEur)) ? Math.max(0, Number(p.valueEur)) : 0,
-          ...(p.productUrl?.trim() ? { productUrl: p.productUrl.trim() } : { productUrl: undefined }),
-          ...(p.imageUrl?.trim() ? { imageUrl: p.imageUrl.trim() } : { imageUrl: undefined }),
-        }))
+        .map((p, idx) => {
+          const normalizedProductUrl = normalizeOptionalHttpsUrl(p.productUrl);
+          const rawImage = (p.imageUrl || '').trim();
+          const normalizedImageUrl = rawImage
+            ? rawImage.startsWith('/assets/')
+              ? rawImage
+              : normalizeOptionalHttpsUrl(rawImage)
+            : undefined;
+          return {
+            ...p,
+            rank: idx + 1,
+            label: p.label.trim(),
+            description: p.description.trim(),
+            valueEur: Number.isFinite(Number(p.valueEur)) ? Math.max(0, Number(p.valueEur)) : 0,
+            productUrl: normalizedProductUrl,
+            imageUrl: normalizedImageUrl,
+          };
+        })
         .filter((p) => p.label.length > 0);
       if (cleanedPrizes.length === 0) {
         showTempMessage('err', 'Bitte gib mindestens einen Gewinn an.');
+        return;
+      }
+      const invalidProductPrize = cleanedPrizes.find(
+        (p) => p.productUrl && !isSafeHttpsUrl(p.productUrl)
+      );
+      if (invalidProductPrize) {
+        showTempMessage(
+          'err',
+          `Ungültiger Produktlink bei Platz ${invalidProductPrize.rank} – bitte eine gültige HTTPS-Adresse angeben.`
+        );
         return;
       }
       const res = await fetch('/api/raffle/config', {
@@ -706,7 +780,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Einstellungen konnten nicht gespeichert werden.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       setShowAdminPanel(false);
       showTempMessage('ok', 'Gewinnspiel-Einstellungen gespeichert!');
     } catch {
@@ -734,7 +808,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Status konnte nicht geändert werden.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       showTempMessage(
         'ok',
         nextStatus === 'open'
@@ -755,13 +829,13 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
       showTempMessage(
         'err',
         onlyApprovedInvites
-          ? 'Noch kein Teilnehmer wurde von dir als bestätigt freigegeben.'
-          : 'Noch kein Teilnehmer hat beide Bedingungen erfüllt (neuen Kollegen mit Name & Dienstnummer angeben + Clip-Link 2026 einsenden).'
+          ? 'Noch kein Teilnehmer wurde von dir komplett bestätigt.'
+          : 'Noch kein Teilnehmer ist für den Lostopf qualifiziert.'
       );
       return;
     }
     setDrawingStep('Qualifizierte Lose werden gemischt…');
-    window.setTimeout(() => setDrawingStep('Glücksfee zieht Platz 1 & Platz 2…'), 850);
+    window.setTimeout(() => setDrawingStep('Glücksfee zieht die Gewinner…'), 850);
     window.setTimeout(async () => {
       try {
         const res = await fetch('/api/raffle/draw', {
@@ -776,7 +850,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         if (!res.ok || !data.raffle) {
           showTempMessage('err', data.error || 'Auslosung fehlgeschlagen.');
         } else {
-          setRaffle(data.raffle);
+          applyRaffleFromMutation(data.raffle);
           setShowAdminPanel(false);
           showTempMessage('ok', 'Gewinner fair ausgelost!');
         }
@@ -805,7 +879,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         showTempMessage('err', data.error || 'Zurücksetzen fehlgeschlagen.');
         return;
       }
-      setRaffle(data.raffle);
+      applyRaffleFromMutation(data.raffle);
       setConfirmResetMode(null);
       showTempMessage(
         'ok',
@@ -827,12 +901,15 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
         method: 'DELETE',
         headers: { Authorization: `Bearer ${rpToken}` },
       });
-      const data = (await res.json()) as { raffle?: RaffleState };
+      const data = (await res.json()) as { raffle?: RaffleState; error?: string };
       if (res.ok && data.raffle) {
-        setRaffle(data.raffle);
+        applyRaffleFromMutation(data.raffle);
+        showTempMessage('ok', 'Teilnehmer-Eintrag wurde entfernt.');
+      } else {
+        showTempMessage('err', data.error || 'Eintrag konnte nicht entfernt werden.');
       }
     } catch {
-      // ignore
+      showTempMessage('err', 'Verbindungsfehler beim Entfernen.');
     }
   };
 
@@ -947,8 +1024,9 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
               )}
             </div>
             <p className="text-xs text-indigo-100/90 mt-0.5 truncate">
-              {qualifiedCount} im Lostopf · {approvedQualifiedCount} vom Inhaber bestätigt ·{' '}
-              {raffle.entries.filter((e) => e.clipKind !== 'none').length} Clips eingereicht
+              {qualifiedCount} im Lostopf · {approvedQualifiedCount} komplett bestätigt ·{' '}
+              {approvedInvitesCount} Teilnehmer / {approvedClipsCount} Clips bestätigt ·{' '}
+              {submittedClipsCount} Clips eingereicht
               {raffle.endsAtLabel ? ` · Schluss: ${raffle.endsAtLabel}` : ''}
             </p>
           </div>
@@ -1251,7 +1329,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
-                          type="url"
+                          type="text"
                           maxLength={500}
                           value={prize.productUrl || ''}
                           onChange={(e) =>
@@ -1381,7 +1459,9 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   {hasProductLink && (
                     <div className="px-4 py-2.5 bg-black/30 border-t border-white/10 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-slate-300">
-                        Exklusiv für FiveM Server (CFX Keymaster)
+                        {prize.productUrl?.toLowerCase().includes('lenand.com')
+                          ? 'Exklusiv für FiveM Server (CFX Keymaster)'
+                          : 'Offizieller Produktlink zum Gewinn'}
                       </span>
                       <a
                         href={prize.productUrl}
@@ -1389,7 +1469,11 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2 shrink-0"
                       >
-                        <span>Produkt bei Lenand®</span>
+                        <span>
+                          {prize.productUrl?.toLowerCase().includes('lenand.com')
+                            ? 'Produkt bei Lenand®'
+                            : 'Produkt ansehen'}
+                        </span>
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     </div>
@@ -1614,7 +1698,9 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
               {/* SCHRITT 2: Witzigsten Clip aus 2026 als Link senden (primär) oder optional hochladen */}
               <div
                 className={`rounded-xl border p-4 space-y-3 ${
-                  colleagueMissingForClip
+                  myClipRejected
+                    ? 'border-red-400/80 bg-red-50/50 dark:bg-red-950/20'
+                    : colleagueMissingForClip
                     ? 'border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900/60'
                     : myClipDone
                     ? 'border-emerald-400/70 bg-emerald-50/50 dark:bg-emerald-950/20'
@@ -1623,7 +1709,9 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    {colleagueMissingForClip ? (
+                    {myClipRejected ? (
+                      <XCircle className="w-5 h-5 text-red-500 shrink-0" />
+                    ) : colleagueMissingForClip ? (
                       <Lock className="w-5 h-5 text-red-500 shrink-0" />
                     ) : myClipDone ? (
                       <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
@@ -1641,17 +1729,25 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded text-[11px] font-bold shrink-0 ${
-                      colleagueMissingForClip
+                      myClipRejected
+                        ? 'bg-red-500/20 text-red-700 dark:text-red-300'
+                        : colleagueMissingForClip
                         ? 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-400/40'
-                        : myClipDone
+                        : myClipApproved
                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                        : myEntry && myEntry.clipKind !== 'none'
+                        ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {colleagueMissingForClip
+                    {myClipRejected
+                      ? 'Abgelehnt'
+                      : colleagueMissingForClip
                       ? 'Gesperrt · Erst Schritt 1'
-                      : myClipDone
-                      ? 'Eingereicht'
+                      : myClipApproved
+                      ? 'Bestätigt'
+                      : myEntry && myEntry.clipKind !== 'none'
+                      ? 'In Prüfung'
                       : 'Offen'}
                   </span>
                 </div>
@@ -1799,24 +1895,41 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   )}
                 </div>
 
-                {myEntry && myEntry.clipKind !== 'none' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-100/70 dark:bg-emerald-950/40 border border-emerald-300/60 dark:border-emerald-800 px-3 py-1.5 text-[11px] text-emerald-900 dark:text-emerald-200">
-                    <div className="min-w-0 truncate font-medium">
-                      Deine Einsendung: <strong>{myEntry.clipTitle || 'Dein Clip 2026'}</strong>
-                      {myEntry.clipSizeBytes ? ` (${formatFileSizeMb(myEntry.clipSizeBytes)})` : ''}
-                      {myEntry.clipKind === 'link' && isSafeHttpsUrl(myEntry.clipUrl) && (
-                        <>
-                          {' · '}
-                          <a
-                            href={myEntry.clipUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline font-bold"
-                          >
-                            Link prüfen
-                          </a>
-                        </>
-                      )}
+                {myEntry && (myEntry.clipKind !== 'none' || myClipApproved || myClipRejected) && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-[11px] ${
+                      myClipRejected
+                        ? 'bg-red-100/70 dark:bg-red-950/40 border-red-300 dark:border-red-800 text-red-900 dark:text-red-200'
+                        : myClipApproved
+                        ? 'bg-emerald-100/70 dark:bg-emerald-950/40 border-emerald-300/60 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                        : 'bg-white/80 dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="truncate font-medium">
+                        Deine Einsendung: <strong>{myEntry.clipTitle || 'Dein Clip 2026'}</strong>
+                        {myEntry.clipSizeBytes ? ` (${formatFileSizeMb(myEntry.clipSizeBytes)})` : ''}
+                        {myEntry.clipKind === 'link' && isSafeHttpsUrl(myEntry.clipUrl) && (
+                          <>
+                            {' · '}
+                            <a
+                              href={myEntry.clipUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline font-bold"
+                            >
+                              Link prüfen
+                            </a>
+                          </>
+                        )}
+                      </div>
+                      <div>
+                        {myClipApproved
+                          ? '✓ Clip wurde von Werner Prinz geprüft & bestätigt!'
+                          : myClipRejected
+                          ? '✗ Clip abgelehnt – bitte reiche einen anderen Clip-Link oder eine neue Datei ein.'
+                          : '⏳ Status: In Prüfung durch Werner Prinz.'}
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -1842,11 +1955,18 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
               }`}
             >
               <div className="flex items-center gap-2 font-semibold">
-                {myFullyQualified ? (
+                {myFullyApproved ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>
+                      Perfekt, {rpUser.rpName}! Teilnehmer &amp; Clip wurden von Werner Prinz bestätigt – dein Los ist sicher im Lostopf!
+                    </span>
+                  </>
+                ) : myFullyQualified ? (
                   <>
                     <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
                     <span>
-                      Super, {rpUser.rpName}! Beide Angaben sind eingereicht – sobald Werner Prinz die Neuanmeldung deines Kollegen geprüft hat, zählt dein Los für Platz 1 &amp; Platz 2!
+                      Super, {rpUser.rpName}! Beide Angaben sind eingereicht – sobald Werner Prinz deinen neuen Kollegen &amp; Clip bestätigt hat, ist dein Los final freigegeben!
                     </span>
                   </>
                 ) : (
@@ -1887,8 +2007,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-amber-100">
                   <Eye className="w-4 h-4 text-amber-500" />
                   <span>
-                    Inhaber-Prüfung &amp; Clips 2026 ({sortedEntries.length} Einträge ·{' '}
-                    {approvedQualifiedCount} bestätigt · {qualifiedCount} im Lostopf)
+                    Inhaber-Prüfung &amp; Clips 2026 ({sortedEntries.length} Einträge)
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-200 text-[10px] font-extrabold uppercase tracking-wide">
                     <Lock className="w-3 h-3" />
@@ -1914,6 +2033,50 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                     )}
                   </button>
                 )}
+              </div>
+
+              {/* Live-Zählerleiste für sofortiges Feedback bei jeder Bestätigung */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Einträge gesamt
+                  </div>
+                  <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    {sortedEntries.length}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-indigo-300/60 dark:border-indigo-800/70 bg-white dark:bg-slate-900 px-3 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600 dark:text-indigo-300">
+                    Teilnehmer bestätigt
+                  </div>
+                  <div className="text-base font-extrabold text-indigo-700 dark:text-indigo-200 tabular-nums">
+                    {approvedInvitesCount} / {sortedEntries.length}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-amber-300/60 dark:border-amber-800/70 bg-white dark:bg-slate-900 px-3 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                    Clips bestätigt
+                  </div>
+                  <div className="text-base font-extrabold text-amber-700 dark:text-amber-200 tabular-nums">
+                    {approvedClipsCount} / {sortedEntries.length}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-emerald-400/60 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/35 px-3 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                    Komplett bestätigt
+                  </div>
+                  <div className="text-base font-extrabold text-emerald-700 dark:text-emerald-200 tabular-nums">
+                    {approvedQualifiedCount}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 col-span-2 sm:col-span-1">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                    Im Lostopf
+                  </div>
+                  <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    {qualifiedCount}
+                  </div>
+                </div>
               </div>
 
               {sortedEntries.length === 0 ? (
@@ -2404,10 +2567,10 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {canSeeAllClips && approvedQualifiedCount > 0 && (
+                  {canSeeAllClips && (
                     <button
                       type="button"
-                      disabled={Boolean(drawingStep)}
+                      disabled={Boolean(drawingStep) || approvedQualifiedCount === 0}
                       onClick={() => void handleRunDraw(true)}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition-colors disabled:opacity-50"
                     >

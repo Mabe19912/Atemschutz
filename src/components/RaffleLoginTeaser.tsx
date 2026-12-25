@@ -96,12 +96,12 @@ export const RaffleLoginTeaser: React.FC = () => {
               className="w-20 h-12 rounded object-cover"
               loading="lazy"
             />
-            <div className="pr-1.5 text-left">
+            <div className="pr-1.5 text-left max-w-[140px]">
               <div className="text-[10px] font-extrabold uppercase tracking-wide text-sky-300">
-                Platz 2 · FiveM
+                2. Platz
               </div>
-              <div className="text-[11px] font-bold text-white leading-tight">
-                Lenand® ELW1
+              <div className="text-[11px] font-bold text-white leading-tight truncate">
+                {teaser.secondPrize || 'Gewinn Platz 2'}
               </div>
             </div>
           </div>

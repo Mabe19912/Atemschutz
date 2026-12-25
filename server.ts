@@ -10314,7 +10314,8 @@ async function startServer() {
           const hasColleagueSaved = Boolean(
             prevEntry?.invitedColleagueName?.trim() && prevEntry?.invitedColleagueBadge?.trim()
           );
-          if (state.requireInvite && !hasColleagueSaved) {
+          const inviteAlreadyApproved = prevEntry?.inviteVerifyStatus === 'approved';
+          if (state.requireInvite && !hasColleagueSaved && !inviteAlreadyApproved) {
             statusErr = 400;
             statusMsg =
               'Du musst zuerst in Schritt 1 einen neuen Kollegen (Name & Dienstnummer) angeben, bevor du ein Video einsenden kannst.';
@@ -10498,9 +10499,11 @@ async function startServer() {
           ? rawInvitedBadge
           : existingEntry?.invitedColleagueBadge?.trim() || '';
 
+        const inviteAlreadyApproved = existingEntry?.inviteVerifyStatus === 'approved';
         if (
           rawClipUrl &&
           state.requireInvite &&
+          !inviteAlreadyApproved &&
           (!effectiveInvitedName || !effectiveInvitedBadge)
         ) {
           errorStatus = 400;
@@ -10530,11 +10533,15 @@ async function startServer() {
 
           const nextInvitedName = hasInvitedName ? rawInvitedName : prev.invitedColleagueName;
           const nextInvitedBadge = hasInvitedBadge ? rawInvitedBadge : prev.invitedColleagueBadge;
+          const inviteResubmitted = hasInvitedName && hasInvitedBadge;
           const inviteChanged =
             (hasInvitedName && rawInvitedName !== prev.invitedColleagueName) ||
-            (hasInvitedBadge && rawInvitedBadge !== prev.invitedColleagueBadge);
+            (hasInvitedBadge && rawInvitedBadge !== prev.invitedColleagueBadge) ||
+            (inviteResubmitted && prev.inviteVerifyStatus === 'rejected');
 
-          const clipChanged = Boolean(rawClipUrl && rawClipUrl !== prev.clipUrl);
+          const clipChanged = Boolean(
+            rawClipUrl && (rawClipUrl !== prev.clipUrl || prev.clipVerifyStatus === 'rejected')
+          );
 
           state.entries[existingIdx] = {
             ...prev,
@@ -10910,22 +10917,34 @@ async function startServer() {
         const raffle = await withRaffleLock(async () => {
           const state = await loadRaffleState();
           const isQualified = (entry: ServerRaffleEntry) => {
+            const hasColleague = Boolean(
+              entry.invitedColleagueName.trim() && entry.invitedColleagueBadge.trim()
+            );
             if (state.requireInvite) {
-              const hasColleague = Boolean(
-                entry.invitedColleagueName.trim() && entry.invitedColleagueBadge.trim()
-              );
-              if (!hasColleague) return false;
+              if (entry.inviteVerifyStatus === 'rejected') return false;
               if (onlyApprovedInvites) {
                 if (entry.inviteVerifyStatus !== 'approved') return false;
-              } else if (entry.inviteVerifyStatus === 'rejected') {
+              } else if (!hasColleague && entry.inviteVerifyStatus !== 'approved') {
                 return false;
               }
             }
             if (state.requireClip) {
-              if (entry.clipKind === 'none') return false;
+              if (entry.clipVerifyStatus === 'rejected') return false;
               if (onlyApprovedInvites) {
                 if (entry.clipVerifyStatus !== 'approved') return false;
-              } else if (entry.clipVerifyStatus === 'rejected') {
+              } else if (entry.clipKind === 'none' && entry.clipVerifyStatus !== 'approved') {
+                return false;
+              }
+            }
+            if (!state.requireInvite && !state.requireClip) {
+              if (entry.inviteVerifyStatus === 'rejected' || entry.clipVerifyStatus === 'rejected') {
+                return false;
+              }
+              if (
+                onlyApprovedInvites &&
+                entry.inviteVerifyStatus !== 'approved' &&
+                entry.clipVerifyStatus !== 'approved'
+              ) {
                 return false;
               }
             }
