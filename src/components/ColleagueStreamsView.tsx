@@ -29,12 +29,19 @@ interface ColleagueStreamsViewProps {
   onStreamsCountChange?: (count: number) => void;
 }
 
+type PlatformFilterKey = 'all' | 'twitch' | 'youtube' | 'kick' | 'tiktok' | 'other';
+
 type ResolvedEmbed =
   | { kind: 'hls'; src: string }
   | { kind: 'video'; src: string }
   | { kind: 'twitch'; embedUrl: string; chatUrl: string; channel: string; rawUrl: string }
   | { kind: 'youtube'; embedUrl: string; rawUrl: string }
+  | { kind: 'youtube_channel'; rawUrl: string; channelLabel: string }
   | { kind: 'kick'; embedUrl: string; rawUrl: string }
+  | { kind: 'tiktok_video'; embedUrl: string; rawUrl: string }
+  | { kind: 'tiktok_live'; rawUrl: string; channelLabel: string }
+  | { kind: 'trovo'; embedUrl: string; rawUrl: string }
+  | { kind: 'facebook'; embedUrl: string; rawUrl: string }
   | { kind: 'iframe'; embedUrl: string; rawUrl: string }
   | { kind: 'invalid' };
 
@@ -90,7 +97,7 @@ function resolveColleagueEmbed(rawUrl: string): ResolvedEmbed {
       }
     }
 
-    // 4. YouTube / YouTube Live / Shorts
+    // 4. YouTube / YouTube Live / Shorts / Kanal-Live
     if (
       host === 'youtu.be' ||
       host === 'youtube.com' ||
@@ -119,6 +126,12 @@ function resolveColleagueEmbed(rawUrl: string): ResolvedEmbed {
           rawUrl: trimmed,
         };
       }
+      const handleMatch = pathname.match(/^\/(@[a-zA-Z0-9._-]+)/);
+      return {
+        kind: 'youtube_channel',
+        rawUrl: trimmed,
+        channelLabel: handleMatch ? `YouTube ${handleMatch[1]}` : 'YouTube Live',
+      };
     }
 
     // 5. Kick Kanal
@@ -127,13 +140,71 @@ function resolveColleagueEmbed(rawUrl: string): ResolvedEmbed {
       if (channel && /^[a-zA-Z0-9_-]{2,40}$/.test(channel)) {
         return {
           kind: 'kick',
-          embedUrl: `https://player.kick.com/${encodeURIComponent(channel)}?autoplay=true&muted=true`,
+          embedUrl: `https://player.kick.com/${encodeURIComponent(
+            channel
+          )}?autoplay=true&muted=true`,
           rawUrl: trimmed,
         };
       }
     }
 
-    // 6. Allgemeiner HTTPS-Embed
+    // 6. TikTok Live & TikTok Videos
+    if (
+      host === 'tiktok.com' ||
+      host === 'www.tiktok.com' ||
+      host === 'm.tiktok.com' ||
+      host === 'vm.tiktok.com' ||
+      host === 'vt.tiktok.com'
+    ) {
+      const videoMatch = pathname.match(/\/video\/(\d{6,25})/i);
+      if (videoMatch) {
+        return {
+          kind: 'tiktok_video',
+          embedUrl: `https://www.tiktok.com/embed/v2/${videoMatch[1]}`,
+          rawUrl: trimmed,
+        };
+      }
+      const handleMatch = pathname.match(/^\/(@[a-zA-Z0-9._-]+)/);
+      return {
+        kind: 'tiktok_live',
+        rawUrl: trimmed,
+        channelLabel: handleMatch ? `TikTok ${handleMatch[1]}` : 'TikTok Live',
+      };
+    }
+
+    // 7. Trovo Kanal
+    if (host === 'trovo.live' || host === 'www.trovo.live' || host === 'player.trovo.live') {
+      const segments = pathname.replace(/^\/+/, '').split('/').filter((s) => s !== 's' && s !== 'embed');
+      const streamer = parsed.searchParams.get('streamername') || segments[0] || '';
+      if (streamer && /^[a-zA-Z0-9._-]{2,40}$/.test(streamer)) {
+        return {
+          kind: 'trovo',
+          embedUrl: `https://player.trovo.live/embed/player?streamername=${encodeURIComponent(
+            streamer
+          )}`,
+          rawUrl: trimmed,
+        };
+      }
+    }
+
+    // 8. Facebook Live / Gaming
+    if (
+      host === 'facebook.com' ||
+      host === 'www.facebook.com' ||
+      host === 'm.facebook.com' ||
+      host === 'fb.gg' ||
+      host === 'fb.watch'
+    ) {
+      return {
+        kind: 'facebook',
+        embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
+          trimmed
+        )}&show_text=false&autoplay=true&mute=true`,
+        rawUrl: trimmed,
+      };
+    }
+
+    // 9. Allgemeiner HTTPS-Embed
     return { kind: 'iframe', embedUrl: trimmed, rawUrl: trimmed };
   } catch {
     return { kind: 'invalid' };
@@ -308,15 +379,17 @@ const StreamTilePlayer: React.FC<{
               <span className="hidden sm:inline">{isMuted ? 'Ton an' : 'Stumm'}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setReloadNonce((n) => n + 1)}
-            title="Stream neu laden"
-            aria-label="Stream neu laden"
-            className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
+          {embed.kind !== 'tiktok_live' && embed.kind !== 'youtube_channel' && (
+            <button
+              type="button"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              title="Stream neu laden"
+              aria-label="Stream neu laden"
+              className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          )}
           {isSafeHttpsUrl(entry.streamUrl) && (
             <a
               href={entry.streamUrl}
@@ -363,6 +436,57 @@ const StreamTilePlayer: React.FC<{
             <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-400 p-4 text-center">
               <Tv className="w-7 h-7 text-slate-600" />
               <p className="text-xs">Dieser Stream-Link konnte nicht geladen werden.</p>
+            </div>
+          ) : embed.kind === 'tiktok_live' ? (
+            <div className="w-full h-full bg-gradient-to-br from-slate-950 via-slate-900 to-red-950/70 flex flex-col items-center justify-center gap-3 p-6 text-center">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-400">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                <span>{embed.channelLabel}</span>
+              </div>
+              <h4 className="font-display text-lg font-semibold text-white max-w-md">
+                {entry.rpName} — {entry.title}
+              </h4>
+              <p className="text-xs text-slate-300 max-w-md">
+                TikTok erlaubt keine direkte Live-Einbettung in fremde Seiten – öffne den Stream mit
+                einem Klick direkt auf TikTok.
+              </p>
+              {isSafeHttpsUrl(embed.rawUrl) && (
+                <a
+                  href={embed.rawUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold shadow-lg transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>TikTok Live direkt öffnen</span>
+                </a>
+              )}
+            </div>
+          ) : embed.kind === 'youtube_channel' ? (
+            <div className="w-full h-full bg-gradient-to-br from-slate-950 via-slate-900 to-red-950/70 flex flex-col items-center justify-center gap-3 p-6 text-center">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-400">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                <span>{embed.channelLabel}</span>
+              </div>
+              <h4 className="font-display text-lg font-semibold text-white max-w-md">
+                {entry.rpName} — {entry.title}
+              </h4>
+              <p className="text-xs text-slate-300 max-w-md">
+                Für direkte Einbettung auf dieser Seite kann der genaue YouTube-Link
+                (youtube.com/watch?v=... oder /live/...) eingetragen werden – oder öffne den Kanal
+                direkt hier:
+              </p>
+              {isSafeHttpsUrl(embed.rawUrl) && (
+                <a
+                  href={embed.rawUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold shadow-lg transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>YouTube Live direkt öffnen</span>
+                </a>
+              )}
             </div>
           ) : embed.kind === 'hls' || embed.kind === 'video' ? (
             <>
@@ -438,6 +562,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
 
   // Auswahlfelder: Wer welchen Stream gucken möchte
   const [orgFilter, setOrgFilter] = useState<'all' | 'bf' | 'ukk'>('all');
+  const [platformFilter, setPlatformFilter] = useState<PlatformFilterKey>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const hasInitializedSelectionRef = useRef(false);
 
@@ -514,9 +639,15 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
   }, [streamUrlInput]);
 
   const filteredStreams = useMemo(() => {
-    if (orgFilter === 'all') return streams;
-    return streams.filter((s) => s.org === orgFilter);
-  }, [streams, orgFilter]);
+    return streams.filter((s) => {
+      if (orgFilter !== 'all' && s.org !== orgFilter) return false;
+      if (platformFilter === 'all') return true;
+      if (platformFilter === 'other') {
+        return !['twitch', 'youtube', 'kick', 'tiktok'].includes(s.platform);
+      }
+      return s.platform === platformFilter;
+    });
+  }, [streams, orgFilter, platformFilter]);
 
   const activeWatchStreams = useMemo(() => {
     const selectedSet = new Set(selectedIds);
@@ -562,7 +693,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
     if (!trimmedUrl || !isSafeHttpsUrl(trimmedUrl)) {
       showTempFeedback(
         'err',
-        'Bitte kopiere einen gültigen HTTPS-Link ein (z. B. https://twitch.tv/deinname oder YouTube Live).'
+        'Bitte kopiere einen gültigen HTTPS-Link ein (z. B. Twitch, YouTube, TikTok, Kick oder Trovo).'
       );
       return;
     }
@@ -640,14 +771,15 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-medium text-red-600 dark:text-red-400">
               <Radio className="w-3.5 h-3.5" />
-              <span>BF Köln &amp; UKK Köln · Live-Übersicht</span>
+              <span>BF Köln &amp; UKK Köln · Multi-Plattform Live-Übersicht</span>
             </div>
             <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
               Stream
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-              Kopiere hier deinen eigenen Stream-Link ein (Twitch, YouTube Live, Kick oder Web-Stream)
-              und wähle unten über die Auswahlfelder genau aus, welchen Kollegen du gerade zuschauen möchtest.
+              Kopiere hier deinen Stream-Link von Twitch, YouTube, TikTok, Kick, Trovo, Facebook
+              oder einem anderen Web-Stream ein und wähle unten genau aus, welchen Kollegen du
+              zuschauen möchtest.
             </p>
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
@@ -698,7 +830,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
                     maxLength={500}
                     value={streamUrlInput}
                     onChange={(e) => setStreamUrlInput(e.target.value)}
-                    placeholder="https://twitch.tv/deinname · https://youtube.com/watch?v=... · https://kick.com/..."
+                    placeholder="Twitch, YouTube, TikTok, Kick, Trovo, Facebook … (https://...)"
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:border-red-500"
                   />
                 </div>
@@ -717,7 +849,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
                   maxLength={110}
                   value={streamTitleInput}
                   onChange={(e) => setStreamTitleInput(e.target.value)}
-                  placeholder="z. B. Nachtschicht Wache 1 · Domstadt RP"
+                  placeholder="z. B. GTA NRW RP · Nachtschicht Wache 1"
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:border-red-500"
                 />
               </div>
@@ -738,7 +870,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
               <span>
                 {detectedInputPreview
                   ? `Erkannt: ${getColleagueStreamPlatformLabel(detectedInputPreview.platform)} · ${detectedInputPreview.channelLabel}`
-                  : 'Unterstützt Twitch, YouTube Live, Kick, HLS (.m3u8), MP4 und alle sicheren HTTPS-Stream-Links.'}
+                  : 'Unterstützt Twitch, YouTube / YouTube Live, TikTok / TikTok Live, Kick, Trovo, Facebook Live, HLS (.m3u8), MP4 & HTTPS-Streams.'}
               </span>
               {myStream && (
                 <button
@@ -755,37 +887,92 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
           </form>
         ) : (
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Mit einem regulären BF- oder UKK-Konto kannst du hier auch deinen eigenen Stream-Link teilen.
+            Mit einem regulären BF- oder UKK-Konto kannst du hier auch deinen eigenen Stream-Link
+            teilen.
           </p>
         )}
       </section>
 
       {/* Auswahlfelder: Wer welchen Stream gucken möchte */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-              Auswahl: Welchen Stream möchtest du gucken?
-            </h2>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                Auswahl: Welchen Stream möchtest du gucken?
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Bereichs-Filter */}
+              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                {(
+                  [
+                    { key: 'all', label: 'Alle' },
+                    { key: 'bf', label: 'BF Köln' },
+                    { key: 'ukk', label: 'UKK Köln' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setOrgFilter(opt.key)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                      orgFilter === opt.key
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredStreams.length > 0 && (
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(filteredStreams.map((s) => s.id))}
+                    className="text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 underline underline-offset-2"
+                  >
+                    Alle ansehen
+                  </button>
+                  <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 underline underline-offset-2"
+                  >
+                    Auswahl leeren
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Bereichs-Filter */}
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+          {/* Plattform-Filter */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-slate-500 dark:text-slate-400 mr-1">Plattform:</span>
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
               {(
                 [
                   { key: 'all', label: 'Alle' },
-                  { key: 'bf', label: 'BF Köln' },
-                  { key: 'ukk', label: 'UKK Köln' },
+                  { key: 'twitch', label: 'Twitch' },
+                  { key: 'youtube', label: 'YouTube' },
+                  { key: 'kick', label: 'Kick' },
+                  { key: 'tiktok', label: 'TikTok' },
+                  { key: 'other', label: 'Weitere' },
                 ] as const
               ).map((opt) => (
                 <button
                   key={opt.key}
                   type="button"
-                  onClick={() => setOrgFilter(opt.key)}
+                  onClick={() => setPlatformFilter(opt.key)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                    orgFilter === opt.key
+                    platformFilter === opt.key
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
@@ -794,28 +981,6 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
                 </button>
               ))}
             </div>
-
-            {filteredStreams.length > 0 && (
-              <div className="flex items-center gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds(filteredStreams.map((s) => s.id))}
-                  className="text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 underline underline-offset-2"
-                >
-                  Alle ansehen
-                </button>
-                <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
-                  ·
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds([])}
-                  className="text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 underline underline-offset-2"
-                >
-                  Auswahl leeren
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
@@ -829,12 +994,12 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
             <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
               {streams.length === 0
                 ? 'Noch kein Kollege hat einen Stream eingetragen.'
-                : 'In diesem Bereich ist aktuell kein Stream aktiv.'}
+                : 'Für diese Filterauswahl ist aktuell kein Stream aktiv.'}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {streams.length === 0
-                ? 'Kopiere oben deinen Twitch-, YouTube- oder Kick-Link hinein, um den Anfang zu machen.'
-                : 'Wechsle oben auf „Alle“, um Streams aus dem anderen Bereich zu sehen.'}
+                ? 'Kopiere oben deinen Twitch-, YouTube-, TikTok-, Kick- oder Trovo-Link hinein, um den Anfang zu machen.'
+                : 'Setze oben Bereich oder Plattform auf „Alle“, um alle laufenden Streams zu sehen.'}
             </p>
           </div>
         ) : (

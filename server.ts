@@ -10946,7 +10946,8 @@ async function startServer() {
   );
 
   // ============================================================
-  // Wach-TV: Live GTA NRW RP Stream-Rotation (alle 45 Min / bei Stream-Ende) + n-tv Fallback
+  // Wach-TV: Multi-Plattform GTA NRW RP Live-Rotation (Twitch, YouTube, Kick, TikTok & Co.)
+  // Automatischer Wechsel alle 45 Min oder bei Stream-Ende · Fallback: n-tv Live
   // Ansehen: Alle angemeldeten Mitarbeiter
   // Steuerung / Einstellungen: Ausschließlich Inhaber (Werner Prinz, requireRpOwner)
   // ============================================================
@@ -10957,14 +10958,34 @@ async function startServer() {
   const TWITCH_PUBLIC_CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
   const NRW_RP_MATCH_REGEX = /\bnrw[\s\-_.]*rp\b|nrwrp|\bgta[\s\-_.]*nrw\b|\[nrw[\s\-_.]*rp\]/i;
 
+  type ServerNrwRpPlatform =
+    | 'twitch'
+    | 'youtube'
+    | 'kick'
+    | 'tiktok'
+    | 'trovo'
+    | 'facebook'
+    | 'hls'
+    | 'video'
+    | 'other';
+
   interface ServerNrwRpLiveStream {
     id: string;
-    platform: 'twitch';
-    login: string;
+    key: string;
+    platform: ServerNrwRpPlatform;
+    channelKey: string;
     displayName: string;
     title: string;
     viewersCount: number;
     streamUrl: string;
+    embedUrl?: string;
+  }
+
+  interface ServerLiveTvWatchChannel {
+    id: string;
+    label: string;
+    url: string;
+    platform: ServerNrwRpPlatform;
   }
 
   interface ServerLiveTvConfig {
@@ -10973,9 +10994,104 @@ async function startServer() {
     rotationMinutes: number;
     fallbackTitle: string;
     fallbackUrl: string;
+    customChannels: ServerLiveTvWatchChannel[];
     updatedAt: string;
     updatedBy: string;
   }
+
+  const detectMultiPlatformMeta = (
+    rawUrl: string
+  ): { platform: ServerNrwRpPlatform; channelLabel: string; channelKey: string } => {
+    try {
+      const parsed = new URL(rawUrl.trim());
+      const host = parsed.hostname.toLowerCase();
+      const pathname = parsed.pathname;
+      const lowerPath = pathname.toLowerCase();
+
+      if (host === 'twitch.tv' || host === 'www.twitch.tv' || host === 'm.twitch.tv') {
+        const seg = (pathname.replace(/^\/+/, '').split('/')[0] || '').toLowerCase();
+        return {
+          platform: 'twitch',
+          channelLabel: seg ? `twitch.tv/${seg}` : 'Twitch',
+          channelKey: seg,
+        };
+      }
+      if (
+        host === 'youtu.be' ||
+        host === 'youtube.com' ||
+        host === 'www.youtube.com' ||
+        host === 'm.youtube.com' ||
+        host === 'youtube-nocookie.com' ||
+        host === 'www.youtube-nocookie.com'
+      ) {
+        const handleMatch = pathname.match(/^\/(@[a-zA-Z0-9._-]+)/);
+        const vParam = parsed.searchParams.get('v') || '';
+        const pathId =
+          host === 'youtu.be'
+            ? pathname.replace(/^\/+/, '').split('/')[0]
+            : pathname.match(/^\/(?:live|shorts|embed)\/([a-zA-Z0-9_-]{11})/)?.[1] || '';
+        const key = handleMatch?.[1] || vParam || pathId || host;
+        return {
+          platform: 'youtube',
+          channelLabel: handleMatch ? `YouTube ${handleMatch[1]}` : 'YouTube Live',
+          channelKey: key,
+        };
+      }
+      if (host === 'kick.com' || host === 'www.kick.com' || host === 'player.kick.com') {
+        const seg = (pathname.replace(/^\/+/, '').split('/')[0] || '').toLowerCase();
+        return {
+          platform: 'kick',
+          channelLabel: seg ? `kick.com/${seg}` : 'Kick',
+          channelKey: seg,
+        };
+      }
+      if (
+        host === 'tiktok.com' ||
+        host === 'www.tiktok.com' ||
+        host === 'm.tiktok.com' ||
+        host === 'vm.tiktok.com' ||
+        host === 'vt.tiktok.com'
+      ) {
+        const handleMatch = pathname.match(/^\/(@[a-zA-Z0-9._-]+)/);
+        const handle = handleMatch ? handleMatch[1].toLowerCase() : '';
+        return {
+          platform: 'tiktok',
+          channelLabel: handle ? `TikTok ${handle}` : 'TikTok Live',
+          channelKey: handle || pathname.slice(0, 60),
+        };
+      }
+      if (host === 'trovo.live' || host === 'www.trovo.live' || host === 'player.trovo.live') {
+        const seg = pathname.replace(/^\/+/, '').split('/').filter((s) => s !== 's')[0] || '';
+        return {
+          platform: 'trovo',
+          channelLabel: seg ? `trovo.live/${seg}` : 'Trovo',
+          channelKey: seg.toLowerCase(),
+        };
+      }
+      if (
+        host === 'facebook.com' ||
+        host === 'www.facebook.com' ||
+        host === 'm.facebook.com' ||
+        host === 'fb.gg' ||
+        host === 'fb.watch'
+      ) {
+        return {
+          platform: 'facebook',
+          channelLabel: 'Facebook Live',
+          channelKey: pathname.slice(0, 60),
+        };
+      }
+      if (lowerPath.includes('.m3u8') || parsed.search.toLowerCase().includes('.m3u8')) {
+        return { platform: 'hls', channelLabel: host, channelKey: host };
+      }
+      if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(lowerPath)) {
+        return { platform: 'video', channelLabel: host, channelKey: host };
+      }
+      return { platform: 'other', channelLabel: host, channelKey: host };
+    } catch {
+      return { platform: 'other', channelLabel: 'Stream', channelKey: '' };
+    }
+  };
 
   const createDefaultLiveTvConfig = (): ServerLiveTvConfig => ({
     enabled: true,
@@ -10983,6 +11099,7 @@ async function startServer() {
     rotationMinutes: 45,
     fallbackTitle: 'n-tv Live',
     fallbackUrl: DEFAULT_NTV_FALLBACK_URL,
+    customChannels: [],
     updatedAt: new Date().toISOString(),
     updatedBy: 'Werner Prinz',
   });
@@ -11021,6 +11138,29 @@ async function startServer() {
             parsed.rotationMinutes <= 180
               ? Math.round(parsed.rotationMinutes)
               : 45;
+          const customChannels: ServerLiveTvWatchChannel[] = Array.isArray(parsed.customChannels)
+            ? parsed.customChannels
+                .filter(
+                  (c): c is ServerLiveTvWatchChannel =>
+                    Boolean(c && typeof c.url === 'string' && isSafeExternalClipUrl(c.url))
+                )
+                .slice(0, 30)
+                .map((c, idx) => {
+                  const meta = detectMultiPlatformMeta(c.url);
+                  return {
+                    id:
+                      typeof c.id === 'string' && c.id.trim()
+                        ? c.id.trim().slice(0, 48)
+                        : `ch_${idx + 1}`,
+                    label:
+                      typeof c.label === 'string' && c.label.trim()
+                        ? c.label.trim().slice(0, 80)
+                        : meta.channelLabel,
+                    url: c.url.trim(),
+                    platform: meta.platform,
+                  };
+                })
+            : [];
           return {
             enabled: parsed.enabled !== false,
             stationBannerTitle:
@@ -11033,6 +11173,7 @@ async function startServer() {
                 ? parsed.fallbackTitle.trim().slice(0, 80)
                 : defaults.fallbackTitle,
             fallbackUrl,
+            customChannels,
             updatedAt:
               typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
             updatedBy:
@@ -11050,12 +11191,19 @@ async function startServer() {
     return initial;
   };
 
-  // Live-Erkennung laufender GTA NRW RP Streams auf Twitch (ausschließlich fest erlaubter Host)
+  // Multi-Plattform Live-Erkennung (ausschließlich fest erlaubte Plattform-Hosts mit Timeout)
   let nrwRpCacheStreams: ServerNrwRpLiveStream[] = [];
   let nrwRpCacheFetchedAt = 0;
   let nrwRpInflightPromise: Promise<ServerNrwRpLiveStream[]> | null = null;
   const NRW_RP_CACHE_TTL_MS = 45 * 1000;
 
+  const parseViewerCountFromText = (raw: string): number => {
+    const cleaned = raw.replace(/\./g, '').replace(/,/g, '');
+    const m = cleaned.match(/(\d+)/);
+    return m ? Number(m[1]) || 0 : 0;
+  };
+
+  // 1. Twitch Live-Suche (GTA V + NRW RP Tags / Titel)
   const queryTwitchGtaTag = async (
     tagName: string,
     limit: number,
@@ -11133,8 +11281,9 @@ async function startServer() {
 
         results.push({
           id: String(node?.id || login).slice(0, 64),
+          key: `twitch:${login}`,
           platform: 'twitch',
-          login,
+          channelKey: login,
           displayName,
           title: title || `GTA NRW RP Live · ${displayName}`,
           viewersCount:
@@ -11150,7 +11299,321 @@ async function startServer() {
     }
   };
 
-  const fetchLiveNrwRpStreams = async (forceRefresh = false): Promise<ServerNrwRpLiveStream[]> => {
+  // 2. YouTube Live-Suche (sp=EgJAAQ%253D%253D = offizieller YouTube Live-Filter)
+  const queryYouTubeLiveNrwRp = async (searchQuery: string): Promise<ServerNrwRpLiveStream[]> => {
+    try {
+      const targetUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
+        searchQuery
+      )}&sp=EgJAAQ%253D%253D`;
+      const res = await fetch(targetUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Accept-Language': 'de-DE,de;q=0.9',
+        },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!res.ok) return [];
+      const html = await res.text();
+      const m = html.match(/var ytInitialData = (\{.+?\});<\/script>/);
+      if (!m) return [];
+      const data = JSON.parse(m[1]) as unknown;
+      const results: ServerNrwRpLiveStream[] = [];
+      const seen = new Set<string>();
+
+      const walk = (node: unknown) => {
+        if (!node || typeof node !== 'object') return;
+        const rec = node as Record<string, unknown>;
+        if (rec.videoRenderer && typeof rec.videoRenderer === 'object') {
+          const v = rec.videoRenderer as Record<string, unknown>;
+          const videoId = typeof v.videoId === 'string' ? v.videoId.trim() : '';
+          if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId) && !seen.has(videoId)) {
+            const titleRuns = (v.title as { runs?: Array<{ text?: string }> } | undefined)?.runs;
+            const title = Array.isArray(titleRuns)
+              ? titleRuns.map((r) => String(r?.text || '')).join('').trim()
+              : '';
+            const ownerRuns = (v.ownerText as { runs?: Array<{ text?: string }> } | undefined)?.runs;
+            const channel = Array.isArray(ownerRuns)
+              ? ownerRuns.map((r) => String(r?.text || '')).join('').trim()
+              : 'YouTube Live';
+            const badgesStr = JSON.stringify(v.badges || []) + JSON.stringify(v.thumbnailOverlays || []);
+            const viewRuns = (v.viewCountText as { runs?: Array<{ text?: string }>; simpleText?: string } | undefined);
+            const viewText = Array.isArray(viewRuns?.runs)
+              ? viewRuns!.runs!.map((r) => String(r?.text || '')).join('')
+              : String(viewRuns?.simpleText || '');
+
+            const isLive =
+              /"style":"LIVE"|BADGE_STYLE_TYPE_LIVE_NOW|watching|Zuschauer/i.test(
+                `${badgesStr} ${viewText}`
+              ) && !/Premiere|geplant|Upcoming/i.test(`${badgesStr} ${viewText}`);
+
+            if (isLive && NRW_RP_MATCH_REGEX.test(`${title} ${channel}`)) {
+              seen.add(videoId);
+              results.push({
+                id: `yt_${videoId}`,
+                key: `youtube:${videoId}`,
+                platform: 'youtube',
+                channelKey: videoId,
+                displayName: channel.slice(0, 60) || 'YouTube Live',
+                title: title.slice(0, 140) || `GTA NRW RP Live · ${channel}`,
+                viewersCount: parseViewerCountFromText(viewText),
+                streamUrl: `https://www.youtube.com/watch?v=${videoId}`,
+                embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1&rel=0`,
+              });
+            }
+          }
+        }
+        for (const val of Object.values(rec)) {
+          if (val && typeof val === 'object') walk(val);
+        }
+      };
+      walk(data);
+      return results;
+    } catch {
+      return [];
+    }
+  };
+
+  // 3. Kick Live-Suche (GTA V Livestreams, gefiltert auf NRW RP)
+  const queryKickLiveNrwRp = async (languageFilter?: string): Promise<ServerNrwRpLiveStream[]> => {
+    try {
+      const qs = languageFilter
+        ? `limit=100&subcategory=grand-theft-auto-v&language=${encodeURIComponent(languageFilter)}`
+        : 'limit=100&subcategory=grand-theft-auto-v';
+      const res = await fetch(`https://kick.com/stream/livestreams/de?${qs}`, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!res.ok) return [];
+      const payload = (await res.json()) as {
+        data?: Array<{
+          id?: number | string;
+          session_title?: string;
+          is_live?: boolean;
+          viewer_count?: number;
+          viewers?: number;
+          tags?: string[];
+          channel?: {
+            slug?: string;
+            user?: { username?: string };
+          };
+        }>;
+      };
+      const items = Array.isArray(payload?.data) ? payload.data : [];
+      const results: ServerNrwRpLiveStream[] = [];
+
+      for (const item of items) {
+        if (!item?.is_live) continue;
+        const slug = String(item.channel?.slug || '').trim().toLowerCase();
+        if (!slug || !/^[a-z0-9_-]{2,40}$/.test(slug)) continue;
+
+        const displayName = String(item.channel?.user?.username || slug).trim().slice(0, 60);
+        const title = String(item.session_title || '').trim().slice(0, 140);
+        const tagsStr = Array.isArray(item.tags) ? item.tags.join(' ') : '';
+        if (!NRW_RP_MATCH_REGEX.test(`${title} ${displayName} ${slug} ${tagsStr}`)) {
+          continue;
+        }
+
+        const viewers =
+          typeof item.viewer_count === 'number'
+            ? item.viewer_count
+            : typeof item.viewers === 'number'
+            ? item.viewers
+            : 0;
+
+        results.push({
+          id: `kick_${String(item.id || slug).slice(0, 48)}`,
+          key: `kick:${slug}`,
+          platform: 'kick',
+          channelKey: slug,
+          displayName,
+          title: title || `GTA NRW RP Live · ${displayName}`,
+          viewersCount: Math.max(0, Math.round(viewers)),
+          streamUrl: `https://kick.com/${slug}`,
+          embedUrl: `https://player.kick.com/${encodeURIComponent(slug)}?autoplay=true&muted=true`,
+        });
+      }
+      return results;
+    } catch {
+      return [];
+    }
+  };
+
+  // 4. Live-Check für vom Inhaber hinterlegte GTA NRW RP Kanäle (TikTok, YouTube, Kick, Twitch, Trovo, etc.)
+  const checkCustomWatchChannelLive = async (
+    channel: ServerLiveTvWatchChannel
+  ): Promise<ServerNrwRpLiveStream | null> => {
+    if (!isSafeExternalClipUrl(channel.url)) return null;
+    const meta = detectMultiPlatformMeta(channel.url);
+
+    try {
+      if (meta.platform === 'twitch' && /^[a-z0-9_]{2,32}$/.test(meta.channelKey)) {
+        const res = await fetch(TWITCH_GQL_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Client-ID': TWITCH_PUBLIC_CLIENT_ID,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            query: `query($login: String!) { user(login: $login) { login displayName stream { id title viewersCount } } }`,
+            variables: { login: meta.channelKey },
+          }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) return null;
+        const j = (await res.json()) as {
+          data?: {
+            user?: {
+              login?: string;
+              displayName?: string;
+              stream?: { id?: string; title?: string; viewersCount?: number } | null;
+            };
+          };
+        };
+        const st = j?.data?.user?.stream;
+        if (!st) return null;
+        return {
+          id: String(st.id || meta.channelKey),
+          key: `twitch:${meta.channelKey}`,
+          platform: 'twitch',
+          channelKey: meta.channelKey,
+          displayName: j?.data?.user?.displayName || channel.label || meta.channelKey,
+          title: String(st.title || channel.label || 'GTA NRW RP Live').slice(0, 140),
+          viewersCount: Number(st.viewersCount) || 0,
+          streamUrl: `https://www.twitch.tv/${meta.channelKey}`,
+        };
+      }
+
+      if (meta.platform === 'youtube') {
+        const handleMatch = channel.url.match(/youtube\.com\/(@[a-zA-Z0-9._-]+)/i);
+        const directIdMatch =
+          channel.url.match(/[?&]v=([a-zA-Z0-9_-]{11})/) ||
+          channel.url.match(/(?:youtu\.be\/|youtube\.com\/(?:live|embed|shorts)\/)([a-zA-Z0-9_-]{11})/);
+        if (directIdMatch) {
+          const vid = directIdMatch[1];
+          const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, {
+            headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'de-DE,de;q=0.9' },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) return null;
+          const html = await res.text();
+          if (!html.includes('"isLive":true')) return null;
+          return {
+            id: `yt_${vid}`,
+            key: `youtube:${vid}`,
+            platform: 'youtube',
+            channelKey: vid,
+            displayName: channel.label || 'YouTube Live',
+            title: channel.label || 'GTA NRW RP Live (YouTube)',
+            viewersCount: 0,
+            streamUrl: `https://www.youtube.com/watch?v=${vid}`,
+            embedUrl: `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&mute=1&playsinline=1&rel=0`,
+          };
+        }
+        if (handleMatch) {
+          const handle = handleMatch[1];
+          const res = await fetch(`https://www.youtube.com/${encodeURIComponent(handle)}/live`, {
+            headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'de-DE,de;q=0.9' },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) return null;
+          const html = await res.text();
+          if (!html.includes('"isLive":true')) return null;
+          const vidMatch =
+            html.match(/"canonicalUrl":"https:\/\/www\.youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})"/) ||
+            html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
+          if (!vidMatch) return null;
+          const vid = vidMatch[1];
+          return {
+            id: `yt_${vid}`,
+            key: `youtube:${vid}`,
+            platform: 'youtube',
+            channelKey: vid,
+            displayName: channel.label || handle,
+            title: channel.label || `GTA NRW RP Live · ${handle}`,
+            viewersCount: 0,
+            streamUrl: `https://www.youtube.com/watch?v=${vid}`,
+            embedUrl: `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&mute=1&playsinline=1&rel=0`,
+          };
+        }
+        return null;
+      }
+
+      if (meta.platform === 'tiktok' && /^@[a-z0-9._-]{2,40}$/.test(meta.channelKey)) {
+        const res = await fetch(`https://www.tiktok.com/${encodeURIComponent(meta.channelKey)}/live`, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Accept-Language': 'de-DE,de;q=0.9',
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) return null;
+        const html = await res.text();
+        // Status 2 auf TikTok = aktiv live (status 4 = offline)
+        const isLive =
+          /"status":2\b/.test(html) ||
+          (/liveRoom/i.test(html) && /"isLive":true/i.test(html));
+        if (!isLive) return null;
+        return {
+          id: `tt_${meta.channelKey}`,
+          key: `tiktok:${meta.channelKey}`,
+          platform: 'tiktok',
+          channelKey: meta.channelKey,
+          displayName: channel.label || meta.channelKey,
+          title: channel.label || `GTA NRW RP Live · ${meta.channelKey}`,
+          viewersCount: 0,
+          streamUrl: `https://www.tiktok.com/${meta.channelKey}/live`,
+        };
+      }
+
+      if (meta.platform === 'kick' && /^[a-z0-9_-]{2,40}$/.test(meta.channelKey)) {
+        const res = await fetch(`https://kick.com/api/v2/channels/${encodeURIComponent(meta.channelKey)}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) return null;
+        const j = (await res.json()) as {
+          livestream?: { id?: number | string; is_live?: boolean; session_title?: string; viewer_count?: number } | null;
+        };
+        if (!j?.livestream?.is_live) return null;
+        return {
+          id: `kick_${String(j.livestream.id || meta.channelKey)}`,
+          key: `kick:${meta.channelKey}`,
+          platform: 'kick',
+          channelKey: meta.channelKey,
+          displayName: channel.label || meta.channelKey,
+          title: String(j.livestream.session_title || channel.label || 'GTA NRW RP Live').slice(0, 140),
+          viewersCount: Number(j.livestream.viewer_count) || 0,
+          streamUrl: `https://kick.com/${meta.channelKey}`,
+          embedUrl: `https://player.kick.com/${encodeURIComponent(meta.channelKey)}?autoplay=true&muted=true`,
+        };
+      }
+
+      // Sonstige direkt eingetragene HTTPS-Streams (Trovo, HLS, Facebook, etc.)
+      return {
+        id: `custom_${channel.id}`,
+        key: `${meta.platform}:${channel.id}`,
+        platform: meta.platform,
+        channelKey: meta.channelKey || channel.id,
+        displayName: channel.label || meta.channelLabel,
+        title: channel.label || 'GTA NRW RP Live-Stream',
+        viewersCount: 0,
+        streamUrl: channel.url,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const fetchLiveNrwRpStreams = async (
+    config: ServerLiveTvConfig,
+    forceRefresh = false
+  ): Promise<ServerNrwRpLiveStream[]> => {
     const now = Date.now();
     if (!forceRefresh && now - nrwRpCacheFetchedAt < NRW_RP_CACHE_TTL_MS) {
       return nrwRpCacheStreams;
@@ -11160,23 +11623,71 @@ async function startServer() {
     }
 
     const runner = (async () => {
-      const batches = await Promise.all([
+      const [
+        twitchNrwRp,
+        twitchNrwDashRp,
+        twitchNrw,
+        twitchDe,
+        ytNrwRp,
+        ytNrwDash,
+        kickDe,
+        kickAll,
+        customChecked,
+        colleagueList,
+      ] = await Promise.all([
         queryTwitchGtaTag('NRWRP', 50, false),
         queryTwitchGtaTag('NRW-RP', 50, false),
         queryTwitchGtaTag('NRW', 50, true),
         queryTwitchGtaTag('Deutsch', 100, true),
+        queryYouTubeLiveNrwRp('GTA NRW RP'),
+        queryYouTubeLiveNrwRp('NRW-RP GTA'),
+        queryKickLiveNrwRp('German'),
+        queryKickLiveNrwRp(),
+        Promise.all((config.customChannels || []).slice(0, 12).map(checkCustomWatchChannelLive)),
+        loadColleagueStreams(),
       ]);
-      const byLogin = new Map<string, ServerNrwRpLiveStream>();
-      for (const batch of batches) {
-        for (const item of batch) {
-          const prev = byLogin.get(item.login);
-          if (!prev || item.viewersCount > prev.viewersCount) {
-            byLogin.set(item.login, item);
-          }
+
+      const byKey = new Map<string, ServerNrwRpLiveStream>();
+      const pushStream = (item: ServerNrwRpLiveStream | null) => {
+        if (!item) return;
+        const prev = byKey.get(item.key);
+        if (!prev || item.viewersCount > prev.viewersCount) {
+          byKey.set(item.key, item);
         }
+      };
+
+      for (const batch of [
+        twitchNrwRp,
+        twitchNrwDashRp,
+        twitchNrw,
+        twitchDe,
+        ytNrwRp,
+        ytNrwDash,
+        kickDe,
+        kickAll,
+      ]) {
+        for (const item of batch) pushStream(item);
       }
-      const list = Array.from(byLogin.values()).sort(
-        (a, b) => b.viewersCount - a.viewersCount || a.login.localeCompare(b.login)
+      for (const item of customChecked) pushStream(item);
+
+      // Auch Kollegen-Streams aus dem „Stream“-Tab automatisch mit einbeziehen, wenn sie GTA NRW RP im Titel/Kanal tragen (z. B. TikTok, YouTube, Kick, Twitch)
+      for (const cs of colleagueList) {
+        if (!NRW_RP_MATCH_REGEX.test(`${cs.title} ${cs.channelLabel} ${cs.streamUrl}`)) continue;
+        const meta = detectMultiPlatformMeta(cs.streamUrl);
+        pushStream({
+          id: `colleague_${cs.id}`,
+          key: `${meta.platform}:${meta.channelKey || cs.id}`,
+          platform: meta.platform,
+          channelKey: meta.channelKey || cs.id,
+          displayName: cs.rpName,
+          title: cs.title,
+          viewersCount: 0,
+          streamUrl: cs.streamUrl,
+        });
+      }
+
+      const list = Array.from(byKey.values()).sort(
+        (a, b) => b.viewersCount - a.viewersCount || a.key.localeCompare(b.key)
       );
       nrwRpCacheStreams = list;
       nrwRpCacheFetchedAt = Date.now();
@@ -11194,15 +11705,15 @@ async function startServer() {
   };
 
   const nrwRpRotationState: {
-    activeLogin: string | null;
+    activeKey: string | null;
     activeStreamId: string | null;
     startedAtMs: number;
-    recentLogins: string[];
+    recentKeys: string[];
   } = {
-    activeLogin: null,
+    activeKey: null,
     activeStreamId: null,
     startedAtMs: 0,
-    recentLogins: [],
+    recentKeys: [],
   };
 
   const resolveNrwRpAutoStatus = async (
@@ -11210,14 +11721,15 @@ async function startServer() {
     options?: { forceNext?: boolean; forceRefresh?: boolean }
   ) => {
     const liveStreams = await fetchLiveNrwRpStreams(
+      config,
       Boolean(options?.forceRefresh || options?.forceNext)
     );
     const now = Date.now();
     const rotationMs = Math.max(10, config.rotationMinutes || 45) * 60 * 1000;
 
     if (liveStreams.length === 0) {
-      const wasActive = Boolean(nrwRpRotationState.activeLogin);
-      nrwRpRotationState.activeLogin = null;
+      const wasActive = Boolean(nrwRpRotationState.activeKey);
+      nrwRpRotationState.activeKey = null;
       nrwRpRotationState.activeStreamId = null;
       nrwRpRotationState.startedAtMs = now;
       if (wasActive) {
@@ -11236,8 +11748,8 @@ async function startServer() {
       };
     }
 
-    const currentLive = nrwRpRotationState.activeLogin
-      ? liveStreams.find((s) => s.login === nrwRpRotationState.activeLogin) || null
+    const currentLive = nrwRpRotationState.activeKey
+      ? liveStreams.find((s) => s.key === nrwRpRotationState.activeKey) || null
       : null;
 
     const streamEnded =
@@ -11250,28 +11762,28 @@ async function startServer() {
     let chosen = currentLive;
 
     if (!chosen || streamEnded || rotationDue || options?.forceNext) {
-      const previousLogin = nrwRpRotationState.activeLogin;
-      const otherStreams = liveStreams.filter((s) => s.login !== previousLogin);
+      const previousKey = nrwRpRotationState.activeKey;
+      const otherStreams = liveStreams.filter((s) => s.key !== previousKey);
       let candidates = otherStreams.filter(
-        (s) => !nrwRpRotationState.recentLogins.includes(s.login)
+        (s) => !nrwRpRotationState.recentKeys.includes(s.key)
       );
       if (candidates.length === 0) {
-        nrwRpRotationState.recentLogins = previousLogin ? [previousLogin] : [];
+        nrwRpRotationState.recentKeys = previousKey ? [previousKey] : [];
         candidates = otherStreams.length > 0 ? otherStreams : liveStreams;
       }
       chosen = candidates[0] || liveStreams[0];
 
-      const switchedStream = chosen.login !== previousLogin || streamEnded;
-      nrwRpRotationState.activeLogin = chosen.login;
+      const switchedStream = chosen.key !== previousKey || streamEnded;
+      nrwRpRotationState.activeKey = chosen.key;
       nrwRpRotationState.activeStreamId = chosen.id;
       nrwRpRotationState.startedAtMs = now;
-      if (!nrwRpRotationState.recentLogins.includes(chosen.login)) {
-        nrwRpRotationState.recentLogins.push(chosen.login);
-        if (nrwRpRotationState.recentLogins.length > 30) {
-          nrwRpRotationState.recentLogins.shift();
+      if (!nrwRpRotationState.recentKeys.includes(chosen.key)) {
+        nrwRpRotationState.recentKeys.push(chosen.key);
+        if (nrwRpRotationState.recentKeys.length > 40) {
+          nrwRpRotationState.recentKeys.shift();
         }
       }
-      if (switchedStream && (options?.forceNext || previousLogin !== null)) {
+      if (switchedStream && (options?.forceNext || previousKey !== null)) {
         broadcastEvent({ type: 'live_tv:updated' });
       }
     }
@@ -11282,7 +11794,7 @@ async function startServer() {
       activeStream: chosen,
       startedAtMs: nrwRpRotationState.startedAtMs,
       nextRotationAtMs: nrwRpRotationState.startedAtMs + rotationMs,
-      availableStreams: liveStreams.slice(0, 12),
+      availableStreams: liveStreams.slice(0, 18),
       fallbackTitle: config.fallbackTitle,
       fallbackUrl: config.fallbackUrl,
       checkedAt: new Date(now).toISOString(),
@@ -11363,6 +11875,29 @@ async function startServer() {
             }
             next.fallbackUrl = urlTrimmed;
           }
+          if (Array.isArray(body.customChannels)) {
+            const cleaned: ServerLiveTvWatchChannel[] = [];
+            for (let i = 0; i < Math.min(body.customChannels.length, 30); i++) {
+              const rawCh = (body.customChannels[i] || {}) as Record<string, unknown>;
+              const url = typeof rawCh.url === 'string' ? rawCh.url.trim().slice(0, 500) : '';
+              const label = typeof rawCh.label === 'string' ? rawCh.label.trim().slice(0, 80) : '';
+              if (!url || !isSafeExternalClipUrl(url)) {
+                validationError = `Zusatz-Kanal #${i + 1}: Bitte gib einen gültigen HTTPS-Link an (z. B. TikTok, YouTube, Kick, Twitch).`;
+                return current;
+              }
+              const meta = detectMultiPlatformMeta(url);
+              cleaned.push({
+                id:
+                  typeof rawCh.id === 'string' && rawCh.id.trim()
+                    ? rawCh.id.trim().slice(0, 48)
+                    : `ch_${Date.now()}_${i}`,
+                label: label || meta.channelLabel,
+                url,
+                platform: meta.platform,
+              });
+            }
+            next.customChannels = cleaned;
+          }
 
           next.updatedAt = new Date().toISOString();
           next.updatedBy = owner.rpName;
@@ -11376,7 +11911,7 @@ async function startServer() {
           res.status(400).json({ error: validationError });
           return;
         }
-        const autoStatus = await resolveNrwRpAutoStatus(liveTv, { forceRefresh: false });
+        const autoStatus = await resolveNrwRpAutoStatus(liveTv, { forceRefresh: true });
         res.json({ ok: true, liveTv, autoStatus, canEdit: true });
       } catch (error) {
         console.error('Live-TV save error:', error);
@@ -11405,7 +11940,7 @@ async function startServer() {
     }
   };
 
-  type ServerColleagueStreamPlatform = 'twitch' | 'youtube' | 'kick' | 'hls' | 'video' | 'other';
+  type ServerColleagueStreamPlatform = ServerNrwRpPlatform;
   interface ServerColleagueStreamEntry {
     id: string;
     userId: string;
@@ -11422,44 +11957,8 @@ async function startServer() {
   const detectServerColleagueStreamMeta = (
     rawUrl: string
   ): { platform: ServerColleagueStreamPlatform; channelLabel: string } => {
-    try {
-      const parsed = new URL(rawUrl.trim());
-      const host = parsed.hostname.toLowerCase();
-      const pathname = parsed.pathname;
-      const lowerPath = pathname.toLowerCase();
-
-      if (host === 'twitch.tv' || host === 'www.twitch.tv' || host === 'm.twitch.tv') {
-        const seg = pathname.replace(/^\/+/, '').split('/')[0] || '';
-        return { platform: 'twitch', channelLabel: seg ? `twitch.tv/${seg}` : 'Twitch' };
-      }
-      if (
-        host === 'youtu.be' ||
-        host === 'youtube.com' ||
-        host === 'www.youtube.com' ||
-        host === 'm.youtube.com' ||
-        host === 'youtube-nocookie.com' ||
-        host === 'www.youtube-nocookie.com'
-      ) {
-        const handleMatch = pathname.match(/^\/(@[a-zA-Z0-9._-]+)/);
-        return {
-          platform: 'youtube',
-          channelLabel: handleMatch ? `YouTube ${handleMatch[1]}` : 'YouTube Live',
-        };
-      }
-      if (host === 'kick.com' || host === 'www.kick.com' || host === 'player.kick.com') {
-        const seg = pathname.replace(/^\/+/, '').split('/')[0] || '';
-        return { platform: 'kick', channelLabel: seg ? `kick.com/${seg}` : 'Kick' };
-      }
-      if (lowerPath.includes('.m3u8') || parsed.search.toLowerCase().includes('.m3u8')) {
-        return { platform: 'hls', channelLabel: host };
-      }
-      if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(lowerPath)) {
-        return { platform: 'video', channelLabel: host };
-      }
-      return { platform: 'other', channelLabel: host };
-    } catch {
-      return { platform: 'other', channelLabel: 'Stream' };
-    }
+    const meta = detectMultiPlatformMeta(rawUrl);
+    return { platform: meta.platform, channelLabel: meta.channelLabel };
   };
 
   const loadColleagueStreams = async (): Promise<ServerColleagueStreamEntry[]> => {

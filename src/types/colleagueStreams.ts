@@ -1,4 +1,13 @@
-export type ColleagueStreamPlatform = 'twitch' | 'youtube' | 'kick' | 'hls' | 'video' | 'other';
+export type ColleagueStreamPlatform =
+  | 'twitch'
+  | 'youtube'
+  | 'kick'
+  | 'tiktok'
+  | 'trovo'
+  | 'facebook'
+  | 'hls'
+  | 'video'
+  | 'other';
 
 export interface ColleagueStreamEntry {
   id: string;
@@ -21,6 +30,12 @@ export function getColleagueStreamPlatformLabel(platform: ColleagueStreamPlatfor
       return 'YouTube';
     case 'kick':
       return 'Kick';
+    case 'tiktok':
+      return 'TikTok';
+    case 'trovo':
+      return 'Trovo';
+    case 'facebook':
+      return 'Facebook';
     case 'hls':
       return 'Live-Stream (HLS)';
     case 'video':
@@ -69,6 +84,38 @@ export function detectColleagueStreamMeta(rawUrl: string): {
         platform: 'kick',
         channelLabel: seg ? `kick.com/${seg}` : 'Kick',
       };
+    }
+
+    if (
+      host === 'tiktok.com' ||
+      host === 'www.tiktok.com' ||
+      host === 'm.tiktok.com' ||
+      host === 'vm.tiktok.com' ||
+      host === 'vt.tiktok.com'
+    ) {
+      const handleMatch = pathname.match(/^\/(@[a-zA-Z0-9._-]+)/);
+      return {
+        platform: 'tiktok',
+        channelLabel: handleMatch ? `TikTok ${handleMatch[1]}` : 'TikTok Live',
+      };
+    }
+
+    if (host === 'trovo.live' || host === 'www.trovo.live' || host === 'player.trovo.live') {
+      const seg = pathname.replace(/^\/+/, '').split('/').filter((s) => s !== 's')[0] || '';
+      return {
+        platform: 'trovo',
+        channelLabel: seg ? `trovo.live/${seg}` : 'Trovo',
+      };
+    }
+
+    if (
+      host === 'facebook.com' ||
+      host === 'www.facebook.com' ||
+      host === 'm.facebook.com' ||
+      host === 'fb.gg' ||
+      host === 'fb.watch'
+    ) {
+      return { platform: 'facebook', channelLabel: 'Facebook Live' };
     }
 
     if (lowerPath.includes('.m3u8') || parsed.search.toLowerCase().includes('.m3u8')) {
