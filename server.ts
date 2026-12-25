@@ -10916,6 +10916,294 @@ async function startServer() {
   );
 
   // ============================================================
+  // Live-TV Player & Uhrzeitgesteuerte Playlist (Startseite nach Login)
+  // Ansehen: Alle angemeldeten Mitarbeiter
+  // Bearbeiten: Ausschließlich Inhaber (Werner Prinz, requireRpOwner)
+  // ============================================================
+
+  const LIVE_TV_META_KEY = 'portal_live_tv_config_v1';
+
+  interface ServerLiveTvScheduleSlot {
+    id: string;
+    title: string;
+    url: string;
+    startTime: string;
+    endTime: string;
+    daysOfWeek: number[];
+    enabled: boolean;
+  }
+
+  interface ServerLiveTvConfig {
+    enabled: boolean;
+    stationBannerTitle: string;
+    defaultTitle: string;
+    defaultUrl: string;
+    scheduleEnabled: boolean;
+    schedule: ServerLiveTvScheduleSlot[];
+    updatedAt: string;
+    updatedBy: string;
+  }
+
+  const createDefaultLiveTvConfig = (): ServerLiveTvConfig => ({
+    enabled: true,
+    stationBannerTitle: 'BF & UKK Wach-TV · Live',
+    defaultTitle: 'WDR Fernsehen HD (Köln)',
+    defaultUrl: 'https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/master.m3u8',
+    scheduleEnabled: true,
+    schedule: [
+      {
+        id: 'slot_zdf_heute',
+        title: 'ZDF heute (ZDF HD)',
+        url: 'https://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8',
+        startTime: '19:00',
+        endTime: '19:30',
+        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+        enabled: true,
+      },
+      {
+        id: 'slot_wdr_lokalzeit',
+        title: 'WDR Lokalzeit Köln (WDR HD)',
+        url: 'https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/master.m3u8',
+        startTime: '19:30',
+        endTime: '20:00',
+        daysOfWeek: [1, 2, 3, 4, 5, 6],
+        enabled: true,
+      },
+      {
+        id: 'slot_ard_tagesschau',
+        title: 'Tagesschau (ARD Das Erste HD)',
+        url: 'https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8',
+        startTime: '20:00',
+        endTime: '20:15',
+        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+        enabled: true,
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'Werner Prinz',
+  });
+
+  const isValidLiveTvTime = (val: string): boolean => /^([01]\d|2[0-3]):([0-5]\d)$/.test(val);
+
+  let liveTvWriteQueue: Promise<void> = Promise.resolve();
+  const withLiveTvLock = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const prev = liveTvWriteQueue;
+    let release!: () => void;
+    liveTvWriteQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
+  const loadLiveTvConfig = async (): Promise<ServerLiveTvConfig> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(LIVE_TV_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<ServerLiveTvConfig> | null;
+        if (parsed && typeof parsed === 'object') {
+          const defaults = createDefaultLiveTvConfig();
+          const defaultUrl =
+            typeof parsed.defaultUrl === 'string' &&
+            (parsed.defaultUrl.trim() === '' || isSafeExternalClipUrl(parsed.defaultUrl))
+              ? parsed.defaultUrl.trim()
+              : defaults.defaultUrl;
+          const schedule: ServerLiveTvScheduleSlot[] = Array.isArray(parsed.schedule)
+            ? parsed.schedule
+                .filter(
+                  (s): s is ServerLiveTvScheduleSlot =>
+                    Boolean(
+                      s &&
+                        typeof s.url === 'string' &&
+                        isSafeExternalClipUrl(s.url) &&
+                        typeof s.startTime === 'string' &&
+                        isValidLiveTvTime(s.startTime) &&
+                        typeof s.endTime === 'string' &&
+                        isValidLiveTvTime(s.endTime)
+                    )
+                )
+                .slice(0, 48)
+                .map((s, idx) => ({
+                  id:
+                    typeof s.id === 'string' && s.id.trim()
+                      ? s.id.trim().slice(0, 48)
+                      : `slot_${idx + 1}`,
+                  title:
+                    typeof s.title === 'string' && s.title.trim()
+                      ? s.title.trim().slice(0, 100)
+                      : `Sendung ${idx + 1}`,
+                  url: s.url.trim(),
+                  startTime: s.startTime.trim(),
+                  endTime: s.endTime.trim(),
+                  daysOfWeek: Array.isArray(s.daysOfWeek)
+                    ? Array.from(
+                        new Set(
+                          s.daysOfWeek.filter(
+                            (d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6
+                          )
+                        )
+                      ).sort((a, b) => a - b)
+                    : [0, 1, 2, 3, 4, 5, 6],
+                  enabled: s.enabled !== false,
+                }))
+            : defaults.schedule;
+          return {
+            enabled: parsed.enabled !== false,
+            stationBannerTitle:
+              typeof parsed.stationBannerTitle === 'string' && parsed.stationBannerTitle.trim()
+                ? parsed.stationBannerTitle.trim().slice(0, 80)
+                : defaults.stationBannerTitle,
+            defaultTitle:
+              typeof parsed.defaultTitle === 'string' && parsed.defaultTitle.trim()
+                ? parsed.defaultTitle.trim().slice(0, 100)
+                : defaults.defaultTitle,
+            defaultUrl,
+            scheduleEnabled: parsed.scheduleEnabled !== false,
+            schedule,
+            updatedAt:
+              typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+            updatedBy:
+              typeof parsed.updatedBy === 'string' && parsed.updatedBy.trim()
+                ? parsed.updatedBy.trim().slice(0, 80)
+                : 'Werner Prinz',
+          };
+        }
+      } catch {
+        // fall back to default
+      }
+    }
+    const initial = createDefaultLiveTvConfig();
+    await store.setMeta(LIVE_TV_META_KEY, JSON.stringify(initial));
+    return initial;
+  };
+
+  app.get('/api/live-tv', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const liveTv = await loadLiveTvConfig();
+      const canEdit = Boolean(
+        req.rpUser && !req.rpUser.isTemporary && isOwnerRole(req.rpUser.role)
+      );
+      res.json({ liveTv, canEdit });
+    } catch (error) {
+      console.error('Live-TV load error:', error);
+      res.status(500).json({ error: 'Live-TV Einstellungen konnten nicht geladen werden.' });
+    }
+  });
+
+  app.put(
+    '/api/live-tv',
+    requireRpAuth,
+    requireRpOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const owner = req.rpUser!;
+        const body = (req.body || {}) as Record<string, unknown>;
+        let validationError = '';
+
+        const liveTv = await withLiveTvLock(async () => {
+          const current = await loadLiveTvConfig();
+          const next: ServerLiveTvConfig = { ...current };
+
+          if (typeof body.enabled === 'boolean') {
+            next.enabled = body.enabled;
+          }
+          if (typeof body.stationBannerTitle === 'string') {
+            const t = body.stationBannerTitle.trim().slice(0, 80);
+            next.stationBannerTitle = t || 'BF & UKK Wach-TV · Live';
+          }
+          if (typeof body.defaultTitle === 'string') {
+            next.defaultTitle = body.defaultTitle.trim().slice(0, 100) || 'Live-TV Stream';
+          }
+          if (typeof body.defaultUrl === 'string') {
+            const urlTrimmed = body.defaultUrl.trim().slice(0, 500);
+            if (urlTrimmed && !isSafeExternalClipUrl(urlTrimmed)) {
+              validationError =
+                'Bitte gib für den Standard-Stream einen gültigen HTTPS-Link ein (z. B. ARD/ZDF .m3u8, YouTube, Twitch oder MP4).';
+              return current;
+            }
+            next.defaultUrl = urlTrimmed;
+          }
+          if (typeof body.scheduleEnabled === 'boolean') {
+            next.scheduleEnabled = body.scheduleEnabled;
+          }
+          if (Array.isArray(body.schedule)) {
+            const cleanedSlots: ServerLiveTvScheduleSlot[] = [];
+            for (let i = 0; i < Math.min(body.schedule.length, 48); i++) {
+              const rawSlot = (body.schedule[i] || {}) as Record<string, unknown>;
+              const title =
+                typeof rawSlot.title === 'string' && rawSlot.title.trim()
+                  ? rawSlot.title.trim().slice(0, 100)
+                  : `Sendung ${i + 1}`;
+              const url = typeof rawSlot.url === 'string' ? rawSlot.url.trim().slice(0, 500) : '';
+              const startTime =
+                typeof rawSlot.startTime === 'string' ? rawSlot.startTime.trim() : '';
+              const endTime = typeof rawSlot.endTime === 'string' ? rawSlot.endTime.trim() : '';
+
+              if (!url || !isSafeExternalClipUrl(url)) {
+                validationError = `Eintrag „${title}“: Bitte gib einen gültigen HTTPS-Stream-Link an.`;
+                return current;
+              }
+              if (!isValidLiveTvTime(startTime) || !isValidLiveTvTime(endTime)) {
+                validationError = `Eintrag „${title}“: Bitte gib gültige Uhrzeiten im Format HH:MM an.`;
+                return current;
+              }
+              if (startTime === endTime) {
+                validationError = `Eintrag „${title}“: Start- und Endzeit dürfen nicht identisch sein.`;
+                return current;
+              }
+              const daysOfWeek = Array.isArray(rawSlot.daysOfWeek)
+                ? Array.from(
+                    new Set(
+                      rawSlot.daysOfWeek.filter(
+                        (d): d is number =>
+                          typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6
+                      )
+                    )
+                  ).sort((a, b) => a - b)
+                : [0, 1, 2, 3, 4, 5, 6];
+
+              cleanedSlots.push({
+                id:
+                  typeof rawSlot.id === 'string' && rawSlot.id.trim()
+                    ? rawSlot.id.trim().slice(0, 48)
+                    : `slot_${Date.now()}_${i}`,
+                title,
+                url,
+                startTime,
+                endTime,
+                daysOfWeek: daysOfWeek.length > 0 ? daysOfWeek : [0, 1, 2, 3, 4, 5, 6],
+                enabled: rawSlot.enabled !== false,
+              });
+            }
+            next.schedule = cleanedSlots;
+          }
+
+          next.updatedAt = new Date().toISOString();
+          next.updatedBy = owner.rpName;
+          const store = await ensureStore();
+          await store.setMeta(LIVE_TV_META_KEY, JSON.stringify(next));
+          broadcastEvent({ type: 'live_tv:updated' });
+          return next;
+        });
+
+        if (validationError) {
+          res.status(400).json({ error: validationError });
+          return;
+        }
+        res.json({ ok: true, liveTv, canEdit: true });
+      } catch (error) {
+        console.error('Live-TV save error:', error);
+        res.status(500).json({ error: 'Live-TV Einstellungen konnten nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  // ============================================================
   // Prüfungen & Auswertung (Abnahme für alle, Auswertung nur Admin & SG 1)
   // ============================================================
 

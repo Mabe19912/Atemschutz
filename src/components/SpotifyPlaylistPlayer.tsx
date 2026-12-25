@@ -140,6 +140,25 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // Nach dem Login (Portal-Ansicht) ist der Spotify-Player komplett entfernt und pausiert
+    if (appView === 'portal') {
+      clearScheduledTimers();
+      setIsPlaying(false);
+      setApiReady(false);
+      setFallbackEmbed(false);
+      setNeedsGesture(false);
+      if (controllerRef.current) {
+        try {
+          controllerRef.current.pause();
+          controllerRef.current.destroy();
+        } catch {
+          // ignore cleanup errors
+        }
+        controllerRef.current = null;
+      }
+      return;
+    }
+
     let cancelled = false;
 
     const tryAutoPlay = (controller: SpotifyEmbedController | null) => {
@@ -330,7 +349,7 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
         controllerRef.current = null;
       }
     };
-  }, []);
+  }, [appView]);
 
   const handlePausePermanently = (collapseAfter = false) => {
     userPausedRef.current = true;
@@ -388,18 +407,18 @@ export const SpotifyPlaylistPlayer: React.FC = () => {
     }
   };
 
+  // Nach dem Login wird der Spotify-Player vollständig ausgeblendet (dort läuft der Live-TV Player)
+  if (appView === 'portal') {
+    return null;
+  }
+
   // Ursprungsgröße: 360px breit (eingeklappt 270px), 152px Spotify-Embed.
-  // Auf der Startseite oben links (Desktop) bzw. unten links (schmale Fenster); nach dem Login oben rechts angepinnt.
-  const isLoginWideLeft = appView === 'login' && isWideViewport;
-  const isPortalDocked = appView === 'portal';
+  // Auf der Startseite vor dem Login oben links (Desktop) bzw. unten links (schmale Fenster).
+  const isLoginWideLeft = isWideViewport;
 
   const containerPositionClass = isLoginWideLeft
     ? `no-print fixed top-[96px] left-4 z-40 transition-all duration-200 ${
         expanded ? 'w-[min(360px,calc(50vw-276px))]' : 'w-[min(270px,calc(50vw-276px))]'
-      }`
-    : isPortalDocked
-    ? `no-print fixed top-1 right-2.5 z-[60] transition-all duration-200 ${
-        expanded ? 'w-[min(360px,calc(100vw-1.5rem))]' : 'w-[min(270px,calc(100vw-1.5rem))]'
       }`
     : `no-print fixed bottom-3 left-3 z-40 transition-all duration-200 ${
         expanded ? 'w-[min(360px,calc(100vw-1.5rem))]' : 'w-[min(270px,calc(100vw-1.5rem))]'

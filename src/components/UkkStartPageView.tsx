@@ -54,7 +54,6 @@ import { DiscordButton } from './DiscordButton';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { DutyUser, RpUser } from './RpLoginModal';
 import { UkkLogo } from './UkkLogo';
-import { ChristmasHeroBanner } from './ChristmasHeroBanner';
 
 interface KoelnWeatherData {
   station: string;
@@ -295,9 +294,6 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Weihnachtsgruß-Banner mit persönlichem Grußtext */}
-      <ChristmasHeroBanner />
-
       {/* Top UKK-Kopf: Identisch zur BF Startseite — UKK Logo + Uhrzeit/Datum + Live-Wetter Köln */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">

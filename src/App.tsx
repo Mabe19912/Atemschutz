@@ -76,6 +76,7 @@ import { FestiveTickerBanner } from './components/FestiveTickerBanner';
 import { ChristmasHeroBanner } from './components/ChristmasHeroBanner';
 import { Year2026GalleryCard } from './components/Year2026GalleryCard';
 import { CommunityRaffleBoard } from './components/CommunityRaffleBoard';
+import { LiveTvPlayer } from './components/LiveTvPlayer';
 import { RaffleLoginTeaser } from './components/RaffleLoginTeaser';
 import { FloatingFeedbackWidget } from './components/FloatingFeedbackWidget';
 import {
@@ -733,6 +734,7 @@ export default function App() {
   );
   const [sgTodosRefreshSignal, setSgTodosRefreshSignal] = useState(0);
   const [raffleRefreshSignal, setRaffleRefreshSignal] = useState(0);
+  const [liveTvRefreshSignal, setLiveTvRefreshSignal] = useState(0);
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
@@ -1978,6 +1980,7 @@ export default function App() {
       | 'training_ticker:updated'
       | 'sg_todos:updated'
       | 'raffle:updated'
+      | 'live_tv:updated'
       | 'exams:updated'
       | 'exam_archive:updated'
   ) => {
@@ -2035,6 +2038,8 @@ export default function App() {
       setSgTodosRefreshSignal((n) => n + 1);
     } else if (eventType === 'raffle:updated') {
       setRaffleRefreshSignal((n) => n + 1);
+    } else if (eventType === 'live_tv:updated') {
+      setLiveTvRefreshSignal((n) => n + 1);
     } else if (eventType === 'exams:updated') {
       setExamsRefreshSignal((n) => n + 1);
       setExamArchiveRefreshSignal((n) => n + 1);
@@ -5655,6 +5660,18 @@ export default function App() {
               </div>
             );
           })()}
+
+          {/* Live-TV Player mit uhrzeitgesteuerter Playlist im oberen Startseiten-Bereich nach dem Login (BF & UKK) */}
+          {rpToken &&
+            rpUser &&
+            ((activePortal === 'bf' && activeTab === 'home') ||
+              (activePortal === 'ukk' && ukkTab === 'ukk_home')) && (
+              <LiveTvPlayer
+                rpToken={rpToken}
+                rpUser={rpUser}
+                refreshSignal={liveTvRefreshSignal}
+              />
+            )}
 
           {activePortal === 'ukk' ? (
             <>

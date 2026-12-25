@@ -47,7 +47,6 @@ import {
   Users,
   Wind,
 } from 'lucide-react';
-import { ChristmasHeroBanner } from './ChristmasHeroBanner';
 import type {
   ArchivedIncidentRecord,
   Firefighter,
@@ -804,9 +803,6 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Weihnachtsgruß-Banner mit persönlichem Grußtext */}
-      <ChristmasHeroBanner />
-
       {/* Zone 1: Aufgeräumter Leitstellen-Kopf (eine ruhige Ebene, ohne verschachtelte Unterkarten) */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">

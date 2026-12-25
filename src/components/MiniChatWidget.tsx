@@ -69,6 +69,7 @@ interface MiniChatWidgetProps {
       | 'training_ticker:updated'
       | 'sg_todos:updated'
       | 'raffle:updated'
+      | 'live_tv:updated'
       | 'exams:updated'
       | 'exam_archive:updated'
   ) => void;
@@ -342,6 +343,7 @@ export const MiniChatWidget: React.FC<MiniChatWidgetProps> = ({
             payload.type === 'training_ticker:updated' ||
             payload.type === 'sg_todos:updated' ||
             payload.type === 'raffle:updated' ||
+            payload.type === 'live_tv:updated' ||
             payload.type === 'exams:updated' ||
             payload.type === 'exam_archive:updated'
           ) {
