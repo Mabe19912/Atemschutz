@@ -74,7 +74,6 @@ import { ExamsView } from './components/ExamsView';
 import { FeedbackInboxView } from './components/FeedbackInboxView';
 import { FestiveTickerBanner } from './components/FestiveTickerBanner';
 import { ChristmasHeroBanner } from './components/ChristmasHeroBanner';
-import { Year2026GalleryCard } from './components/Year2026GalleryCard';
 import { CommunityRaffleBoard } from './components/CommunityRaffleBoard';
 import { LiveTvPlayer } from './components/LiveTvPlayer';
 import { ColleagueStreamsView } from './components/ColleagueStreamsView';
@@ -4461,10 +4460,10 @@ export default function App() {
   const currentNavLabel =
     activePortal === 'ukk'
       ? ukkTab === 'ukk_colleague_streams'
-        ? 'Kollegen-Streams'
+        ? 'Stream'
         : visibleUkkNavItems.find((n) => n.key === ukkTab)?.label || 'Startseite UKK'
       : activeTab === 'colleague_streams'
-      ? 'Kollegen-Streams'
+      ? 'Stream'
       : visibleNavItems.find((n) => n.key === activeTab)?.label || 'Startseite';
 
   if (!authReady && !rpUser) {
@@ -4502,7 +4501,6 @@ export default function App() {
         <FestiveTickerBanner />
         <div className="max-w-5xl w-full mx-auto px-6 pt-4 space-y-3">
           <ChristmasHeroBanner />
-          <Year2026GalleryCard />
           <RaffleLoginTeaser />
           <section className="rounded-xl border border-amber-500/40 bg-white dark:bg-slate-900/90 px-5 py-4 space-y-2.5 shadow-lg">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
@@ -5111,7 +5109,33 @@ export default function App() {
           )}
         </div>
 
-        <nav className="flex-1 px-2.5 py-3 overflow-y-auto" aria-label="Einsatzdienst-Navigation">
+        <nav className="flex-1 px-2.5 py-3 overflow-y-auto space-y-2.5" aria-label="Einsatzdienst-Navigation">
+          <button
+            type="button"
+            onClick={() =>
+              activePortal === 'ukk'
+                ? selectUkkTab('ukk_colleague_streams')
+                : selectTab('colleague_streams')
+            }
+            title="Stream öffnen & eigenen Stream-Link einkopieren"
+            className={`w-full inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-bold transition-colors shadow-sm ${
+              (activePortal === 'bf' && activeTab === 'colleague_streams') ||
+              (activePortal === 'ukk' && ukkTab === 'ukk_colleague_streams')
+                ? 'border-red-300 bg-red-700 text-white ring-2 ring-red-400/70'
+                : 'border-red-400/90 bg-red-600 hover:bg-red-500 text-white shadow-red-600/25'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" aria-hidden="true" />
+              <Radio className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Stream</span>
+            </span>
+            {colleagueStreamsCount > 0 && (
+              <span className="font-mono text-[11px] font-bold text-white/95 shrink-0">
+                ({colleagueStreamsCount})
+              </span>
+            )}
+          </button>
           {activePortal === 'bf'
             ? renderCollapsibleNav(visibleLeftNavItems, BF_LEFT_GROUP_ORDER, activeTab, selectTab, 'bf')
             : renderCollapsibleNav(visibleUkkLeftNavItems, UKK_LEFT_GROUP_ORDER, ukkTab, selectUkkTab, 'ukk')}
@@ -5230,6 +5254,35 @@ export default function App() {
               </button>
             </div>
             <nav className="flex-1 p-3 flex flex-col gap-2 overflow-y-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  if (activePortal === 'ukk') {
+                    selectUkkTab('ukk_colleague_streams');
+                  } else {
+                    selectTab('colleague_streams');
+                  }
+                  setMobileMenuOpen(false);
+                }}
+                title="Stream öffnen & eigenen Stream-Link einkopieren"
+                className={`w-full inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-bold transition-colors shadow-sm ${
+                  (activePortal === 'bf' && activeTab === 'colleague_streams') ||
+                  (activePortal === 'ukk' && ukkTab === 'ukk_colleague_streams')
+                    ? 'border-red-300 bg-red-700 text-white ring-2 ring-red-400/70'
+                    : 'border-red-400/90 bg-red-600 hover:bg-red-500 text-white shadow-red-600/25'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" aria-hidden="true" />
+                  <Radio className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Stream</span>
+                </span>
+                {colleagueStreamsCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold text-white/95 shrink-0">
+                    ({colleagueStreamsCount})
+                  </span>
+                )}
+              </button>
               <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400/90">
                 Einsatzdienst
               </div>
@@ -5494,27 +5547,6 @@ export default function App() {
                   </>
                 )}
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  activePortal === 'ukk'
-                    ? selectUkkTab('ukk_colleague_streams')
-                    : selectTab('colleague_streams')
-                }
-                title="Kollegen-Streams öffnen & eigenen Stream-Link einkopieren"
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-sans font-bold transition-colors whitespace-nowrap shrink-0 shadow-sm ${
-                  (activePortal === 'bf' && activeTab === 'colleague_streams') ||
-                  (activePortal === 'ukk' && ukkTab === 'ukk_colleague_streams')
-                    ? 'border-red-300 bg-red-700 text-white ring-2 ring-red-400/70'
-                    : 'border-red-400/90 bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" aria-hidden="true" />
-                <Radio className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  Kollegen-Streams{colleagueStreamsCount > 0 ? ` (${colleagueStreamsCount})` : ''}
-                </span>
-              </button>
             </div>
           </div>
         </header>
@@ -5609,24 +5641,32 @@ export default function App() {
               </div>
             )}
 
-          {/* Gemeinsame SG 1–3 ToDo-Listen + 25 € Community-Gewinnspiel direkt auf BF-Startseite & UKK-Startseite */}
+          {/* Wach-TV (GTA NRW RP Live-Rotation + n-tv Fallback) ÜBER dem Gewinnspiel auf BF- & UKK-Startseite */}
           {rpToken &&
             rpUser &&
-            !rpUser.isTemporary &&
             ((activePortal === 'bf' && activeTab === 'home') ||
               (activePortal === 'ukk' && ukkTab === 'ukk_home')) && (
               <div className="max-w-[1200px] w-full mx-auto px-6 space-y-3">
-                <CommunityRaffleBoard
+                <LiveTvPlayer
                   rpToken={rpToken}
                   rpUser={rpUser}
-                  registeredUsers={registeredUsers}
-                  refreshSignal={raffleRefreshSignal}
+                  refreshSignal={liveTvRefreshSignal}
                 />
-                <SgTodoBoard
-                  rpToken={rpToken}
-                  rpUser={rpUser}
-                  refreshSignal={sgTodosRefreshSignal}
-                />
+                {!rpUser.isTemporary && (
+                  <>
+                    <CommunityRaffleBoard
+                      rpToken={rpToken}
+                      rpUser={rpUser}
+                      registeredUsers={registeredUsers}
+                      refreshSignal={raffleRefreshSignal}
+                    />
+                    <SgTodoBoard
+                      rpToken={rpToken}
+                      rpUser={rpUser}
+                      refreshSignal={sgTodosRefreshSignal}
+                    />
+                  </>
+                )}
               </div>
             )}
         </div>
@@ -5719,18 +5759,6 @@ export default function App() {
               </div>
             );
           })()}
-
-          {/* Live-TV Player mit uhrzeitgesteuerter Playlist im oberen Startseiten-Bereich nach dem Login (BF & UKK) */}
-          {rpToken &&
-            rpUser &&
-            ((activePortal === 'bf' && activeTab === 'home') ||
-              (activePortal === 'ukk' && ukkTab === 'ukk_home')) && (
-              <LiveTvPlayer
-                rpToken={rpToken}
-                rpUser={rpUser}
-                refreshSignal={liveTvRefreshSignal}
-              />
-            )}
 
           {activePortal === 'ukk' ? (
             <>

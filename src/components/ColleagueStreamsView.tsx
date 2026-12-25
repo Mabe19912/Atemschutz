@@ -643,7 +643,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
               <span>BF Köln &amp; UKK Köln · Live-Übersicht</span>
             </div>
             <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
-              Kollegen-Streams
+              Stream
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
               Kopiere hier deinen eigenen Stream-Link ein (Twitch, YouTube Live, Kick oder Web-Stream)

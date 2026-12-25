@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import {
-  CalendarClock,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -9,24 +8,24 @@ import {
   Maximize2,
   Pause,
   Play,
-  Plus,
   Radio,
   RefreshCw,
   Save,
   Settings2,
-  Trash2,
+  SkipForward,
   Tv,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import type { RpUser } from './RpLoginModal';
 import { isOwnerRole } from '../types/sg1AndExams';
 import {
-  LIVE_TV_CHANNEL_PRESETS,
-  WEEKDAY_LABELS,
-  resolveActiveLiveTvProgram,
+  DEFAULT_LIVE_TV_ROTATION_MINUTES,
+  DEFAULT_NTV_FALLBACK_TITLE,
+  DEFAULT_NTV_FALLBACK_URL,
+  type LiveTvAutoStatus,
   type LiveTvConfig,
-  type LiveTvScheduleSlot,
 } from '../types/liveTv';
 
 interface LiveTvPlayerProps {
@@ -34,14 +33,6 @@ interface LiveTvPlayerProps {
   rpUser: RpUser;
   refreshSignal: number;
 }
-
-type StreamKind =
-  | { kind: 'hls'; src: string }
-  | { kind: 'video'; src: string }
-  | { kind: 'youtube'; embedUrl: string; rawUrl: string }
-  | { kind: 'twitch'; embedUrl: string; rawUrl: string }
-  | { kind: 'iframe'; embedUrl: string; rawUrl: string }
-  | { kind: 'empty' };
 
 function isSafeHttpsUrl(raw?: string): boolean {
   if (!raw) return false;
@@ -53,91 +44,11 @@ function isSafeHttpsUrl(raw?: string): boolean {
   }
 }
 
-function classifyStreamUrl(rawUrl: string): StreamKind {
-  const trimmed = rawUrl.trim();
-  if (!trimmed || !isSafeHttpsUrl(trimmed)) return { kind: 'empty' };
-
-  try {
-    const parsed = new URL(trimmed);
-    const host = parsed.hostname.toLowerCase();
-    const pathname = parsed.pathname.toLowerCase();
-
-    // 1. HLS-Livestream (.m3u8 – z. B. ARD, ZDF, WDR, tagesschau24, Phoenix, 3sat)
-    if (pathname.includes('.m3u8') || parsed.search.toLowerCase().includes('.m3u8')) {
-      return { kind: 'hls', src: trimmed };
-    }
-
-    // 2. Direkte Videodatei (MP4 / WebM / OGG / MOV)
-    if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(pathname)) {
-      return { kind: 'video', src: trimmed };
-    }
-
-    // 3. YouTube / YouTube Live / Shorts
-    if (host === 'youtu.be' || host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) {
-      let videoId: string | null = null;
-      if (host === 'youtu.be') {
-        const seg = parsed.pathname.replace(/^\/+/, '').split('/')[0];
-        if (/^[a-zA-Z0-9_-]{11}$/.test(seg)) videoId = seg;
-      } else {
-        const vParam = parsed.searchParams.get('v');
-        if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
-          videoId = vParam;
-        } else {
-          const pathMatch = parsed.pathname.match(/^\/(?:live|shorts|embed)\/([a-zA-Z0-9_-]{11})/);
-          if (pathMatch) videoId = pathMatch[1];
-        }
-      }
-      if (videoId) {
-        return {
-          kind: 'youtube',
-          embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1&rel=0`,
-          rawUrl: trimmed,
-        };
-      }
-    }
-
-    // 4. Twitch Kanal
-    if (host === 'twitch.tv' || host === 'www.twitch.tv') {
-      const channel = parsed.pathname.replace(/^\/+/, '').split('/')[0];
-      if (channel && /^[a-zA-Z0-9_]{2,32}$/.test(channel)) {
-        const parent =
-          typeof window !== 'undefined' && window.location.hostname
-            ? window.location.hostname
-            : 'localhost';
-        return {
-          kind: 'twitch',
-          embedUrl: `https://player.twitch.tv/?channel=${encodeURIComponent(
-            channel
-          )}&parent=${encodeURIComponent(parent)}&autoplay=true&muted=true`,
-          rawUrl: trimmed,
-        };
-      }
-    }
-
-    // 5. Allgemeiner HTTPS-Embed / Mediathek-Link
-    return { kind: 'iframe', embedUrl: trimmed, rawUrl: trimmed };
-  } catch {
-    return { kind: 'empty' };
-  }
-}
-
-function formatDaysSummary(days: number[]): string {
-  if (!days || days.length === 0 || days.length >= 7) return 'Täglich';
-  const sorted = [...days].sort((a, b) => a - b);
-  if (sorted.length === 5 && sorted.every((d, i) => d === i + 1)) return 'Mo–Fr';
-  if (sorted.length === 2 && sorted[0] === 0 && sorted[1] === 6) return 'Sa–So';
-  const map: Record<number, string> = {
-    0: 'So',
-    1: 'Mo',
-    2: 'Di',
-    3: 'Mi',
-    4: 'Do',
-    5: 'Fr',
-    6: 'Sa',
-  };
-  return WEEKDAY_LABELS.filter((w) => sorted.includes(w.day))
-    .map((w) => map[w.day])
-    .join(', ');
+function formatCountdown(msRemaining: number): string {
+  const totalSec = Math.max(0, Math.floor(msRemaining / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
@@ -148,9 +59,10 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
   const isOwner = isOwnerRole(rpUser.role) && !rpUser.isTemporary;
 
   const [config, setConfig] = useState<LiveTvConfig | null>(null);
+  const [autoStatus, setAutoStatus] = useState<LiveTvAutoStatus | null>(null);
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [nowDate, setNowDate] = useState<Date>(() => new Date());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Player-Zustand
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -162,41 +74,45 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
   const [streamError, setStreamError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
-  const [showScheduleList, setShowScheduleList] = useState(false);
+  const [showLiveList, setShowLiveList] = useState(false);
+  const [rotatingNext, setRotatingNext] = useState(false);
 
-  // Inhaber-Editor-Zustand
+  // Inhaber-Einstellungen
   const [showEditor, setShowEditor] = useState(false);
   const [draftEnabled, setDraftEnabled] = useState(true);
   const [draftBannerTitle, setDraftBannerTitle] = useState('');
-  const [draftDefaultTitle, setDraftDefaultTitle] = useState('');
-  const [draftDefaultUrl, setDraftDefaultUrl] = useState('');
-  const [draftScheduleEnabled, setDraftScheduleEnabled] = useState(true);
-  const [draftSchedule, setDraftSchedule] = useState<LiveTvScheduleSlot[]>([]);
+  const [draftRotationMinutes, setDraftRotationMinutes] = useState(DEFAULT_LIVE_TV_ROTATION_MINUTES);
+  const [draftFallbackTitle, setDraftFallbackTitle] = useState(DEFAULT_NTV_FALLBACK_TITLE);
+  const [draftFallbackUrl, setDraftFallbackUrl] = useState(DEFAULT_NTV_FALLBACK_URL);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const rotationTriggerGuardRef = useRef<number>(0);
 
   const showTempFeedback = useCallback((type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
     window.setTimeout(() => {
       setFeedback((curr) => (curr?.text === text ? null : curr));
-    }, 4500);
+    }, 5000);
   }, []);
 
-  const loadConfig = useCallback(
-    async (silent = false) => {
+  const loadLiveTv = useCallback(
+    async (silent = false, forceRefresh = false) => {
       if (!rpToken) return;
       if (!silent) setLoading(true);
       try {
-        const res = await fetch('/api/live-tv', {
+        const res = await fetch(forceRefresh ? '/api/live-tv?refresh=1' : '/api/live-tv', {
           cache: 'no-store',
           headers: { Authorization: `Bearer ${rpToken}` },
         });
         if (!res.ok) return;
-        const data = (await res.json()) as { liveTv?: LiveTvConfig; canEdit?: boolean };
-        if (data.liveTv) {
-          setConfig(data.liveTv);
-          setCanEdit(Boolean(data.canEdit) && isOwner);
-        }
+        const data = (await res.json()) as {
+          liveTv?: LiveTvConfig;
+          autoStatus?: LiveTvAutoStatus;
+          canEdit?: boolean;
+        };
+        if (data.liveTv) setConfig(data.liveTv);
+        if (data.autoStatus) setAutoStatus(data.autoStatus);
+        setCanEdit(Boolean(data.canEdit) && isOwner);
       } catch {
         // ignore transient network errors
       } finally {
@@ -207,48 +123,90 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
   );
 
   useEffect(() => {
-    void loadConfig(false);
-  }, [loadConfig]);
+    void loadLiveTv(false, false);
+  }, [loadLiveTv]);
 
   useEffect(() => {
     if (refreshSignal > 0) {
-      void loadConfig(true);
+      void loadLiveTv(true, false);
     }
-  }, [refreshSignal, loadConfig]);
+  }, [refreshSignal, loadLiveTv]);
 
-  // Uhrzeit-Ticker alle 15 Sekunden für automatische Umschaltung der zeitgesteuerten Playlist
+  // Jede Sekunde Countdown aktualisieren + alle 45 Sek Live-Status prüfen (erkennt Stream-Ende oder neu gestartete GTA NRW RP Streams!)
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setNowDate(new Date());
-    }, 15_000);
-    return () => window.clearInterval(id);
-  }, []);
+    const tick = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    const poll = window.setInterval(() => {
+      void loadLiveTv(true, true);
+    }, 45 * 1000);
+    return () => {
+      window.clearInterval(tick);
+      window.clearInterval(poll);
+    };
+  }, [loadLiveTv]);
 
-  const resolvedProgram = useMemo(() => {
-    if (!config) return null;
-    return resolveActiveLiveTvProgram(config, nowDate);
-  }, [config, nowDate]);
-
-  const activeUrl = resolvedProgram?.activeUrl || '';
-  const stream = useMemo(() => classifyStreamUrl(activeUrl), [activeUrl]);
-
-  // HLS / Native Video Attachment & Autoplay
+  // Automatischer Wechsel genau wenn das 45-Minuten-Fenster abläuft
   useEffect(() => {
+    if (!autoStatus || autoStatus.mode !== 'nrw_rp') return;
+    if (nowMs >= autoStatus.nextRotationAtMs) {
+      if (nowMs - rotationTriggerGuardRef.current > 15_000) {
+        rotationTriggerGuardRef.current = nowMs;
+        void loadLiveTv(true, true);
+      }
+    }
+  }, [nowMs, autoStatus, loadLiveTv]);
+
+  const activeMode = autoStatus?.mode ?? 'ntv_fallback';
+  const activeNrwStream = activeMode === 'nrw_rp' ? autoStatus?.activeStream ?? null : null;
+
+  const fallbackUrl = useMemo(() => {
+    const raw = autoStatus?.fallbackUrl || config?.fallbackUrl || DEFAULT_NTV_FALLBACK_URL;
+    return isSafeHttpsUrl(raw) ? raw : DEFAULT_NTV_FALLBACK_URL;
+  }, [autoStatus?.fallbackUrl, config?.fallbackUrl]);
+
+  const fallbackTitle = autoStatus?.fallbackTitle || config?.fallbackTitle || DEFAULT_NTV_FALLBACK_TITLE;
+
+  const twitchEmbedUrl = useMemo(() => {
+    if (!activeNrwStream) return '';
+    const parent =
+      typeof window !== 'undefined' && window.location.hostname
+        ? window.location.hostname
+        : 'localhost';
+    return `https://player.twitch.tv/?channel=${encodeURIComponent(
+      activeNrwStream.login
+    )}&parent=${encodeURIComponent(parent)}&autoplay=true&muted=true`;
+  }, [activeNrwStream]);
+
+  const isHlsFallback = useMemo(() => {
+    if (activeNrwStream) return false;
+    const lower = fallbackUrl.toLowerCase();
+    return lower.includes('.m3u8');
+  }, [activeNrwStream, fallbackUrl]);
+
+  const isVideoFallback = useMemo(() => {
+    if (activeNrwStream) return false;
+    return /\.(mp4|webm|ogg|mov)(\?|$)/i.test(fallbackUrl);
+  }, [activeNrwStream, fallbackUrl]);
+
+  const isNativeVideo = !activeNrwStream && (isHlsFallback || isVideoFallback);
+
+  // HLS / Native Video Engine für n-tv Fallback
+  useEffect(() => {
+    if (collapsed || !config?.enabled || !isNativeVideo) return;
     const video = videoRef.current;
+    if (!video) return;
+
+    setStreamError(null);
+    let cancelled = false;
+
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
-    setStreamError(null);
 
-    if (!config?.enabled || collapsed || !video) return;
-    if (stream.kind !== 'hls' && stream.kind !== 'video') return;
-
-    let cancelled = false;
-
-    const startPlayback = async () => {
-      if (cancelled || userPaused) return;
-      // Erst versuchen mit Ton, bei Browser-Autoplay-Block automatisch stumm starten (sofort laufendes Bild!)
+    const attemptAutoPlay = async () => {
+      if (cancelled || !video || userPaused) return;
       try {
         video.muted = false;
         await video.play();
@@ -257,6 +215,7 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
           setIsPlaying(true);
         }
       } catch {
+        if (cancelled) return;
         try {
           video.muted = true;
           await video.play();
@@ -272,7 +231,7 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
       }
     };
 
-    if (stream.kind === 'hls') {
+    if (isHlsFallback) {
       if (Hls.isSupported()) {
         const hls = new Hls({
           enableWorker: true,
@@ -280,37 +239,31 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
           backBufferLength: 30,
         });
         hlsRef.current = hls;
-        hls.loadSource(stream.src);
+        hls.loadSource(fallbackUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          void startPlayback();
+          void attemptAutoPlay();
         });
-        hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (!cancelled && data.fatal) {
+        hls.on(Hls.Events.ERROR, (_ev, data) => {
+          if (data.fatal && !cancelled) {
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
               hls.startLoad();
             } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
               hls.recoverMediaError();
             } else {
-              setStreamError(
-                'Der Live-Stream konnte nicht geladen werden (evtl. Geoblocking oder Sender-Link prüfen).'
-              );
-              hls.destroy();
-              hlsRef.current = null;
+              setStreamError('n-tv Live-Stream konnte kurzzeitig nicht geladen werden.');
             }
           }
         });
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = stream.src;
-        video.load();
-        void startPlayback();
+        video.src = fallbackUrl;
+        void attemptAutoPlay();
       } else {
-        setStreamError('Dieser Browser unterstützt keine HLS-Livestreams.');
+        setStreamError('Dieser Browser unterstützt die direkte HLS-Wiedergabe nicht.');
       }
-    } else if (stream.kind === 'video') {
-      video.src = stream.src;
-      video.load();
-      void startPlayback();
+    } else {
+      video.src = fallbackUrl;
+      void attemptAutoPlay();
     }
 
     return () => {
@@ -319,8 +272,11 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
     };
-  }, [config?.enabled, collapsed, stream, userPaused, reloadNonce]);
+  }, [collapsed, config?.enabled, isNativeVideo, isHlsFallback, fallbackUrl, reloadNonce, userPaused]);
 
   const handleTogglePlay = async () => {
     const video = videoRef.current;
@@ -345,67 +301,73 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
   const handleToggleMute = () => {
     const video = videoRef.current;
     if (!video) return;
-    const nextMuted = !video.muted;
-    video.muted = nextMuted;
-    setIsMuted(nextMuted);
-    if (!nextMuted && video.paused) {
-      setUserPaused(false);
+    video.muted = !video.muted;
+    setIsMuted(video.muted);
+    if (!video.muted && video.paused) {
       void video.play().catch(() => {});
     }
   };
 
   const handleFullscreen = () => {
-    const el = videoRef.current || playerContainerRef.current;
+    const el = playerContainerRef.current;
     if (!el) return;
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
-    } else if (el.requestFullscreen) {
-      void el.requestFullscreen().catch(() => {});
+    } else {
+      void el.requestFullscreen?.().catch(() => {});
+    }
+  };
+
+  const handleForceNextStream = async () => {
+    if (!canEdit || !rpToken || rotatingNext) return;
+    setRotatingNext(true);
+    try {
+      const res = await fetch('/api/live-tv/next', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rpToken}` },
+      });
+      const data = (await res.json()) as {
+        liveTv?: LiveTvConfig;
+        autoStatus?: LiveTvAutoStatus;
+        error?: string;
+      };
+      if (!res.ok) {
+        showTempFeedback('err', data.error || 'Stream-Wechsel fehlgeschlagen.');
+        return;
+      }
+      if (data.liveTv) setConfig(data.liveTv);
+      if (data.autoStatus) setAutoStatus(data.autoStatus);
+      setReloadNonce((n) => n + 1);
+      showTempFeedback(
+        'ok',
+        data.autoStatus?.mode === 'nrw_rp' && data.autoStatus.activeStream
+          ? `Gewechselt zu ${data.autoStatus.activeStream.displayName} (GTA NRW RP)`
+          : 'Aktuell kein weiterer GTA NRW RP Stream live – n-tv läuft.'
+      );
+    } catch {
+      showTempFeedback('err', 'Verbindungsfehler beim Stream-Wechsel.');
+    } finally {
+      setRotatingNext(false);
     }
   };
 
   const openEditor = () => {
-    if (!config || !canEdit) return;
+    if (!config) return;
     setDraftEnabled(config.enabled);
     setDraftBannerTitle(config.stationBannerTitle);
-    setDraftDefaultTitle(config.defaultTitle);
-    setDraftDefaultUrl(config.defaultUrl);
-    setDraftScheduleEnabled(config.scheduleEnabled);
-    setDraftSchedule(config.schedule.map((s) => ({ ...s, daysOfWeek: [...s.daysOfWeek] })));
+    setDraftRotationMinutes(config.rotationMinutes || DEFAULT_LIVE_TV_ROTATION_MINUTES);
+    setDraftFallbackTitle(config.fallbackTitle || DEFAULT_NTV_FALLBACK_TITLE);
+    setDraftFallbackUrl(config.fallbackUrl || DEFAULT_NTV_FALLBACK_URL);
     setShowEditor((v) => !v);
   };
 
-  const handleAddSlot = () => {
-    setDraftSchedule((prev) => [
-      ...prev,
-      {
-        id: `slot_${Date.now()}`,
-        title: 'Neue Sendung (ARD)',
-        url: LIVE_TV_CHANNEL_PRESETS[0].url,
-        startTime: '20:15',
-        endTime: '21:45',
-        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-        enabled: true,
-      },
-    ]);
-  };
-
-  const toggleSlotDay = (slotIdx: number, day: number) => {
-    setDraftSchedule((prev) =>
-      prev.map((slot, idx) => {
-        if (idx !== slotIdx) return slot;
-        const exists = slot.daysOfWeek.includes(day);
-        const nextDays = exists
-          ? slot.daysOfWeek.filter((d) => d !== day)
-          : [...slot.daysOfWeek, day].sort((a, b) => a - b);
-        return { ...slot, daysOfWeek: nextDays.length > 0 ? nextDays : [day] };
-      })
-    );
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rpToken || !canEdit || saving) return;
+    if (!canEdit || !rpToken || saving) return;
+    if (!isSafeHttpsUrl(draftFallbackUrl)) {
+      showTempFeedback('err', 'Bitte gib für den Fallback-Sender (n-tv) einen gültigen HTTPS-Link ein.');
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch('/api/live-tv', {
@@ -417,22 +379,24 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
         body: JSON.stringify({
           enabled: draftEnabled,
           stationBannerTitle: draftBannerTitle.trim(),
-          defaultTitle: draftDefaultTitle.trim(),
-          defaultUrl: draftDefaultUrl.trim(),
-          scheduleEnabled: draftScheduleEnabled,
-          schedule: draftSchedule,
+          rotationMinutes: Number(draftRotationMinutes) || 45,
+          fallbackTitle: draftFallbackTitle.trim(),
+          fallbackUrl: draftFallbackUrl.trim(),
         }),
       });
-      const data = (await res.json()) as { liveTv?: LiveTvConfig; error?: string };
+      const data = (await res.json()) as {
+        liveTv?: LiveTvConfig;
+        autoStatus?: LiveTvAutoStatus;
+        error?: string;
+      };
       if (!res.ok || !data.liveTv) {
         showTempFeedback('err', data.error || 'Einstellungen konnten nicht gespeichert werden.');
         return;
       }
       setConfig(data.liveTv);
+      if (data.autoStatus) setAutoStatus(data.autoStatus);
       setShowEditor(false);
-      setUserPaused(false);
-      setReloadNonce((n) => n + 1);
-      showTempFeedback('ok', 'Live-TV & Uhrzeit-Playlist gespeichert und für alle live geschaltet!');
+      showTempFeedback('ok', 'Wach-TV Einstellungen gespeichert und live synchronisiert!');
     } catch {
       showTempFeedback('err', 'Verbindungsfehler beim Speichern.');
     } finally {
@@ -440,116 +404,132 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
     }
   };
 
-  if (loading || !config || !resolvedProgram) {
-    return null;
+  if (loading) {
+    return (
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-300 px-4 py-3 text-xs flex items-center gap-2">
+        <Tv className="w-4 h-4 text-red-500 animate-pulse" />
+        <span>Wach-TV sucht laufende GTA NRW RP Streams…</span>
+      </section>
+    );
   }
 
-  // Wenn deaktiviert: für normale Nutzer komplett ausblenden, Inhaber sieht kompakte Aktivierungsleiste
+  if (!config) return null;
+
   if (!config.enabled && !canEdit) {
     return null;
   }
 
-  const isNativeVideo = stream.kind === 'hls' || stream.kind === 'video';
-  const sortedSchedulePreview = [...config.schedule]
-    .filter((s) => s.enabled)
-    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const remainingMs = autoStatus ? Math.max(0, autoStatus.nextRotationAtMs - nowMs) : 0;
+  const availableCount = autoStatus?.availableStreams.length || 0;
+  const activeTitle = activeNrwStream
+    ? `${activeNrwStream.displayName} — ${activeNrwStream.title}`
+    : fallbackTitle;
+  const activeExternalUrl = activeNrwStream ? activeNrwStream.streamUrl : fallbackUrl;
 
   return (
     <section
-      className="rounded-xl border border-slate-700/80 dark:border-slate-700 bg-slate-950 text-white shadow-xl overflow-hidden"
-      aria-label="Live-TV Player"
+      className="rounded-xl border border-slate-800 bg-slate-950 text-white shadow-xl overflow-hidden"
+      aria-label="Wach-TV GTA NRW RP Live"
     >
-      {/* Broadcast-Kopfzeile */}
-      <div className="px-4 py-2.5 bg-gradient-to-r from-slate-900 via-red-950/80 to-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-8 h-8 rounded-lg bg-red-600/25 border border-red-500/50 flex items-center justify-center shrink-0">
-            <Tv className="w-4 h-4 text-red-400" />
+      {/* Kopfzeile */}
+      <div className="px-4 py-3 bg-gradient-to-r from-slate-950 via-slate-900 to-red-950/75 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <span className="w-9 h-9 rounded-lg bg-red-600/20 border border-red-500/45 text-red-400 flex items-center justify-center shrink-0">
+            <Tv className="w-5 h-5" />
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-sm font-bold tracking-tight text-white truncate">
-                {config.stationBannerTitle}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-red-400 shrink-0">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                <span>LIVE</span>
               </span>
-              {config.enabled && stream.kind !== 'empty' ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-                  <Radio className="w-3 h-3 animate-pulse" />
-                  <span>LIVE</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-700 text-slate-200 text-[10px] font-bold uppercase tracking-wider shrink-0">
-                  Pausiert
-                </span>
-              )}
-              <span className="text-xs font-semibold text-amber-300 truncate">
-                {resolvedProgram.activeTitle}
-              </span>
-              {resolvedProgram.isScheduled && resolvedProgram.activeSlot && (
-                <span className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold">
-                  <CalendarClock className="w-3 h-3" />
-                  {resolvedProgram.activeSlot.startTime}–{resolvedProgram.activeSlot.endTime} Uhr
-                </span>
-              )}
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
+                {config.stationBannerTitle || 'BF & UKK Wach-TV · GTA NRW RP Live'}
+              </h2>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-300/90">
-              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                <Clock className="w-3 h-3 text-slate-400" />
-                {resolvedProgram.berlinTimeStr} Uhr
+
+            {/* Ruhige ungerahmte Metadaten */}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-300">
+              <span className="font-semibold text-amber-300 truncate max-w-[340px] sm:max-w-[480px]">
+                {activeTitle}
               </span>
-              {resolvedProgram.nextSlot && (
-                <span className="truncate text-slate-300">
-                  Als Nächstes ({resolvedProgram.nextSlot.startTime} Uhr):{' '}
-                  <strong className="text-white">{resolvedProgram.nextSlot.title}</strong>
-                </span>
+              {activeNrwStream ? (
+                <>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-slate-300 font-mono tabular-nums">
+                    <Users className="w-3 h-3 text-slate-400" />
+                    {activeNrwStream.viewersCount} Zuschauer
+                  </span>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-slate-300 font-mono tabular-nums">
+                    <Clock className="w-3 h-3 text-amber-400" />
+                    Wechsel in {formatCountdown(remainingMs)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="text-slate-400">
+                    Kein GTA NRW RP Stream live · n-tv Fallback aktiv
+                  </span>
+                </>
               )}
             </div>
           </div>
         </div>
 
-        {/* Rechte Steuerleiste */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {config.enabled && !collapsed && isNativeVideo && (
+        {/* Steuerbuttons */}
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {availableCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowLiveList((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition-colors"
+            >
+              <Radio className="w-3.5 h-3.5 text-red-400" />
+              <span className="hidden sm:inline">
+                {availableCount} NRW RP live
+              </span>
+            </button>
+          )}
+
+          {isNativeVideo && !collapsed && (
             <>
               <button
                 type="button"
                 onClick={() => void handleTogglePlay()}
                 title={isPlaying ? 'Pausieren' : 'Abspielen'}
-                aria-label={isPlaying ? 'Stream pausieren' : 'Stream starten'}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white transition-colors"
               >
-                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
               </button>
               <button
                 type="button"
                 onClick={handleToggleMute}
                 title={isMuted ? 'Ton einschalten' : 'Stummschalten'}
-                aria-label={isMuted ? 'Ton einschalten' : 'Stummschalten'}
-                className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border text-xs font-bold transition-colors ${
+                className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border text-xs font-semibold transition-colors ${
                   isMuted
                     ? 'bg-amber-500 hover:bg-amber-400 border-amber-400 text-slate-950'
-                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
+                    : 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-emerald-300'
                 }`}
               >
-                {isMuted ? (
-                  <>
-                    <VolumeX className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Ton an</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="hidden sm:inline">Ton</span>
-                  </>
-                )}
+                {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{isMuted ? 'Ton an' : 'Ton'}</span>
               </button>
+            </>
+          )}
+
+          {!collapsed && (
+            <>
               <button
                 type="button"
                 onClick={() => {
-                  setUserPaused(false);
                   setReloadNonce((n) => n + 1);
+                  void loadLiveTv(true, true);
                 }}
-                title="Stream neu laden"
-                aria-label="Stream neu laden"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors"
+                title="Live-Status aktualisieren"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -557,42 +537,47 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
                 type="button"
                 onClick={handleFullscreen}
                 title="Vollbild"
-                aria-label="Vollbild"
-                className="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </button>
             </>
           )}
 
-          {sortedSchedulePreview.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowScheduleList((v) => !v)}
-              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors"
-            >
-              <CalendarClock className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Sendeplan ({sortedSchedulePreview.length})</span>
-            </button>
-          )}
-
           {canEdit && (
-            <button
-              type="button"
-              onClick={openEditor}
-              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-xs font-bold text-amber-200 transition-colors"
-            >
-              <Settings2 className="w-3.5 h-3.5" />
-              <span>{showEditor ? 'Schließen' : 'TV & Playlist bearbeiten'}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={rotatingNext}
+                onClick={() => void handleForceNextStream()}
+                title="Sofort zum nächsten laufenden GTA NRW RP Stream wechseln (nur Inhaber)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-60 transition-colors"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Nächster Stream</span>
+              </button>
+              <button
+                type="button"
+                onClick={openEditor}
+                title="Wach-TV Einstellungen (nur Inhaber)"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                  showEditor
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-amber-300'
+                }`}
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Einstellungen</span>
+              </button>
+            </>
           )}
 
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
-            title={collapsed ? 'Live-TV anzeigen' : 'Live-TV minimieren'}
-            aria-label={collapsed ? 'Live-TV anzeigen' : 'Live-TV minimieren'}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors"
+            title={collapsed ? 'Wach-TV einblenden' : 'Wach-TV einklappen'}
+            aria-label={collapsed ? 'Wach-TV einblenden' : 'Wach-TV einklappen'}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors"
           >
             {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
           </button>
@@ -603,36 +588,51 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
         <div
           className={`px-4 py-2 text-xs font-medium flex items-center justify-between gap-2 border-b ${
             feedback.type === 'ok'
-              ? 'bg-emerald-950/80 border-emerald-700 text-emerald-200'
-              : 'bg-red-950/80 border-red-700 text-red-200'
+              ? 'bg-emerald-950/80 border-emerald-800 text-emerald-200'
+              : 'bg-red-950/80 border-red-800 text-red-200'
           }`}
         >
           <span>{feedback.text}</span>
-          <button type="button" onClick={() => setFeedback(null)} className="underline shrink-0">
+          <button type="button" onClick={() => setFeedback(null)} className="underline">
             OK
           </button>
+        </div>
+      )}
+
+      {!config.enabled && canEdit && (
+        <div className="px-4 py-2.5 bg-amber-950/50 border-b border-amber-800/60 text-xs text-amber-200">
+          Wach-TV ist aktuell für Mitarbeiter ausgeblendet (nur du als Inhaber siehst diese Leiste).
         </div>
       )}
 
       {/* Video-Bühne */}
       {!collapsed && config.enabled && (
         <div ref={playerContainerRef} className="relative bg-black">
-          {stream.kind === 'empty' ? (
-            <div className="h-56 sm:h-72 flex flex-col items-center justify-center gap-2 text-slate-400 px-4 text-center">
-              <Tv className="w-8 h-8 text-slate-600" />
-              <p className="text-sm font-semibold text-slate-300">Aktuell kein Live-Stream hinterlegt</p>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openEditor}
-                  className="mt-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+          {activeNrwStream ? (
+            <div className="relative w-full aspect-video max-h-[430px] bg-black">
+              <iframe
+                key={`${activeNrwStream.login}_${reloadNonce}`}
+                src={twitchEmbedUrl}
+                title={`GTA NRW RP Live: ${activeNrwStream.displayName}`}
+                className="w-full h-full border-0 bg-black"
+                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                allowFullScreen
+                referrerPolicy="no-referrer"
+              />
+              {isSafeHttpsUrl(activeExternalUrl) && (
+                <a
+                  href={activeExternalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/20 text-[11px] font-semibold text-white transition-colors"
                 >
-                  Stream-Link oder Playlist jetzt einrichten
-                </button>
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Auf Twitch öffnen</span>
+                </a>
               )}
             </div>
           ) : isNativeVideo ? (
-            <div className="relative w-full aspect-video max-h-[420px] bg-black flex items-center justify-center">
+            <div className="relative w-full aspect-video max-h-[430px] bg-black flex items-center justify-center">
               <video
                 ref={videoRef}
                 playsInline
@@ -641,12 +641,12 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
                 controls
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
+                onEnded={() => void loadLiveTv(true, true)}
                 onVolumeChange={(e) => setIsMuted(e.currentTarget.muted)}
                 className="w-full h-full object-contain bg-black"
-                aria-label={resolvedProgram.activeTitle}
+                aria-label={fallbackTitle}
               />
 
-              {/* Prominenter 1-Klick-Ton-an-Hinweis, wenn Browser nur stummes Autoplay erlaubt hat */}
               {isPlaying && isMuted && !streamError && (
                 <button
                   type="button"
@@ -663,101 +663,70 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
                   <p className="text-xs sm:text-sm font-semibold text-red-300 max-w-md">
                     {streamError}
                   </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStreamError(null);
-                        setUserPaused(false);
-                        setReloadNonce((n) => n + 1);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Erneut verbinden</span>
-                    </button>
-                    {isSafeHttpsUrl(activeUrl) && (
-                      <a
-                        href={activeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Direktlink öffnen</span>
-                      </a>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStreamError(null);
+                      setUserPaused(false);
+                      setReloadNonce((n) => n + 1);
+                      void loadLiveTv(true, true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Erneut verbinden</span>
+                  </button>
                 </div>
               )}
             </div>
           ) : (
-            <div className="relative w-full aspect-video max-h-[420px] bg-black">
+            <div className="relative w-full aspect-video max-h-[430px] bg-black">
               <iframe
-                key={stream.embedUrl}
-                src={stream.embedUrl}
-                title={resolvedProgram.activeTitle}
+                key={`${fallbackUrl}_${reloadNonce}`}
+                src={fallbackUrl}
+                title={fallbackTitle}
                 className="w-full h-full border-0 bg-black"
                 allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
                 allowFullScreen
                 referrerPolicy="no-referrer"
               />
-              {isSafeHttpsUrl(stream.rawUrl) && (
-                <a
-                  href={stream.rawUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/20 text-[11px] font-semibold text-white transition-colors"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                  <span>Extern öffnen</span>
-                </a>
-              )}
             </div>
           )}
         </div>
       )}
 
-      {/* Kompakter Sendeplan (ausklappbar für alle Kollegen) */}
-      {showScheduleList && sortedSchedulePreview.length > 0 && (
+      {/* Aktuell erkannte GTA NRW RP Live-Streams */}
+      {showLiveList && autoStatus && autoStatus.availableStreams.length > 0 && (
         <div className="px-4 py-3 bg-slate-900/95 border-t border-slate-800 space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs font-bold text-amber-300">
-            <span className="inline-flex items-center gap-1.5">
-              <CalendarClock className="w-4 h-4" />
-              <span>Uhrzeitgesteuerte TV-Playlist (deutsche Zeit · automatischer Wechsel)</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+            <span className="font-semibold text-white">
+              Aktuell laufende GTA NRW RP Streams (automatischer Wechsel alle {config.rotationMinutes} Min oder bei Stream-Ende)
             </span>
-            <span className="text-[11px] text-slate-400 font-normal">
-              Standard sonst: {config.defaultTitle}
-            </span>
+            <span className="text-slate-400">Fallback bei 0 Streams: {fallbackTitle}</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {sortedSchedulePreview.map((slot) => {
-              const isActive = resolvedProgram.activeSlot?.id === slot.id;
+          <div className="divide-y divide-slate-800/80">
+            {autoStatus.availableStreams.map((item) => {
+              const isCurrent = activeNrwStream?.login === item.login;
               return (
                 <div
-                  key={slot.id}
-                  className={`rounded-lg border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
-                    isActive
-                      ? 'border-red-500 bg-red-950/40 text-white'
-                      : 'border-slate-800 bg-slate-950/80 text-slate-300'
-                  }`}
+                  key={item.login}
+                  className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
-                  <div className="min-w-0">
-                    <div className="font-bold truncate flex items-center gap-1.5">
-                      {isActive && (
-                        <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
-                      )}
-                      <span className="truncate">{slot.title}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {slot.startTime} – {slot.endTime} Uhr · {formatDaysSummary(slot.daysOfWeek)}
-                    </div>
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isCurrent ? 'bg-emerald-400' : 'bg-red-500/70'
+                      }`}
+                    />
+                    <span className="font-semibold text-white shrink-0">{item.displayName}</span>
+                    <span className="text-slate-400 truncate max-w-[440px]">{item.title}</span>
                   </div>
-                  {isActive && (
-                    <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold shrink-0">
-                      JETZT
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2 text-slate-400 font-mono tabular-nums shrink-0">
+                    <span>{item.viewersCount} Zuschauer</span>
+                    {isCurrent && (
+                      <span className="font-sans font-semibold text-emerald-400">Läuft gerade</span>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -765,338 +734,103 @@ export const LiveTvPlayer: React.FC<LiveTvPlayerProps> = ({
         </div>
       )}
 
-      {/* EXKLUSIVER INHABER-EDITOR (NUR FÜR WERNER PRINZ) */}
+      {/* Exklusiver Inhaber-Editor */}
       {canEdit && showEditor && (
         <form
-          onSubmit={(e) => void handleSave(e)}
-          className="p-4 sm:p-5 bg-slate-900 border-t border-amber-500/40 space-y-4 text-slate-100"
+          onSubmit={(e) => void handleSaveConfig(e)}
+          className="p-4 sm:p-5 bg-slate-900 border-t border-amber-500/40 space-y-4 text-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-sm font-bold text-amber-300">
-                Live-TV &amp; Uhrzeitgesteuerte Playlist bearbeiten (Nur Inhaber)
+                Wach-TV Einstellungen (nur Inhaber · Werner Prinz)
               </h3>
               <p className="text-[11px] text-slate-400">
-                Unterstützt ARD/ZDF/WDR HLS-Links (.m3u8), YouTube Live, Twitch, direkte MP4/WebM-Videos und HTTPS-Embeds.
+                Wach-TV spielt automatisch laufende GTA NRW RP Live-Streams ab, wechselt alle{' '}
+                {draftRotationMinutes} Minuten (oder sofort bei Stream-Ende) und schaltet auf n-tv um,
+                wenn kein GTA NRW RP Stream aktiv ist.
               </p>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer">
               <input
                 type="checkbox"
                 checked={draftEnabled}
                 onChange={(e) => setDraftEnabled(e.target.checked)}
-                className="rounded border-slate-600"
+                className="rounded border-slate-600 bg-slate-800 text-amber-500"
               />
-              <span>Live-TV Player aktiv</span>
+              <span>Wach-TV aktiv</span>
             </label>
           </div>
 
-          {/* Standard-Stream + 1-Klick-Sender-Vorlagen */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-white">
-                Standard-Sender / Haupt-Link (läuft immer, wenn kein Zeitplan-Slot aktiv ist)
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-slate-400 mr-1">Schnellwahl:</span>
-              {LIVE_TV_CHANNEL_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => {
-                    setDraftDefaultTitle(preset.label);
-                    setDraftDefaultUrl(preset.url);
-                  }}
-                  className={`px-2 py-1 rounded text-[11px] font-bold border transition-colors ${
-                    draftDefaultUrl === preset.url
-                      ? 'bg-amber-500 border-amber-400 text-slate-950'
-                      : 'bg-slate-900 border-slate-700 text-slate-200 hover:border-amber-400'
-                  }`}
-                >
-                  {preset.shortLabel}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-              <div className="sm:col-span-4 space-y-1">
-                <label className="block text-[11px] font-semibold text-slate-300">
-                  Kopfzeilen-Titel
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={draftBannerTitle}
-                  onChange={(e) => setDraftBannerTitle(e.target.value)}
-                  placeholder="BF & UKK Wach-TV · Live"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
-                />
-              </div>
-              <div className="sm:col-span-4 space-y-1">
-                <label className="block text-[11px] font-semibold text-slate-300">
-                  Sender- / Videoname
-                </label>
-                <input
-                  type="text"
-                  maxLength={100}
-                  value={draftDefaultTitle}
-                  onChange={(e) => setDraftDefaultTitle(e.target.value)}
-                  placeholder="z. B. ARD Das Erste HD"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
-                />
-              </div>
-              <div className="sm:col-span-4 space-y-1">
-                <label className="block text-[11px] font-semibold text-slate-300">
-                  Standard Stream- / Video-Link (HTTPS)
-                </label>
-                <input
-                  type="url"
-                  maxLength={500}
-                  value={draftDefaultUrl}
-                  onChange={(e) => setDraftDefaultUrl(e.target.value)}
-                  placeholder="https://... (.m3u8, YouTube, Twitch, MP4)"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white font-mono"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Uhrzeitgesteuerte Playlist */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draftScheduleEnabled}
-                  onChange={(e) => setDraftScheduleEnabled(e.target.checked)}
-                  className="rounded border-slate-600"
-                />
-                <CalendarClock className="w-4 h-4 text-amber-400" />
-                <span>Uhrzeitgesteuerte Playlist aktivieren (automatischer Senderwechsel)</span>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-5 space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-300">
+                Überschrift Wach-TV
               </label>
-
-              {draftSchedule.length < 48 && (
-                <button
-                  type="button"
-                  onClick={handleAddSlot}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Uhrzeit-Eintrag hinzufügen</span>
-                </button>
-              )}
+              <input
+                type="text"
+                maxLength={80}
+                value={draftBannerTitle}
+                onChange={(e) => setDraftBannerTitle(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+              />
             </div>
-
-            {draftSchedule.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
-                Noch keine uhrzeitgesteuerten Sendungen angelegt – klicke oben auf „Uhrzeit-Eintrag hinzufügen“.
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {draftSchedule.map((slot, idx) => (
-                  <div
-                    key={slot.id}
-                    className="rounded-lg border border-slate-800 bg-slate-900/90 p-3 space-y-2.5"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                      <div className="sm:col-span-4 space-y-1">
-                        <label className="block text-[10px] font-semibold text-slate-400">
-                          Titel / Sendung
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={100}
-                          value={slot.title}
-                          onChange={(e) =>
-                            setDraftSchedule((prev) =>
-                              prev.map((s, i) => (i === idx ? { ...s, title: e.target.value } : s))
-                            )
-                          }
-                          placeholder="z. B. Tagesschau (ARD)"
-                          className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 space-y-1">
-                        <label className="block text-[10px] font-semibold text-slate-400">
-                          Von (Uhrzeit)
-                        </label>
-                        <input
-                          type="time"
-                          required
-                          value={slot.startTime}
-                          onChange={(e) =>
-                            setDraftSchedule((prev) =>
-                              prev.map((s, i) =>
-                                i === idx ? { ...s, startTime: e.target.value } : s
-                              )
-                            )
-                          }
-                          className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white font-mono"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 space-y-1">
-                        <label className="block text-[10px] font-semibold text-slate-400">
-                          Bis (Uhrzeit)
-                        </label>
-                        <input
-                          type="time"
-                          required
-                          value={slot.endTime}
-                          onChange={(e) =>
-                            setDraftSchedule((prev) =>
-                              prev.map((s, i) =>
-                                i === idx ? { ...s, endTime: e.target.value } : s
-                              )
-                            )
-                          }
-                          className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white font-mono"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-3 space-y-1">
-                        <label className="block text-[10px] font-semibold text-slate-400">
-                          Schnell-Sender einfügen
-                        </label>
-                        <select
-                          value=""
-                          onChange={(e) => {
-                            const found = LIVE_TV_CHANNEL_PRESETS.find(
-                              (p) => p.id === e.target.value
-                            );
-                            if (!found) return;
-                            setDraftSchedule((prev) =>
-                              prev.map((s, i) =>
-                                i === idx ? { ...s, title: found.label, url: found.url } : s
-                              )
-                            );
-                          }}
-                          className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200"
-                        >
-                          <option value="">Sender wählen…</option>
-                          {LIVE_TV_CHANNEL_PRESETS.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="sm:col-span-1 flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraftSchedule((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          title="Eintrag löschen"
-                          aria-label="Sendung entfernen"
-                          className="p-1.5 rounded text-slate-400 hover:text-red-400 hover:bg-red-950/50"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-[10px] font-semibold text-slate-400">
-                        Stream- / Video-Link (HTTPS: ARD/ZDF .m3u8, YouTube Live, Twitch, MP4 …)
-                      </label>
-                      <input
-                        type="url"
-                        required
-                        maxLength={500}
-                        value={slot.url}
-                        onChange={(e) =>
-                          setDraftSchedule((prev) =>
-                            prev.map((s, i) => (i === idx ? { ...s, url: e.target.value } : s))
-                          )
-                        }
-                        placeholder="https://..."
-                        className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white font-mono"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-wrap items-center gap-1">
-                        {WEEKDAY_LABELS.map((wd) => {
-                          const active = slot.daysOfWeek.includes(wd.day);
-                          return (
-                            <button
-                              key={wd.day}
-                              type="button"
-                              onClick={() => toggleSlotDay(idx, wd.day)}
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors ${
-                                active
-                                  ? 'bg-indigo-600 border-indigo-500 text-white'
-                                  : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              {wd.short}
-                            </button>
-                          );
-                        })}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraftSchedule((prev) =>
-                              prev.map((s, i) =>
-                                i === idx ? { ...s, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] } : s
-                              )
-                            )
-                          }
-                          className="ml-1 text-[10px] text-amber-300 hover:underline"
-                        >
-                          Alle
-                        </button>
-                      </div>
-
-                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={slot.enabled}
-                          onChange={(e) =>
-                            setDraftSchedule((prev) =>
-                              prev.map((s, i) =>
-                                i === idx ? { ...s, enabled: e.target.checked } : s
-                              )
-                            )
-                          }
-                          className="rounded border-slate-600"
-                        />
-                        <span>Aktiv</span>
-                      </label>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className="md:col-span-3 space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-300">
+                Wechsel-Intervall (Minuten)
+              </label>
+              <input
+                type="number"
+                min={10}
+                max={180}
+                value={draftRotationMinutes}
+                onChange={(e) => setDraftRotationMinutes(Number(e.target.value) || 45)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white font-mono"
+              />
+            </div>
+            <div className="md:col-span-4 space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-300">
+                Fallback-Sender (wenn kein NRW RP live)
+              </label>
+              <input
+                type="text"
+                maxLength={80}
+                value={draftFallbackTitle}
+                onChange={(e) => setDraftFallbackTitle(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+              />
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-slate-300">
+              Fallback Stream-Link (Standard: n-tv Live)
+            </label>
+            <input
+              type="url"
+              required
+              maxLength={500}
+              value={draftFallbackUrl}
+              onChange={(e) => setDraftFallbackUrl(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
             <button
               type="button"
               onClick={() => setShowEditor(false)}
-              className="px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+              className="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
             >
               Abbrechen
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow disabled:opacity-60"
             >
-              {saving ? (
-                <span>Speichere…</span>
-              ) : (
-                <>
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Speichern &amp; Live schalten</span>
-                </>
-              )}
+              <Save className="w-3.5 h-3.5" />
+              <span>{saving ? 'Speichere…' : 'Speichern'}</span>
             </button>
           </div>
         </form>

@@ -10946,74 +10946,46 @@ async function startServer() {
   );
 
   // ============================================================
-  // Live-TV Player & Uhrzeitgesteuerte Playlist (Startseite nach Login)
+  // Wach-TV: Live GTA NRW RP Stream-Rotation (alle 45 Min / bei Stream-Ende) + n-tv Fallback
   // Ansehen: Alle angemeldeten Mitarbeiter
-  // Bearbeiten: Ausschließlich Inhaber (Werner Prinz, requireRpOwner)
+  // Steuerung / Einstellungen: Ausschließlich Inhaber (Werner Prinz, requireRpOwner)
   // ============================================================
 
-  const LIVE_TV_META_KEY = 'portal_live_tv_config_v1';
+  const LIVE_TV_META_KEY = 'portal_live_tv_nrwrp_v2';
+  const DEFAULT_NTV_FALLBACK_URL = 'https://dash4.antik.sk/live/test_ntv_tizen/playlist.m3u8';
+  const TWITCH_GQL_ENDPOINT = 'https://gql.twitch.tv/gql';
+  const TWITCH_PUBLIC_CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
+  const NRW_RP_MATCH_REGEX = /\bnrw[\s\-_.]*rp\b|nrwrp|\bgta[\s\-_.]*nrw\b|\[nrw[\s\-_.]*rp\]/i;
 
-  interface ServerLiveTvScheduleSlot {
+  interface ServerNrwRpLiveStream {
     id: string;
+    platform: 'twitch';
+    login: string;
+    displayName: string;
     title: string;
-    url: string;
-    startTime: string;
-    endTime: string;
-    daysOfWeek: number[];
-    enabled: boolean;
+    viewersCount: number;
+    streamUrl: string;
   }
 
   interface ServerLiveTvConfig {
     enabled: boolean;
     stationBannerTitle: string;
-    defaultTitle: string;
-    defaultUrl: string;
-    scheduleEnabled: boolean;
-    schedule: ServerLiveTvScheduleSlot[];
+    rotationMinutes: number;
+    fallbackTitle: string;
+    fallbackUrl: string;
     updatedAt: string;
     updatedBy: string;
   }
 
   const createDefaultLiveTvConfig = (): ServerLiveTvConfig => ({
     enabled: true,
-    stationBannerTitle: 'BF & UKK Wach-TV · Live',
-    defaultTitle: 'WDR Fernsehen HD (Köln)',
-    defaultUrl: 'https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/master.m3u8',
-    scheduleEnabled: true,
-    schedule: [
-      {
-        id: 'slot_zdf_heute',
-        title: 'ZDF heute (ZDF HD)',
-        url: 'https://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8',
-        startTime: '19:00',
-        endTime: '19:30',
-        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-        enabled: true,
-      },
-      {
-        id: 'slot_wdr_lokalzeit',
-        title: 'WDR Lokalzeit Köln (WDR HD)',
-        url: 'https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/master.m3u8',
-        startTime: '19:30',
-        endTime: '20:00',
-        daysOfWeek: [1, 2, 3, 4, 5, 6],
-        enabled: true,
-      },
-      {
-        id: 'slot_ard_tagesschau',
-        title: 'Tagesschau (ARD Das Erste HD)',
-        url: 'https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8',
-        startTime: '20:00',
-        endTime: '20:15',
-        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-        enabled: true,
-      },
-    ],
+    stationBannerTitle: 'BF & UKK Wach-TV · GTA NRW RP Live',
+    rotationMinutes: 45,
+    fallbackTitle: 'n-tv Live',
+    fallbackUrl: DEFAULT_NTV_FALLBACK_URL,
     updatedAt: new Date().toISOString(),
     updatedBy: 'Werner Prinz',
   });
-
-  const isValidLiveTvTime = (val: string): boolean => /^([01]\d|2[0-3]):([0-5]\d)$/.test(val);
 
   let liveTvWriteQueue: Promise<void> = Promise.resolve();
   const withLiveTvLock = async <T,>(fn: () => Promise<T>): Promise<T> => {
@@ -11038,63 +11010,29 @@ async function startServer() {
         const parsed = JSON.parse(raw) as Partial<ServerLiveTvConfig> | null;
         if (parsed && typeof parsed === 'object') {
           const defaults = createDefaultLiveTvConfig();
-          const defaultUrl =
-            typeof parsed.defaultUrl === 'string' &&
-            (parsed.defaultUrl.trim() === '' || isSafeExternalClipUrl(parsed.defaultUrl))
-              ? parsed.defaultUrl.trim()
-              : defaults.defaultUrl;
-          const schedule: ServerLiveTvScheduleSlot[] = Array.isArray(parsed.schedule)
-            ? parsed.schedule
-                .filter(
-                  (s): s is ServerLiveTvScheduleSlot =>
-                    Boolean(
-                      s &&
-                        typeof s.url === 'string' &&
-                        isSafeExternalClipUrl(s.url) &&
-                        typeof s.startTime === 'string' &&
-                        isValidLiveTvTime(s.startTime) &&
-                        typeof s.endTime === 'string' &&
-                        isValidLiveTvTime(s.endTime)
-                    )
-                )
-                .slice(0, 48)
-                .map((s, idx) => ({
-                  id:
-                    typeof s.id === 'string' && s.id.trim()
-                      ? s.id.trim().slice(0, 48)
-                      : `slot_${idx + 1}`,
-                  title:
-                    typeof s.title === 'string' && s.title.trim()
-                      ? s.title.trim().slice(0, 100)
-                      : `Sendung ${idx + 1}`,
-                  url: s.url.trim(),
-                  startTime: s.startTime.trim(),
-                  endTime: s.endTime.trim(),
-                  daysOfWeek: Array.isArray(s.daysOfWeek)
-                    ? Array.from(
-                        new Set(
-                          s.daysOfWeek.filter(
-                            (d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6
-                          )
-                        )
-                      ).sort((a, b) => a - b)
-                    : [0, 1, 2, 3, 4, 5, 6],
-                  enabled: s.enabled !== false,
-                }))
-            : defaults.schedule;
+          const fallbackUrl =
+            typeof parsed.fallbackUrl === 'string' && isSafeExternalClipUrl(parsed.fallbackUrl)
+              ? parsed.fallbackUrl.trim()
+              : defaults.fallbackUrl;
+          const rotationMinutes =
+            typeof parsed.rotationMinutes === 'number' &&
+            Number.isFinite(parsed.rotationMinutes) &&
+            parsed.rotationMinutes >= 10 &&
+            parsed.rotationMinutes <= 180
+              ? Math.round(parsed.rotationMinutes)
+              : 45;
           return {
             enabled: parsed.enabled !== false,
             stationBannerTitle:
               typeof parsed.stationBannerTitle === 'string' && parsed.stationBannerTitle.trim()
                 ? parsed.stationBannerTitle.trim().slice(0, 80)
                 : defaults.stationBannerTitle,
-            defaultTitle:
-              typeof parsed.defaultTitle === 'string' && parsed.defaultTitle.trim()
-                ? parsed.defaultTitle.trim().slice(0, 100)
-                : defaults.defaultTitle,
-            defaultUrl,
-            scheduleEnabled: parsed.scheduleEnabled !== false,
-            schedule,
+            rotationMinutes,
+            fallbackTitle:
+              typeof parsed.fallbackTitle === 'string' && parsed.fallbackTitle.trim()
+                ? parsed.fallbackTitle.trim().slice(0, 80)
+                : defaults.fallbackTitle,
+            fallbackUrl,
             updatedAt:
               typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
             updatedBy:
@@ -11112,18 +11050,278 @@ async function startServer() {
     return initial;
   };
 
+  // Live-Erkennung laufender GTA NRW RP Streams auf Twitch (ausschließlich fest erlaubter Host)
+  let nrwRpCacheStreams: ServerNrwRpLiveStream[] = [];
+  let nrwRpCacheFetchedAt = 0;
+  let nrwRpInflightPromise: Promise<ServerNrwRpLiveStream[]> | null = null;
+  const NRW_RP_CACHE_TTL_MS = 45 * 1000;
+
+  const queryTwitchGtaTag = async (
+    tagName: string,
+    limit: number,
+    requireTitleOrTagRegex: boolean
+  ): Promise<ServerNrwRpLiveStream[]> => {
+    try {
+      const gqlQuery = `query($tag: String!, $first: Int!) {
+        game(name: "Grand Theft Auto V") {
+          streams(first: $first, options: { freeformTags: [$tag] }) {
+            edges {
+              node {
+                id
+                title
+                viewersCount
+                broadcaster {
+                  login
+                  displayName
+                }
+                freeformTags {
+                  name
+                }
+              }
+            }
+          }
+        }
+      }`;
+      const res = await fetch(TWITCH_GQL_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Client-ID': TWITCH_PUBLIC_CLIENT_ID,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          query: gqlQuery,
+          variables: { tag: tagName, first: limit },
+        }),
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!res.ok) return [];
+      const payload = (await res.json()) as {
+        data?: {
+          game?: {
+            streams?: {
+              edges?: Array<{
+                node?: {
+                  id?: string;
+                  title?: string;
+                  viewersCount?: number;
+                  broadcaster?: { login?: string; displayName?: string };
+                  freeformTags?: Array<{ name?: string }>;
+                };
+              }>;
+            };
+          };
+        };
+      };
+      const edges = payload?.data?.game?.streams?.edges || [];
+      const results: ServerNrwRpLiveStream[] = [];
+
+      for (const edge of edges) {
+        const node = edge?.node;
+        const login = String(node?.broadcaster?.login || '').trim().toLowerCase();
+        if (!login || !/^[a-z0-9_]{2,32}$/.test(login)) continue;
+
+        const displayName = String(node?.broadcaster?.displayName || login).trim().slice(0, 60);
+        const title = String(node?.title || '').trim().slice(0, 140);
+        const tagText = Array.isArray(node?.freeformTags)
+          ? node!.freeformTags!.map((t) => String(t?.name || '')).join(' ')
+          : '';
+        const combined = `${title} ${displayName} ${tagText}`;
+
+        if (requireTitleOrTagRegex && !NRW_RP_MATCH_REGEX.test(combined)) {
+          continue;
+        }
+
+        results.push({
+          id: String(node?.id || login).slice(0, 64),
+          platform: 'twitch',
+          login,
+          displayName,
+          title: title || `GTA NRW RP Live · ${displayName}`,
+          viewersCount:
+            typeof node?.viewersCount === 'number' && Number.isFinite(node.viewersCount)
+              ? Math.max(0, Math.round(node.viewersCount))
+              : 0,
+          streamUrl: `https://www.twitch.tv/${login}`,
+        });
+      }
+      return results;
+    } catch {
+      return [];
+    }
+  };
+
+  const fetchLiveNrwRpStreams = async (forceRefresh = false): Promise<ServerNrwRpLiveStream[]> => {
+    const now = Date.now();
+    if (!forceRefresh && now - nrwRpCacheFetchedAt < NRW_RP_CACHE_TTL_MS) {
+      return nrwRpCacheStreams;
+    }
+    if (!forceRefresh && nrwRpInflightPromise) {
+      return nrwRpInflightPromise;
+    }
+
+    const runner = (async () => {
+      const batches = await Promise.all([
+        queryTwitchGtaTag('NRWRP', 50, false),
+        queryTwitchGtaTag('NRW-RP', 50, false),
+        queryTwitchGtaTag('NRW', 50, true),
+        queryTwitchGtaTag('Deutsch', 100, true),
+      ]);
+      const byLogin = new Map<string, ServerNrwRpLiveStream>();
+      for (const batch of batches) {
+        for (const item of batch) {
+          const prev = byLogin.get(item.login);
+          if (!prev || item.viewersCount > prev.viewersCount) {
+            byLogin.set(item.login, item);
+          }
+        }
+      }
+      const list = Array.from(byLogin.values()).sort(
+        (a, b) => b.viewersCount - a.viewersCount || a.login.localeCompare(b.login)
+      );
+      nrwRpCacheStreams = list;
+      nrwRpCacheFetchedAt = Date.now();
+      return list;
+    })();
+
+    nrwRpInflightPromise = runner;
+    try {
+      return await runner;
+    } finally {
+      if (nrwRpInflightPromise === runner) {
+        nrwRpInflightPromise = null;
+      }
+    }
+  };
+
+  const nrwRpRotationState: {
+    activeLogin: string | null;
+    activeStreamId: string | null;
+    startedAtMs: number;
+    recentLogins: string[];
+  } = {
+    activeLogin: null,
+    activeStreamId: null,
+    startedAtMs: 0,
+    recentLogins: [],
+  };
+
+  const resolveNrwRpAutoStatus = async (
+    config: ServerLiveTvConfig,
+    options?: { forceNext?: boolean; forceRefresh?: boolean }
+  ) => {
+    const liveStreams = await fetchLiveNrwRpStreams(
+      Boolean(options?.forceRefresh || options?.forceNext)
+    );
+    const now = Date.now();
+    const rotationMs = Math.max(10, config.rotationMinutes || 45) * 60 * 1000;
+
+    if (liveStreams.length === 0) {
+      const wasActive = Boolean(nrwRpRotationState.activeLogin);
+      nrwRpRotationState.activeLogin = null;
+      nrwRpRotationState.activeStreamId = null;
+      nrwRpRotationState.startedAtMs = now;
+      if (wasActive) {
+        broadcastEvent({ type: 'live_tv:updated' });
+      }
+      return {
+        mode: 'ntv_fallback' as const,
+        rotationMinutes: config.rotationMinutes,
+        activeStream: null,
+        startedAtMs: now,
+        nextRotationAtMs: now + 60 * 1000,
+        availableStreams: [],
+        fallbackTitle: config.fallbackTitle,
+        fallbackUrl: config.fallbackUrl,
+        checkedAt: new Date(now).toISOString(),
+      };
+    }
+
+    const currentLive = nrwRpRotationState.activeLogin
+      ? liveStreams.find((s) => s.login === nrwRpRotationState.activeLogin) || null
+      : null;
+
+    const streamEnded =
+      !currentLive ||
+      (nrwRpRotationState.activeStreamId !== null &&
+        currentLive.id !== nrwRpRotationState.activeStreamId);
+    const rotationDue =
+      nrwRpRotationState.startedAtMs > 0 && now - nrwRpRotationState.startedAtMs >= rotationMs;
+
+    let chosen = currentLive;
+
+    if (!chosen || streamEnded || rotationDue || options?.forceNext) {
+      const previousLogin = nrwRpRotationState.activeLogin;
+      const otherStreams = liveStreams.filter((s) => s.login !== previousLogin);
+      let candidates = otherStreams.filter(
+        (s) => !nrwRpRotationState.recentLogins.includes(s.login)
+      );
+      if (candidates.length === 0) {
+        nrwRpRotationState.recentLogins = previousLogin ? [previousLogin] : [];
+        candidates = otherStreams.length > 0 ? otherStreams : liveStreams;
+      }
+      chosen = candidates[0] || liveStreams[0];
+
+      const switchedStream = chosen.login !== previousLogin || streamEnded;
+      nrwRpRotationState.activeLogin = chosen.login;
+      nrwRpRotationState.activeStreamId = chosen.id;
+      nrwRpRotationState.startedAtMs = now;
+      if (!nrwRpRotationState.recentLogins.includes(chosen.login)) {
+        nrwRpRotationState.recentLogins.push(chosen.login);
+        if (nrwRpRotationState.recentLogins.length > 30) {
+          nrwRpRotationState.recentLogins.shift();
+        }
+      }
+      if (switchedStream && (options?.forceNext || previousLogin !== null)) {
+        broadcastEvent({ type: 'live_tv:updated' });
+      }
+    }
+
+    return {
+      mode: 'nrw_rp' as const,
+      rotationMinutes: config.rotationMinutes,
+      activeStream: chosen,
+      startedAtMs: nrwRpRotationState.startedAtMs,
+      nextRotationAtMs: nrwRpRotationState.startedAtMs + rotationMs,
+      availableStreams: liveStreams.slice(0, 12),
+      fallbackTitle: config.fallbackTitle,
+      fallbackUrl: config.fallbackUrl,
+      checkedAt: new Date(now).toISOString(),
+    };
+  };
+
   app.get('/api/live-tv', requireRpAuth, async (req: AuthedRequest, res: Response) => {
     try {
       const liveTv = await loadLiveTvConfig();
+      const forceRefresh = req.query.refresh === '1';
+      const autoStatus = await resolveNrwRpAutoStatus(liveTv, { forceRefresh });
       const canEdit = Boolean(
         req.rpUser && !req.rpUser.isTemporary && isOwnerRole(req.rpUser.role)
       );
-      res.json({ liveTv, canEdit });
+      res.json({ liveTv, autoStatus, canEdit });
     } catch (error) {
       console.error('Live-TV load error:', error);
-      res.status(500).json({ error: 'Live-TV Einstellungen konnten nicht geladen werden.' });
+      res.status(500).json({ error: 'Wach-TV konnte nicht geladen werden.' });
     }
   });
+
+  app.post(
+    '/api/live-tv/next',
+    requireRpAuth,
+    requireRpOwner,
+    async (_req: AuthedRequest, res: Response) => {
+      try {
+        const liveTv = await loadLiveTvConfig();
+        const autoStatus = await resolveNrwRpAutoStatus(liveTv, {
+          forceNext: true,
+          forceRefresh: true,
+        });
+        res.json({ ok: true, liveTv, autoStatus, canEdit: true });
+      } catch (error) {
+        console.error('Live-TV next stream error:', error);
+        res.status(500).json({ error: 'Stream-Wechsel fehlgeschlagen.' });
+      }
+    }
+  );
 
   app.put(
     '/api/live-tv',
@@ -11144,73 +11342,26 @@ async function startServer() {
           }
           if (typeof body.stationBannerTitle === 'string') {
             const t = body.stationBannerTitle.trim().slice(0, 80);
-            next.stationBannerTitle = t || 'BF & UKK Wach-TV · Live';
+            next.stationBannerTitle = t || 'BF & UKK Wach-TV · GTA NRW RP Live';
           }
-          if (typeof body.defaultTitle === 'string') {
-            next.defaultTitle = body.defaultTitle.trim().slice(0, 100) || 'Live-TV Stream';
-          }
-          if (typeof body.defaultUrl === 'string') {
-            const urlTrimmed = body.defaultUrl.trim().slice(0, 500);
-            if (urlTrimmed && !isSafeExternalClipUrl(urlTrimmed)) {
-              validationError =
-                'Bitte gib für den Standard-Stream einen gültigen HTTPS-Link ein (z. B. ARD/ZDF .m3u8, YouTube, Twitch oder MP4).';
+          if (typeof body.rotationMinutes === 'number' && Number.isFinite(body.rotationMinutes)) {
+            const mins = Math.round(body.rotationMinutes);
+            if (mins < 10 || mins > 180) {
+              validationError = 'Das Wechsel-Intervall muss zwischen 10 und 180 Minuten liegen.';
               return current;
             }
-            next.defaultUrl = urlTrimmed;
+            next.rotationMinutes = mins;
           }
-          if (typeof body.scheduleEnabled === 'boolean') {
-            next.scheduleEnabled = body.scheduleEnabled;
+          if (typeof body.fallbackTitle === 'string') {
+            next.fallbackTitle = body.fallbackTitle.trim().slice(0, 80) || 'n-tv Live';
           }
-          if (Array.isArray(body.schedule)) {
-            const cleanedSlots: ServerLiveTvScheduleSlot[] = [];
-            for (let i = 0; i < Math.min(body.schedule.length, 48); i++) {
-              const rawSlot = (body.schedule[i] || {}) as Record<string, unknown>;
-              const title =
-                typeof rawSlot.title === 'string' && rawSlot.title.trim()
-                  ? rawSlot.title.trim().slice(0, 100)
-                  : `Sendung ${i + 1}`;
-              const url = typeof rawSlot.url === 'string' ? rawSlot.url.trim().slice(0, 500) : '';
-              const startTime =
-                typeof rawSlot.startTime === 'string' ? rawSlot.startTime.trim() : '';
-              const endTime = typeof rawSlot.endTime === 'string' ? rawSlot.endTime.trim() : '';
-
-              if (!url || !isSafeExternalClipUrl(url)) {
-                validationError = `Eintrag „${title}“: Bitte gib einen gültigen HTTPS-Stream-Link an.`;
-                return current;
-              }
-              if (!isValidLiveTvTime(startTime) || !isValidLiveTvTime(endTime)) {
-                validationError = `Eintrag „${title}“: Bitte gib gültige Uhrzeiten im Format HH:MM an.`;
-                return current;
-              }
-              if (startTime === endTime) {
-                validationError = `Eintrag „${title}“: Start- und Endzeit dürfen nicht identisch sein.`;
-                return current;
-              }
-              const daysOfWeek = Array.isArray(rawSlot.daysOfWeek)
-                ? Array.from(
-                    new Set(
-                      rawSlot.daysOfWeek.filter(
-                        (d): d is number =>
-                          typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6
-                      )
-                    )
-                  ).sort((a, b) => a - b)
-                : [0, 1, 2, 3, 4, 5, 6];
-
-              cleanedSlots.push({
-                id:
-                  typeof rawSlot.id === 'string' && rawSlot.id.trim()
-                    ? rawSlot.id.trim().slice(0, 48)
-                    : `slot_${Date.now()}_${i}`,
-                title,
-                url,
-                startTime,
-                endTime,
-                daysOfWeek: daysOfWeek.length > 0 ? daysOfWeek : [0, 1, 2, 3, 4, 5, 6],
-                enabled: rawSlot.enabled !== false,
-              });
+          if (typeof body.fallbackUrl === 'string') {
+            const urlTrimmed = body.fallbackUrl.trim().slice(0, 500);
+            if (!urlTrimmed || !isSafeExternalClipUrl(urlTrimmed)) {
+              validationError = 'Bitte gib für den Fallback-Sender (n-tv) einen gültigen HTTPS-Link ein.';
+              return current;
             }
-            next.schedule = cleanedSlots;
+            next.fallbackUrl = urlTrimmed;
           }
 
           next.updatedAt = new Date().toISOString();
@@ -11225,10 +11376,11 @@ async function startServer() {
           res.status(400).json({ error: validationError });
           return;
         }
-        res.json({ ok: true, liveTv, canEdit: true });
+        const autoStatus = await resolveNrwRpAutoStatus(liveTv, { forceRefresh: false });
+        res.json({ ok: true, liveTv, autoStatus, canEdit: true });
       } catch (error) {
         console.error('Live-TV save error:', error);
-        res.status(500).json({ error: 'Live-TV Einstellungen konnten nicht gespeichert werden.' });
+        res.status(500).json({ error: 'Wach-TV Einstellungen konnten nicht gespeichert werden.' });
       }
     }
   );
