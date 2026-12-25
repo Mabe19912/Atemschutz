@@ -9627,6 +9627,1131 @@ async function startServer() {
   });
 
   // ============================================================
+  // Community-Gewinnspiel (BF Köln & UKK Köln · 3 Monate Discord Nitro)
+  // Voraussetzungen: 1 weiteren BF/UKK-Mitarbeiter einladen + witzigsten Clip 2026 hochladen
+  // Lesen & Teilnehmen: Alle angemeldeten Mitarbeiter (keine Bewerber-Temp-Konten)
+  // Verwalten & Auslosen: Inhaber, Superadmin & Admin (serverseitiges crypto.randomInt)
+  // ============================================================
+
+  const RAFFLE_META_KEY = 'community_raffle_state_v3';
+  const RAFFLE_PREV_META_KEY = 'community_raffle_state_v2';
+  const RAFFLE_CLIPS_DIR = path.resolve(ROOT_DIR, 'server-uploads', 'raffle-clips');
+  const MAX_RAFFLE_CLIP_BYTES = 20 * 1024 * 1024; // 20 MB
+
+  interface ServerRafflePrize {
+    id: string;
+    rank: number;
+    label: string;
+    valueEur: number;
+    description: string;
+    imageUrl?: string;
+    productUrl?: string;
+    highlights?: string[];
+  }
+
+  interface ServerRaffleInvite {
+    inviterUserId: string;
+    inviterName: string;
+    invitedUserId: string;
+    invitedName: string;
+    invitedOrg: 'bf' | 'ukk';
+    claimedAt: string;
+  }
+
+  interface ServerRaffleEntry {
+    userId: string;
+    rpName: string;
+    rank: string;
+    org: 'bf' | 'ukk';
+    answer: string;
+    clipKind: 'none' | 'upload' | 'link';
+    clipTitle: string;
+    clipUrl: string;
+    clipFilename?: string;
+    clipMime?: string;
+    clipSizeBytes?: number;
+    likedByUserIds: string[];
+    enteredAt: string;
+  }
+
+  interface ServerRaffleWinner {
+    prizeId: string;
+    rank: number;
+    prizeLabel: string;
+    valueEur: number;
+    userId: string;
+    rpName: string;
+    userRank: string;
+    org: 'bf' | 'ukk';
+    answer: string;
+    clipTitle?: string;
+    invitedCount?: number;
+    drawnAt: string;
+  }
+
+  interface ServerRaffleState {
+    id: string;
+    title: string;
+    subtitle: string;
+    description: string;
+    questionPrompt: string;
+    budgetEur: number;
+    status: 'open' | 'closed' | 'drawn';
+    endsAtLabel: string;
+    requireInvite: boolean;
+    requireClip: boolean;
+    prizes: ServerRafflePrize[];
+    entries: ServerRaffleEntry[];
+    invites: ServerRaffleInvite[];
+    winners: ServerRaffleWinner[];
+    drawnAt?: string;
+    drawnBy?: string;
+    updatedAt: string;
+  }
+
+  const isSafeExternalClipUrl = (rawUrl: string): boolean => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed.length > 500) return false;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:') return false;
+      const host = parsed.hostname.toLowerCase();
+      if (
+        !host ||
+        host === 'localhost' ||
+        host === '::1' ||
+        host.endsWith('.local') ||
+        host.endsWith('.internal') ||
+        /^127\./.test(host) ||
+        /^10\./.test(host) ||
+        /^192\.168\./.test(host) ||
+        /^169\.254\./.test(host) ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+        /^0\./.test(host)
+      ) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const detectVideoMagic = (
+    buf: Buffer
+  ): { ext: 'mp4' | 'webm'; mime: 'video/mp4' | 'video/webm' } | null => {
+    if (buf.length < 16) return null;
+    // WebM / Matroska EBML header: 1A 45 DF A3
+    if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+      return { ext: 'webm', mime: 'video/webm' };
+    }
+    // ISO Base Media File Format (MP4 / MOV): 'ftyp' at byte offset 4..7
+    if (
+      buf[4] === 0x66 &&
+      buf[5] === 0x74 &&
+      buf[6] === 0x79 &&
+      buf[7] === 0x70
+    ) {
+      return { ext: 'mp4', mime: 'video/mp4' };
+    }
+    return null;
+  };
+
+  const deleteRaffleClipFileSafe = (filename?: string) => {
+    if (!filename || !/^clip_[a-f0-9]{24}\.(mp4|webm)$/.test(filename)) return;
+    const resolved = path.resolve(RAFFLE_CLIPS_DIR, filename);
+    if (!resolved.startsWith(RAFFLE_CLIPS_DIR + path.sep)) return;
+    void fs.unlink(resolved).catch(() => undefined);
+  };
+
+  const isSafePrizeImageUrl = (rawUrl: string): boolean => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed.length > 500) return false;
+    if (trimmed.startsWith('/assets/') && !trimmed.includes('..')) return true;
+    return isSafeExternalClipUrl(trimmed);
+  };
+
+  // Strikte Zugriffsprüfung: Nur der Inhaber (Werner Prinz, role === 'owner') darf eingereichte Clips aller Teilnehmer sehen
+  const isRaffleClipOwner = (viewer: AuthedRequest['rpUser']): boolean =>
+    Boolean(viewer && !viewer.isTemporary && isOwnerRole(viewer.role));
+
+  const sanitizeRaffleForViewer = (
+    state: ServerRaffleState,
+    viewer: AuthedRequest['rpUser']
+  ): ServerRaffleState & { viewerCanSeeClips: boolean } => {
+    const canSeeAllClips = isRaffleClipOwner(viewer);
+    if (canSeeAllClips) {
+      return { ...state, viewerCanSeeClips: true };
+    }
+    const viewerId = viewer?.id || '';
+    return {
+      ...state,
+      viewerCanSeeClips: false,
+      entries: state.entries.map((entry) => {
+        if (entry.userId === viewerId) {
+          return { ...entry, likedByUserIds: [] };
+        }
+        return {
+          userId: entry.userId,
+          rpName: entry.rpName,
+          rank: entry.rank,
+          org: entry.org,
+          answer: '',
+          clipKind: entry.clipKind,
+          clipTitle: '',
+          clipUrl: '',
+          likedByUserIds: [],
+          enteredAt: entry.enteredAt,
+        };
+      }),
+      winners: state.winners.map((w) =>
+        w.userId === viewerId
+          ? w
+          : {
+              ...w,
+              answer: '',
+              clipTitle: undefined,
+            }
+      ),
+    };
+  };
+
+  const createDefaultRaffleState = (): ServerRaffleState => ({
+    id: 'raffle_nitro_elw1_2026',
+    title: 'Gewinnspiel 2026: 3 Monate Nitro & FiveM ELW1!',
+    subtitle: 'BF Köln & UKK Köln · 1 Kollegen einladen & Clip-Link 2026 einsenden',
+    description:
+      'Wir pushen gemeinsam unser BF- & UKK-Portal! Werner Prinz verlost 2 starke Preise: 1. Platz: 3 Monate Discord Nitro · 2. Platz: das FiveM Einsatzleitfahrzeug Benefactor Tourer ELW1 LBX3 L2H2 (ELS) von Lenand®. So bist du im Lostopf: (1) Lade mindestens einen weiteren Kollegen von BF Köln oder UKK Köln über deinen persönlichen Link ein und (2) sende deinen witzigsten Clip aus 2026 als Link ein (z. B. Medal.tv, YouTube, Streamable). Alle Clips sind privat – nur Werner Prinz (Inhaber) kann sie sehen!',
+    questionPrompt: 'Kurzer Titel / Hinweis zu deinem Clip 2026:',
+    budgetEur: 35,
+    status: 'open',
+    endsAtLabel: '31.12.2026 · 20:00 Uhr',
+    requireInvite: true,
+    requireClip: true,
+    prizes: [
+      {
+        id: 'prize_1',
+        rank: 1,
+        label: '3 Monate Discord Nitro',
+        valueEur: 25,
+        description:
+          'Hauptgewinn · 3 Monate Discord Nitro geschenkt von Werner Prinz (inkl. Boosts & HD-Streaming)',
+        highlights: ['3 Monate Vollversion', 'Direktübergabe durch Werner Prinz'],
+      },
+      {
+        id: 'prize_2',
+        rank: 2,
+        label: 'FiveM Fahrzeug: Benefactor Tourer ELW1 LBX3 L2H2 (ELS)',
+        valueEur: 10,
+        description:
+          'Offizielles Lenand® FiveM Einsatzleitfahrzeug (ELW 1) – sofortige Übertragung über CFX Keymaster',
+        imageUrl: '/assets/aistudio/Screenshot_2026-12-25_114736_d8afd72b.png',
+        productUrl: 'https://tebex.lenand.com/products/7499595/',
+        highlights: [
+          'FiveM ToS-konform · CFX Asset Escrow (Keymaster)',
+          'ELS-Sondersignal inkl. rotem Einsatzleit-Blitzer',
+          'Ausfahrbare Markise / Unterstand (Extra 10) & 4 Sitzplätze',
+          'Freigeschaltete .ytd-Datei für eigene BF-/UKK-Skins',
+        ],
+      },
+    ],
+    entries: [],
+    invites: [],
+    winners: [],
+    updatedAt: new Date().toISOString(),
+  });
+
+  let raffleWriteQueue: Promise<void> = Promise.resolve();
+  const withRaffleLock = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const prev = raffleWriteQueue;
+    let release!: () => void;
+    raffleWriteQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
+  const loadRaffleState = async (): Promise<ServerRaffleState> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(RAFFLE_META_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<ServerRaffleState> | null;
+        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.prizes)) {
+          const defaults = createDefaultRaffleState();
+          const status =
+            parsed.status === 'open' || parsed.status === 'closed' || parsed.status === 'drawn'
+              ? parsed.status
+              : 'open';
+          const prizes: ServerRafflePrize[] = parsed.prizes
+            .filter((p): p is ServerRafflePrize => Boolean(p && typeof p.label === 'string'))
+            .slice(0, 10)
+            .map((p, i) => ({
+              id:
+                typeof p.id === 'string' && p.id.trim()
+                  ? p.id.trim().slice(0, 40)
+                  : `prize_${i + 1}`,
+              rank: i + 1,
+              label: p.label.trim().slice(0, 100),
+              valueEur:
+                typeof p.valueEur === 'number' && Number.isFinite(p.valueEur) && p.valueEur >= 0
+                  ? Math.min(10000, Math.round(p.valueEur * 100) / 100)
+                  : 0,
+              description:
+                typeof p.description === 'string' ? p.description.trim().slice(0, 220) : '',
+              ...(typeof p.imageUrl === 'string' && isSafePrizeImageUrl(p.imageUrl)
+                ? { imageUrl: p.imageUrl.trim() }
+                : {}),
+              ...(typeof p.productUrl === 'string' && isSafeExternalClipUrl(p.productUrl)
+                ? { productUrl: p.productUrl.trim() }
+                : {}),
+              ...(Array.isArray(p.highlights)
+                ? {
+                    highlights: p.highlights
+                      .filter((h): h is string => typeof h === 'string' && h.trim().length > 0)
+                      .slice(0, 6)
+                      .map((h) => h.trim().slice(0, 120)),
+                  }
+                : {}),
+            }));
+          const entries: ServerRaffleEntry[] = Array.isArray(parsed.entries)
+            ? parsed.entries
+                .filter(
+                  (e): e is ServerRaffleEntry =>
+                    Boolean(e && typeof e.userId === 'string' && typeof e.rpName === 'string')
+                )
+                .map((e) => {
+                  const clipKind =
+                    e.clipKind === 'upload' || e.clipKind === 'link' ? e.clipKind : 'none';
+                  return {
+                    userId: e.userId,
+                    rpName: e.rpName.slice(0, 80),
+                    rank: typeof e.rank === 'string' ? e.rank.slice(0, 80) : '',
+                    org: e.org === 'ukk' ? 'ukk' : 'bf',
+                    answer: typeof e.answer === 'string' ? e.answer.slice(0, 240) : '',
+                    clipKind,
+                    clipTitle: typeof e.clipTitle === 'string' ? e.clipTitle.slice(0, 120) : '',
+                    clipUrl: typeof e.clipUrl === 'string' ? e.clipUrl.slice(0, 500) : '',
+                    ...(typeof e.clipFilename === 'string' && e.clipFilename
+                      ? { clipFilename: e.clipFilename }
+                      : {}),
+                    ...(typeof e.clipMime === 'string' && e.clipMime ? { clipMime: e.clipMime } : {}),
+                    ...(typeof e.clipSizeBytes === 'number' && Number.isFinite(e.clipSizeBytes)
+                      ? { clipSizeBytes: e.clipSizeBytes }
+                      : {}),
+                    likedByUserIds: Array.isArray(e.likedByUserIds)
+                      ? e.likedByUserIds.filter((id): id is string => typeof id === 'string')
+                      : [],
+                    enteredAt:
+                      typeof e.enteredAt === 'string' ? e.enteredAt : new Date().toISOString(),
+                  };
+                })
+            : [];
+          const invites: ServerRaffleInvite[] = Array.isArray(parsed.invites)
+            ? parsed.invites
+                .filter(
+                  (inv): inv is ServerRaffleInvite =>
+                    Boolean(
+                      inv &&
+                        typeof inv.inviterUserId === 'string' &&
+                        typeof inv.invitedUserId === 'string'
+                    )
+                )
+                .map((inv) => ({
+                  inviterUserId: inv.inviterUserId,
+                  inviterName: typeof inv.inviterName === 'string' ? inv.inviterName.slice(0, 80) : '',
+                  invitedUserId: inv.invitedUserId,
+                  invitedName: typeof inv.invitedName === 'string' ? inv.invitedName.slice(0, 80) : '',
+                  invitedOrg: inv.invitedOrg === 'ukk' ? 'ukk' : 'bf',
+                  claimedAt:
+                    typeof inv.claimedAt === 'string' ? inv.claimedAt : new Date().toISOString(),
+                }))
+            : [];
+          const winners: ServerRaffleWinner[] = Array.isArray(parsed.winners)
+            ? parsed.winners.filter(
+                (w): w is ServerRaffleWinner =>
+                  Boolean(w && typeof w.userId === 'string' && typeof w.rpName === 'string')
+              )
+            : [];
+          return {
+            id: typeof parsed.id === 'string' && parsed.id ? parsed.id : defaults.id,
+            title:
+              typeof parsed.title === 'string' && parsed.title.trim()
+                ? parsed.title.trim().slice(0, 120)
+                : defaults.title,
+            subtitle:
+              typeof parsed.subtitle === 'string'
+                ? parsed.subtitle.trim().slice(0, 160)
+                : defaults.subtitle,
+            description:
+              typeof parsed.description === 'string'
+                ? parsed.description.trim().slice(0, 800)
+                : defaults.description,
+            questionPrompt:
+              typeof parsed.questionPrompt === 'string'
+                ? parsed.questionPrompt.trim().slice(0, 240)
+                : defaults.questionPrompt,
+            budgetEur:
+              typeof parsed.budgetEur === 'number' &&
+              Number.isFinite(parsed.budgetEur) &&
+              parsed.budgetEur >= 0
+                ? Math.min(10000, Math.round(parsed.budgetEur * 100) / 100)
+                : defaults.budgetEur,
+            status,
+            endsAtLabel:
+              typeof parsed.endsAtLabel === 'string'
+                ? parsed.endsAtLabel.trim().slice(0, 80)
+                : defaults.endsAtLabel,
+            requireInvite: parsed.requireInvite !== false,
+            requireClip: parsed.requireClip !== false,
+            prizes: prizes.length > 0 ? prizes : defaults.prizes,
+            entries,
+            invites,
+            winners,
+            ...(typeof parsed.drawnAt === 'string' ? { drawnAt: parsed.drawnAt } : {}),
+            ...(typeof parsed.drawnBy === 'string' ? { drawnBy: parsed.drawnBy } : {}),
+            updatedAt:
+              typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+          };
+        }
+      } catch {
+        // fall through to default state
+      }
+    }
+    const initial = createDefaultRaffleState();
+    // Bestehende Einträge & Einladungen aus v2 nahtlos übernehmen, falls vorhanden
+    const prevRaw = await store.getMeta(RAFFLE_PREV_META_KEY);
+    if (prevRaw) {
+      try {
+        const prevParsed = JSON.parse(prevRaw) as Partial<ServerRaffleState> | null;
+        if (prevParsed && Array.isArray(prevParsed.entries)) {
+          initial.entries = prevParsed.entries
+            .filter(
+              (e): e is ServerRaffleEntry =>
+                Boolean(e && typeof e.userId === 'string' && typeof e.rpName === 'string')
+            )
+            .map((e) => ({
+              userId: e.userId,
+              rpName: e.rpName.slice(0, 80),
+              rank: typeof e.rank === 'string' ? e.rank.slice(0, 80) : '',
+              org: e.org === 'ukk' ? 'ukk' : 'bf',
+              answer: typeof e.answer === 'string' ? e.answer.slice(0, 240) : '',
+              clipKind: e.clipKind === 'upload' || e.clipKind === 'link' ? e.clipKind : 'none',
+              clipTitle: typeof e.clipTitle === 'string' ? e.clipTitle.slice(0, 120) : '',
+              clipUrl: typeof e.clipUrl === 'string' ? e.clipUrl.slice(0, 500) : '',
+              ...(typeof e.clipFilename === 'string' && e.clipFilename
+                ? { clipFilename: e.clipFilename }
+                : {}),
+              ...(typeof e.clipMime === 'string' && e.clipMime ? { clipMime: e.clipMime } : {}),
+              ...(typeof e.clipSizeBytes === 'number' && Number.isFinite(e.clipSizeBytes)
+                ? { clipSizeBytes: e.clipSizeBytes }
+                : {}),
+              likedByUserIds: Array.isArray(e.likedByUserIds)
+                ? e.likedByUserIds.filter((id): id is string => typeof id === 'string')
+                : [],
+              enteredAt: typeof e.enteredAt === 'string' ? e.enteredAt : new Date().toISOString(),
+            }));
+        }
+        if (prevParsed && Array.isArray(prevParsed.invites)) {
+          initial.invites = prevParsed.invites.filter(
+            (inv): inv is ServerRaffleInvite =>
+              Boolean(
+                inv &&
+                  typeof inv.inviterUserId === 'string' &&
+                  typeof inv.invitedUserId === 'string'
+              )
+          );
+        }
+      } catch {
+        // ignore migration error
+      }
+    }
+    await store.setMeta(RAFFLE_META_KEY, JSON.stringify(initial));
+    return initial;
+  };
+
+  const saveRaffleState = async (state: ServerRaffleState): Promise<ServerRaffleState> => {
+    const store = await ensureStore();
+    state.updatedAt = new Date().toISOString();
+    await store.setMeta(RAFFLE_META_KEY, JSON.stringify(state));
+    broadcastEvent({ type: 'raffle:updated' });
+    return state;
+  };
+
+  // Öffentliche Vorschau für die Anmelde-Startseite (zeigt nur Gewinn-Titel + optional Einlader-Name, keine sensiblen Daten)
+  app.get('/api/raffle/public-teaser', async (req: Request, res: Response) => {
+    try {
+      const state = await loadRaffleState();
+      const refId = typeof req.query.ref === 'string' ? req.query.ref.trim().slice(0, 80) : '';
+      let inviterName = '';
+      if (refId) {
+        const store = await ensureStore();
+        const inviterRow = await store.getUserById(refId);
+        const tempMap = await loadTemporaryAccountsMap();
+        if (inviterRow && !inviterRow.deletedAt && !tempMap[inviterRow.id]) {
+          inviterName = inviterRow.rpName;
+        }
+      }
+      res.json({
+        title: state.title,
+        subtitle: state.subtitle,
+        status: state.status,
+        endsAtLabel: state.endsAtLabel,
+        topPrize: state.prizes[0]?.label || '3 Monate Discord Nitro',
+        secondPrize: state.prizes[1]?.label || '',
+        secondPrizeImage: state.prizes[1]?.imageUrl || '',
+        participantCount: state.entries.length,
+        clipCount: state.entries.filter((e) => e.clipKind !== 'none').length,
+        inviterName,
+      });
+    } catch {
+      res.json({
+        title: 'Gewinnspiel 2026: 3 Monate Nitro & FiveM ELW1!',
+        subtitle: 'BF Köln & UKK Köln',
+        status: 'open',
+        endsAtLabel: '31.12.2026 · 20:00 Uhr',
+        topPrize: '3 Monate Discord Nitro',
+        secondPrize: 'FiveM Fahrzeug: Benefactor Tourer ELW1 LBX3 L2H2 (ELS)',
+        secondPrizeImage: '/assets/aistudio/Screenshot_2026-12-25_114736_d8afd72b.png',
+        participantCount: 0,
+        clipCount: 0,
+        inviterName: '',
+      });
+    }
+  });
+
+  app.get('/api/raffle', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const raffle = await loadRaffleState();
+      res.json({ raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+    } catch (error) {
+      console.error('Raffle get error:', error);
+      res.status(500).json({ error: 'Gewinnspiel konnte nicht geladen werden.' });
+    }
+  });
+
+  // Einladung bestätigen (automatisch über ?ref=<userId> beim Login/Registrieren oder einmalig per Auswahl)
+  app.post('/api/raffle/claim-invite', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.rpUser!;
+      if (user.isTemporary) {
+        res.status(403).json({ error: 'Temporäre Bewerber-Konten können nicht gezählt werden.' });
+        return;
+      }
+      const inviterUserId =
+        typeof req.body?.inviterUserId === 'string' ? req.body.inviterUserId.trim().slice(0, 80) : '';
+      if (!inviterUserId) {
+        res.status(400).json({ error: 'Bitte wähle den einladenden Kollegen aus.' });
+        return;
+      }
+      if (inviterUserId === user.id) {
+        res.status(400).json({ error: 'Du kannst dich nicht selbst einladen.' });
+        return;
+      }
+
+      const store = await ensureStore();
+      const inviterRow = await store.getUserById(inviterUserId);
+      const tempMap = await loadTemporaryAccountsMap();
+      if (!inviterRow || inviterRow.deletedAt || tempMap[inviterRow.id]) {
+        res.status(404).json({ error: 'Einladender BF/UKK-Mitarbeiter wurde nicht gefunden.' });
+        return;
+      }
+
+      let alreadyClaimed = false;
+      const raffle = await withRaffleLock(async () => {
+        const state = await loadRaffleState();
+        const existing = state.invites.find((inv) => inv.invitedUserId === user.id);
+        if (existing) {
+          alreadyClaimed = true;
+          return state;
+        }
+        state.invites.push({
+          inviterUserId: inviterRow.id,
+          inviterName: inviterRow.rpName,
+          invitedUserId: user.id,
+          invitedName: user.rpName,
+          invitedOrg: user.org === 'ukk' ? 'ukk' : 'bf',
+          claimedAt: new Date().toISOString(),
+        });
+        return saveRaffleState(state);
+      });
+
+      res.json({
+        ok: true,
+        alreadyClaimed,
+        inviterName: inviterRow.rpName,
+        raffle: sanitizeRaffleForViewer(raffle, req.rpUser),
+      });
+    } catch (error) {
+      console.error('Raffle claim invite error:', error);
+      res.status(500).json({ error: 'Einladung konnte nicht gespeichert werden.' });
+    }
+  });
+
+  // Direkter Video-Upload (MP4 / WebM / MOV bis 20 MB, Magic-Byte-Prüfung, zufälliger Dateiname)
+  app.post(
+    '/api/raffle/upload-clip',
+    requireRpAuth,
+    express.raw({
+      type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'],
+      limit: '22mb',
+    }),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const user = req.rpUser!;
+        if (user.isTemporary) {
+          res.status(403).json({ error: 'Temporäre Bewerber-Konten können keine Clips hochladen.' });
+          return;
+        }
+        const buf = req.body;
+        if (!Buffer.isBuffer(buf) || buf.length < 1024) {
+          res.status(400).json({ error: 'Keine gültige Videodatei empfangen.' });
+          return;
+        }
+        if (buf.length > MAX_RAFFLE_CLIP_BYTES) {
+          res.status(413).json({ error: 'Der Clip ist zu groß (maximal 20 MB erlaubt).' });
+          return;
+        }
+        const magic = detectVideoMagic(buf);
+        if (!magic) {
+          res.status(400).json({
+            error: 'Ungültiges Dateiformat. Bitte lade eine echte MP4-, WebM- oder MOV-Videodatei hoch.',
+          });
+          return;
+        }
+
+        const rawTitleHeader = req.headers['x-clip-title'];
+        let rawTitle = '';
+        if (typeof rawTitleHeader === 'string') {
+          try {
+            rawTitle = decodeURIComponent(rawTitleHeader).trim().slice(0, 120);
+          } catch {
+            rawTitle = rawTitleHeader.trim().slice(0, 120);
+          }
+        }
+
+        let statusErr = 0;
+        let statusMsg = '';
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          if (state.status !== 'open') {
+            statusErr = 400;
+            statusMsg = 'Die Teilnahme ist aktuell geschlossen.';
+            return state;
+          }
+
+          await fs.mkdir(RAFFLE_CLIPS_DIR, { recursive: true });
+          const filename = `clip_${crypto.randomBytes(12).toString('hex')}.${magic.ext}`;
+          const targetPath = path.resolve(RAFFLE_CLIPS_DIR, filename);
+          if (!targetPath.startsWith(RAFFLE_CLIPS_DIR + path.sep)) {
+            statusErr = 400;
+            statusMsg = 'Ungültiger Zielpfad.';
+            return state;
+          }
+          await fs.writeFile(targetPath, buf);
+
+          const clipUrl = `/api/raffle/clips/${filename}`;
+          const existingIdx = state.entries.findIndex((e) => e.userId === user.id);
+          if (existingIdx >= 0) {
+            const prev = state.entries[existingIdx];
+            if (prev.clipFilename && prev.clipFilename !== filename) {
+              deleteRaffleClipFileSafe(prev.clipFilename);
+            }
+            state.entries[existingIdx] = {
+              ...prev,
+              rpName: user.rpName,
+              rank: user.rank || '',
+              org: user.org === 'ukk' ? 'ukk' : 'bf',
+              clipKind: 'upload',
+              clipTitle: rawTitle || prev.clipTitle || `Clip 2026 von ${user.rpName}`,
+              clipUrl,
+              clipFilename: filename,
+              clipMime: magic.mime,
+              clipSizeBytes: buf.length,
+            };
+          } else {
+            state.entries.push({
+              userId: user.id,
+              rpName: user.rpName,
+              rank: user.rank || '',
+              org: user.org === 'ukk' ? 'ukk' : 'bf',
+              answer: rawTitle,
+              clipKind: 'upload',
+              clipTitle: rawTitle || `Clip 2026 von ${user.rpName}`,
+              clipUrl,
+              clipFilename: filename,
+              clipMime: magic.mime,
+              clipSizeBytes: buf.length,
+              likedByUserIds: [],
+              enteredAt: new Date().toISOString(),
+            });
+          }
+          return saveRaffleState(state);
+        });
+
+        if (statusErr) {
+          res.status(statusErr).json({ error: statusMsg });
+          return;
+        }
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle clip upload error:', error);
+        res.status(500).json({ error: 'Clip konnte nicht hochgeladen werden.' });
+      }
+    }
+  );
+
+  // Authentifiziertes Ausliefern hochgeladener Clips (strikte Berechtigungsprüfung: nur Inhaber oder eigener Uploader!)
+  app.get('/api/raffle/clips/:filename', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    const filename = String(req.params.filename || '').trim();
+    if (!/^clip_[a-f0-9]{24}\.(mp4|webm)$/.test(filename)) {
+      res.status(400).json({ error: 'Ungültiger Clip-Dateiname.' });
+      return;
+    }
+    const viewer = req.rpUser!;
+    const canSeeAll = isRaffleClipOwner(viewer);
+    if (!canSeeAll) {
+      const state = await loadRaffleState();
+      const ownsClip = state.entries.some(
+        (e) => e.userId === viewer.id && e.clipFilename === filename
+      );
+      if (!ownsClip) {
+        res.status(403).json({ error: 'Clips können nur vom Inhaber (Werner Prinz) angesehen werden.' });
+        return;
+      }
+    }
+    const resolved = path.resolve(RAFFLE_CLIPS_DIR, filename);
+    if (!resolved.startsWith(RAFFLE_CLIPS_DIR + path.sep)) {
+      res.status(404).json({ error: 'Clip nicht gefunden.' });
+      return;
+    }
+    try {
+      await fs.access(resolved);
+    } catch {
+      res.status(404).json({ error: 'Clip nicht gefunden.' });
+      return;
+    }
+    const contentType = filename.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.sendFile(resolved);
+  });
+
+  // Teilnahme speichern / Clip-Link + Beschreibung aktualisieren
+  app.post('/api/raffle/enter', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.rpUser!;
+      if (user.isTemporary) {
+        res.status(403).json({ error: 'Temporäre Bewerber-Konten können nicht am Gewinnspiel teilnehmen.' });
+        return;
+      }
+      const rawAnswer =
+        typeof req.body?.answer === 'string' ? req.body.answer.trim().slice(0, 240) : '';
+      const rawClipTitle =
+        typeof req.body?.clipTitle === 'string' ? req.body.clipTitle.trim().slice(0, 120) : '';
+      const rawClipUrl =
+        typeof req.body?.clipUrl === 'string' ? req.body.clipUrl.trim().slice(0, 500) : '';
+
+      if (rawClipUrl && !isSafeExternalClipUrl(rawClipUrl)) {
+        res.status(400).json({
+          error: 'Bitte gib einen gültigen HTTPS-Clip-Link an (z. B. Medal.tv, YouTube oder Streamable).',
+        });
+        return;
+      }
+
+      let errorStatus = 0;
+      let errorMessage = '';
+      const raffle = await withRaffleLock(async () => {
+        const state = await loadRaffleState();
+        if (state.status !== 'open') {
+          errorStatus = 400;
+          errorMessage = 'Die Teilnahme ist aktuell geschlossen.';
+          return state;
+        }
+        const existingIdx = state.entries.findIndex((e) => e.userId === user.id);
+        if (existingIdx >= 0) {
+          const prev = state.entries[existingIdx];
+          let nextClipKind = prev.clipKind;
+          let nextClipUrl = prev.clipUrl;
+          let nextClipFilename = prev.clipFilename;
+          let nextClipMime = prev.clipMime;
+          let nextClipSizeBytes = prev.clipSizeBytes;
+
+          if (rawClipUrl) {
+            if (prev.clipFilename) {
+              deleteRaffleClipFileSafe(prev.clipFilename);
+            }
+            nextClipKind = 'link';
+            nextClipUrl = rawClipUrl;
+            nextClipFilename = undefined;
+            nextClipMime = undefined;
+            nextClipSizeBytes = undefined;
+          }
+
+          state.entries[existingIdx] = {
+            ...prev,
+            rpName: user.rpName,
+            rank: user.rank || '',
+            org: user.org === 'ukk' ? 'ukk' : 'bf',
+            answer: rawAnswer,
+            clipKind: nextClipKind,
+            clipTitle: rawClipTitle || prev.clipTitle || rawAnswer.slice(0, 80),
+            clipUrl: nextClipUrl,
+            ...(nextClipFilename ? { clipFilename: nextClipFilename } : {}),
+            ...(nextClipMime ? { clipMime: nextClipMime } : {}),
+            ...(nextClipSizeBytes ? { clipSizeBytes: nextClipSizeBytes } : {}),
+          };
+          if (!nextClipFilename) {
+            delete state.entries[existingIdx].clipFilename;
+            delete state.entries[existingIdx].clipMime;
+            delete state.entries[existingIdx].clipSizeBytes;
+          }
+        } else {
+          state.entries.push({
+            userId: user.id,
+            rpName: user.rpName,
+            rank: user.rank || '',
+            org: user.org === 'ukk' ? 'ukk' : 'bf',
+            answer: rawAnswer,
+            clipKind: rawClipUrl ? 'link' : 'none',
+            clipTitle: rawClipTitle || rawAnswer.slice(0, 80),
+            clipUrl: rawClipUrl,
+            likedByUserIds: [],
+            enteredAt: new Date().toISOString(),
+          });
+        }
+        return saveRaffleState(state);
+      });
+      if (errorStatus) {
+        res.status(errorStatus).json({ error: errorMessage });
+        return;
+      }
+      res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+    } catch (error) {
+      console.error('Raffle enter error:', error);
+      res.status(500).json({ error: 'Teilnahme konnte nicht gespeichert werden.' });
+    }
+  });
+
+  // Private Favoriten-Markierung für Clips (nur für Inhaber Werner Prinz)
+  app.post(
+    '/api/raffle/entries/:userId/like',
+    requireRpAuth,
+    requireRpOwner,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const voter = req.rpUser!;
+        const targetUserId = String(req.params.userId || '').trim();
+        let notFound = false;
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          const entry = state.entries.find((e) => e.userId === targetUserId);
+          if (!entry) {
+            notFound = true;
+            return state;
+          }
+          const idx = entry.likedByUserIds.indexOf(voter.id);
+          if (idx >= 0) {
+            entry.likedByUserIds.splice(idx, 1);
+          } else {
+            entry.likedByUserIds.push(voter.id);
+          }
+          return saveRaffleState(state);
+        });
+        if (notFound) {
+          res.status(404).json({ error: 'Clip-Eintrag nicht gefunden.' });
+          return;
+        }
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle like error:', error);
+        res.status(500).json({ error: 'Markierung konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.delete('/api/raffle/enter', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.rpUser!;
+      let errorStatus = 0;
+      let errorMessage = '';
+      const raffle = await withRaffleLock(async () => {
+        const state = await loadRaffleState();
+        if (state.status !== 'open') {
+          errorStatus = 400;
+          errorMessage = 'Nach Teilnahmeschluss kann die Teilnahme nicht mehr zurückgezogen werden.';
+          return state;
+        }
+        const target = state.entries.find((e) => e.userId === user.id);
+        if (target?.clipFilename) {
+          deleteRaffleClipFileSafe(target.clipFilename);
+        }
+        state.entries = state.entries.filter((e) => e.userId !== user.id);
+        return saveRaffleState(state);
+      });
+      if (errorStatus) {
+        res.status(errorStatus).json({ error: errorMessage });
+        return;
+      }
+      res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+    } catch (error) {
+      console.error('Raffle withdraw error:', error);
+      res.status(500).json({ error: 'Teilnahme konnte nicht zurückgezogen werden.' });
+    }
+  });
+
+  app.put(
+    '/api/raffle/config',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = (req.body || {}) as Record<string, unknown>;
+        let validationError = '';
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          if (typeof body.title === 'string') {
+            const t = body.title.trim().slice(0, 120);
+            if (!t) {
+              validationError = 'Titel darf nicht leer sein.';
+              return state;
+            }
+            state.title = t;
+          }
+          if (typeof body.subtitle === 'string') {
+            state.subtitle = body.subtitle.trim().slice(0, 160);
+          }
+          if (typeof body.description === 'string') {
+            state.description = body.description.trim().slice(0, 800);
+          }
+          if (typeof body.questionPrompt === 'string') {
+            state.questionPrompt = body.questionPrompt.trim().slice(0, 240);
+          }
+          if (typeof body.endsAtLabel === 'string') {
+            state.endsAtLabel = body.endsAtLabel.trim().slice(0, 80);
+          }
+          if (typeof body.requireInvite === 'boolean') {
+            state.requireInvite = body.requireInvite;
+          }
+          if (typeof body.requireClip === 'boolean') {
+            state.requireClip = body.requireClip;
+          }
+          if (body.status === 'open' || body.status === 'closed') {
+            if (state.status !== 'drawn' || body.status === 'open') {
+              state.status = body.status;
+              if (body.status === 'open') {
+                state.winners = [];
+                delete state.drawnAt;
+                delete state.drawnBy;
+              }
+            }
+          }
+          if (Array.isArray(body.prizes)) {
+            const cleaned: ServerRafflePrize[] = body.prizes
+              .slice(0, 10)
+              .map((rawPrize, idx) => {
+                const p = (rawPrize || {}) as Record<string, unknown>;
+                const label = typeof p.label === 'string' ? p.label.trim().slice(0, 100) : '';
+                const valueEur =
+                  typeof p.valueEur === 'number' && Number.isFinite(p.valueEur) && p.valueEur >= 0
+                    ? Math.min(10000, Math.round(p.valueEur * 100) / 100)
+                    : 0;
+                const description =
+                  typeof p.description === 'string' ? p.description.trim().slice(0, 220) : '';
+                const imageUrl =
+                  typeof p.imageUrl === 'string' && isSafePrizeImageUrl(p.imageUrl)
+                    ? p.imageUrl.trim()
+                    : undefined;
+                const productUrl =
+                  typeof p.productUrl === 'string' && isSafeExternalClipUrl(p.productUrl)
+                    ? p.productUrl.trim()
+                    : undefined;
+                const highlights = Array.isArray(p.highlights)
+                  ? p.highlights
+                      .filter((h): h is string => typeof h === 'string' && h.trim().length > 0)
+                      .slice(0, 6)
+                      .map((h) => h.trim().slice(0, 120))
+                  : undefined;
+                return {
+                  id:
+                    typeof p.id === 'string' && p.id.trim()
+                      ? p.id.trim().slice(0, 40)
+                      : `prize_${idx + 1}_${crypto.randomBytes(2).toString('hex')}`,
+                  rank: idx + 1,
+                  label,
+                  valueEur,
+                  description,
+                  ...(imageUrl ? { imageUrl } : {}),
+                  ...(productUrl ? { productUrl } : {}),
+                  ...(highlights && highlights.length > 0 ? { highlights } : {}),
+                };
+              })
+              .filter((p) => p.label.length > 0);
+            if (cleaned.length === 0) {
+              validationError = 'Mindestens ein Gewinn muss angegeben werden.';
+              return state;
+            }
+            state.prizes = cleaned;
+            state.budgetEur =
+              Math.round(cleaned.reduce((acc, p) => acc + p.valueEur, 0) * 100) / 100;
+          } else if (
+            typeof body.budgetEur === 'number' &&
+            Number.isFinite(body.budgetEur) &&
+            body.budgetEur >= 0
+          ) {
+            state.budgetEur = Math.min(10000, Math.round(body.budgetEur * 100) / 100);
+          }
+          return saveRaffleState(state);
+        });
+        if (validationError) {
+          res.status(400).json({ error: validationError });
+          return;
+        }
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle config update error:', error);
+        res.status(500).json({ error: 'Einstellungen konnten nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/raffle/draw',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const drawer = req.rpUser!;
+        const includeUnqualified = Boolean(req.body?.includeUnqualified);
+        let errorMsg = '';
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          const getInviteCount = (uid: string) =>
+            state.invites.filter((inv) => inv.inviterUserId === uid).length;
+          const isQualified = (entry: ServerRaffleEntry) => {
+            if (state.requireInvite && getInviteCount(entry.userId) < 1) return false;
+            if (state.requireClip && entry.clipKind === 'none') return false;
+            return true;
+          };
+
+          const pool = includeUnqualified
+            ? [...state.entries]
+            : state.entries.filter(isQualified);
+
+          if (pool.length === 0) {
+            errorMsg = includeUnqualified
+              ? 'Im Lostopf befindet sich noch kein Teilnehmer.'
+              : 'Es hat noch kein Teilnehmer beide Bedingungen erfüllt (1 Kollegen einladen + Clip 2026 einreichen).';
+            return state;
+          }
+          if (state.prizes.length === 0) {
+            errorMsg = 'Es sind keine Gewinne konfiguriert.';
+            return state;
+          }
+          const winners: ServerRaffleWinner[] = [];
+          const drawnAt = new Date().toISOString();
+          const drawCount = Math.min(state.prizes.length, pool.length);
+          for (let i = 0; i < drawCount; i++) {
+            const pickIndex = crypto.randomInt(0, pool.length);
+            const [picked] = pool.splice(pickIndex, 1);
+            const prize = state.prizes[i];
+            winners.push({
+              prizeId: prize.id,
+              rank: prize.rank,
+              prizeLabel: prize.label,
+              valueEur: prize.valueEur,
+              userId: picked.userId,
+              rpName: picked.rpName,
+              userRank: picked.rank,
+              org: picked.org,
+              answer: picked.answer,
+              clipTitle: picked.clipTitle,
+              invitedCount: getInviteCount(picked.userId),
+              drawnAt,
+            });
+          }
+          state.winners = winners;
+          state.status = 'drawn';
+          state.drawnAt = drawnAt;
+          state.drawnBy = drawer.rpName;
+          return saveRaffleState(state);
+        });
+        if (errorMsg) {
+          res.status(400).json({ error: errorMsg });
+          return;
+        }
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle draw error:', error);
+        res.status(500).json({ error: 'Auslosung konnte nicht durchgeführt werden.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/raffle/reset',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const mode = req.body?.mode === 'new_round' ? 'new_round' : 'redraw';
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          state.winners = [];
+          state.status = 'open';
+          delete state.drawnAt;
+          delete state.drawnBy;
+          if (mode === 'new_round') {
+            for (const entry of state.entries) {
+              if (entry.clipFilename) {
+                deleteRaffleClipFileSafe(entry.clipFilename);
+              }
+            }
+            state.entries = [];
+            state.invites = [];
+            state.id = `raffle_${Date.now()}`;
+          }
+          return saveRaffleState(state);
+        });
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle reset error:', error);
+        res.status(500).json({ error: 'Gewinnspiel konnte nicht zurückgesetzt werden.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/raffle/entries/:userId',
+    requireRpAuth,
+    requireRpAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const targetUserId = String(req.params.userId || '').trim();
+        const raffle = await withRaffleLock(async () => {
+          const state = await loadRaffleState();
+          const target = state.entries.find((e) => e.userId === targetUserId);
+          if (target?.clipFilename) {
+            deleteRaffleClipFileSafe(target.clipFilename);
+          }
+          state.entries = state.entries.filter((e) => e.userId !== targetUserId);
+          return saveRaffleState(state);
+        });
+        res.json({ ok: true, raffle: sanitizeRaffleForViewer(raffle, req.rpUser) });
+      } catch (error) {
+        console.error('Raffle entry delete error:', error);
+        res.status(500).json({ error: 'Teilnehmer konnte nicht entfernt werden.' });
+      }
+    }
+  );
+
+  // ============================================================
   // Prüfungen & Auswertung (Abnahme für alle, Auswertung nur Admin & SG 1)
   // ============================================================
 
