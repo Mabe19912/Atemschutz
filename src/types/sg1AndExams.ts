@@ -1,5 +1,86 @@
 export type UserRole = 'owner' | 'superadmin' | 'admin' | 'sg1' | 'sg2' | 'sg3' | 'user';
 
+export type UserOrg = 'bf' | 'bf_rd' | 'ukk';
+
+export interface UserOrgOption {
+  value: UserOrg;
+  label: string;
+  shortLabel: string;
+  portalLabel: string;
+  description: string;
+}
+
+export const USER_ORG_OPTIONS: UserOrgOption[] = [
+  {
+    value: 'bf',
+    label: 'Mitarbeiter BF',
+    shortLabel: 'BF',
+    portalLabel: 'Berufsfeuerwehr Köln (Dual)',
+    description: 'Dualer Mitarbeiter · Feuerwehr & Rettungsdienst (BF Köln)',
+  },
+  {
+    value: 'bf_rd',
+    label: 'Mitarbeiter BF-Rettungsdienst',
+    shortLabel: 'BF-RD',
+    portalLabel: 'BF-Rettungsdienst Köln',
+    description: 'Reiner Rettungsdienst bei der Berufsfeuerwehr Köln',
+  },
+  {
+    value: 'ukk',
+    label: 'Mitarbeiter UKK',
+    shortLabel: 'UKK',
+    portalLabel: 'Unfallklinikum Köln (UKK)',
+    description: 'Mitarbeiter im Unfallklinikum Köln (UKK)',
+  },
+];
+
+export function normalizeUserOrg(raw: unknown): UserOrg {
+  if (raw === 'ukk') return 'ukk';
+  if (raw === 'bf_rd') return 'bf_rd';
+  return 'bf';
+}
+
+export function parseStrictUserOrg(raw: unknown): UserOrg | null {
+  if (raw === 'bf' || raw === 'bf_rd' || raw === 'ukk') return raw;
+  return null;
+}
+
+/** True for Rettungsdienst-specific organizations (BF-Rettungsdienst & UKK). */
+export function isRdOrg(org: unknown): boolean {
+  const n = normalizeUserOrg(org);
+  return n === 'bf_rd' || n === 'ukk';
+}
+
+/** True for Berufsfeuerwehr Köln portal organizations (dual BF & BF-Rettungsdienst). */
+export function isBfPortalOrg(org: unknown): boolean {
+  return normalizeUserOrg(org) !== 'ukk';
+}
+
+export function getUserOrgLabel(org: unknown): string {
+  const n = normalizeUserOrg(org);
+  if (n === 'bf_rd') return 'Mitarbeiter BF-Rettungsdienst';
+  if (n === 'ukk') return 'Mitarbeiter UKK';
+  return 'Mitarbeiter BF';
+}
+
+export function getUserOrgShortLabel(org: unknown): string {
+  const n = normalizeUserOrg(org);
+  if (n === 'bf_rd') return 'BF-RD';
+  if (n === 'ukk') return 'UKK';
+  return 'BF';
+}
+
+export function getUserOrgBadgeClasses(org: unknown): string {
+  const n = normalizeUserOrg(org);
+  if (n === 'ukk') {
+    return 'bg-rose-500/15 border-rose-500/40 text-rose-200';
+  }
+  if (n === 'bf_rd') {
+    return 'bg-sky-500/15 border-sky-500/40 text-sky-200';
+  }
+  return 'bg-amber-500/15 border-amber-500/40 text-amber-200';
+}
+
 export const MAX_SUPERADMINS = 5;
 
 export interface UserRoleOption {

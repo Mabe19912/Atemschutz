@@ -1,3 +1,5 @@
+import type { UserOrg } from './sg1AndExams';
+
 export type ScbaType = '300_6L' | '300_2x6L' | '300_6_8L' | '200_4L';
 
 export type WorkloadLevel = 'light' | 'normal' | 'heavy' | 'extreme';
@@ -27,7 +29,7 @@ export interface Firefighter {
   name: string;
   rank: string;
   station: string;
-  org?: 'bf' | 'ukk';
+  org?: UserOrg;
   sachgebiet?: '' | 'sg1' | 'sg2' | 'sg3';
   g263ValidUntil: string;
   lastDrillDate: string;

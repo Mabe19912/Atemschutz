@@ -15,7 +15,13 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { RpUser } from './RpLoginModal';
-import { isAdminOrHigher } from '../types/sg1AndExams';
+import {
+  getUserOrgLabel,
+  getUserOrgShortLabel,
+  isAdminOrHigher,
+  normalizeUserOrg,
+  type UserOrg,
+} from '../types/sg1AndExams';
 import {
   detectColleagueStreamMeta,
   getColleagueStreamPlatformLabel,
@@ -335,7 +341,7 @@ const StreamTilePlayer: React.FC<{
             </span>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <span>{entry.org === 'ukk' ? 'UKK Köln' : 'BF Köln'}</span>
+            <span>{getUserOrgLabel(entry.org)}</span>
             {entry.rank && (
               <>
                 <span aria-hidden="true">·</span>
@@ -561,7 +567,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Auswahlfelder: Wer welchen Stream gucken möchte
-  const [orgFilter, setOrgFilter] = useState<'all' | 'bf' | 'ukk'>('all');
+  const [orgFilter, setOrgFilter] = useState<'all' | UserOrg>('all');
   const [platformFilter, setPlatformFilter] = useState<PlatformFilterKey>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const hasInitializedSelectionRef = useRef(false);
@@ -640,7 +646,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
 
   const filteredStreams = useMemo(() => {
     return streams.filter((s) => {
-      if (orgFilter !== 'all' && s.org !== orgFilter) return false;
+      if (orgFilter !== 'all' && normalizeUserOrg(s.org) !== orgFilter) return false;
       if (platformFilter === 'all') return true;
       if (platformFilter === 'other') {
         return !['twitch', 'youtube', 'kick', 'tiktok'].includes(s.platform);
@@ -906,12 +912,13 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Bereichs-Filter */}
-              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
                 {(
                   [
                     { key: 'all', label: 'Alle' },
-                    { key: 'bf', label: 'BF Köln' },
-                    { key: 'ukk', label: 'UKK Köln' },
+                    { key: 'bf', label: 'Mitarbeiter BF' },
+                    { key: 'bf_rd', label: 'BF-Rettungsdienst' },
+                    { key: 'ukk', label: 'Mitarbeiter UKK' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -1032,7 +1039,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
                   )}
                   {filteredStreams.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.rpName} ({s.org === 'ukk' ? 'UKK' : 'BF'} ·{' '}
+                      {s.rpName} ({getUserOrgShortLabel(s.org)} ·{' '}
                       {getColleagueStreamPlatformLabel(s.platform)}) — {s.title}
                     </option>
                   ))}
@@ -1073,7 +1080,7 @@ export const ColleagueStreamsView: React.FC<ColleagueStreamsViewProps> = ({
                           {entry.title}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                          {entry.org === 'ukk' ? 'UKK Köln' : 'BF Köln'} ·{' '}
+                          {getUserOrgLabel(entry.org)} ·{' '}
                           {getColleagueStreamPlatformLabel(entry.platform)}
                         </div>
                       </div>

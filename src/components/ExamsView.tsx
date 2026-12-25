@@ -31,6 +31,7 @@ import {
   hasSg1Access,
   isApplicantExamDef,
   isApplicantExamId,
+  isRdOrg,
   type ExamDefinition,
   type ExamDeliveryMode,
   type ExamQuestion,
@@ -1359,7 +1360,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   ? 'Einstellungstests · Berufsfeuerwehr & Rettungsdienst'
                   : rpUser.isTemporary
                   ? rpUser.applicantTrack === 'rettungsdienst' ||
-                    (!rpUser.applicantTrack && rpUser.org === 'ukk')
+                    (!rpUser.applicantTrack && isRdOrg(rpUser.org))
                     ? 'Einstellungstest · Rettungsdienst'
                     : 'Einstellungstest · Berufsfeuerwehr Köln'
                   : 'Prüfungen · Feuerwehrschule Köln'}
@@ -1367,12 +1368,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               {isApplicantScope
-                ? 'Einstellungstests (Dualer Mitarbeiter / BF & Rettungsdienst Mitarbeiter / RD) bearbeiten, kontrollieren & bewerten · Ergebnisse werden automatisch in der Prüfungsablage gesichert'
+                ? 'Einstellungstests (Mitarbeiter BF, Mitarbeiter BF-Rettungsdienst & Mitarbeiter UKK) bearbeiten, kontrollieren & bewerten · Ergebnisse werden automatisch in der Prüfungsablage gesichert'
                 : rpUser.isTemporary
                 ? rpUser.applicantTrack === 'rettungsdienst' ||
-                  (!rpUser.applicantTrack && rpUser.org === 'ukk')
-                  ? 'Online-Einstellungstest für Rettungsdienst Mitarbeiter · Auswertung durch SG 1–3 BF & Leitung'
-                  : 'Online-Einstellungstest für Duale Mitarbeiter (Berufsfeuerwehr) · Auswertung durch SG 1–3 BF & Leitung'
+                  (!rpUser.applicantTrack && isRdOrg(rpUser.org))
+                  ? 'Online-Einstellungstest für Mitarbeiter BF-Rettungsdienst & UKK · Auswertung durch SG 1–3 BF & Leitung'
+                  : 'Online-Einstellungstest für Mitarbeiter BF (Dual: Feuerwehr & RD) · Auswertung durch SG 1–3 BF & Leitung'
                 : 'Theorieprüfungen online ablegen · Zentrale Auswertung durch Administratoren und Sachgebiet 1'}
             </p>
           </div>

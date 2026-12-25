@@ -10,6 +10,8 @@ import {
   getRoleTier,
   getSgMembershipLabel,
   isAdminOrHigher,
+  isRdOrg,
+  normalizeUserOrg,
   normalizeUserRole,
   type SgMembership,
   type UserRole,
@@ -46,7 +48,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
   const [rpName, setRpName] = useState(user.rpName);
   const [serviceNumber, setServiceNumber] = useState(user.serviceNumber || '');
   const [convertToRegular, setConvertToRegular] = useState(false);
-  const [org, setOrg] = useState<UserOrg>(user.org === 'ukk' ? 'ukk' : 'bf');
+  const [org, setOrg] = useState<UserOrg>(normalizeUserOrg(user.org));
   const [rank, setRank] = useState(user.rank || '');
   const [station, setStation] = useState(user.station || '');
   const [role, setRole] = useState<UserRole>(normalizeUserRole(user.role));
@@ -106,7 +108,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
     setOrg(nextOrg);
     if (nextOrg === 'ukk' && (!station || station === 'Feuerwache 2')) {
       setStation('Unfallklinikum Köln (UKK)');
-    } else if (nextOrg === 'bf' && station.toLowerCase().includes('unfallklinikum')) {
+    } else if (nextOrg !== 'ukk' && station.toLowerCase().includes('unfallklinikum')) {
       setStation('Feuerwache 2');
     }
   };
@@ -145,7 +147,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
       if (password.length >= 6) {
         payload.password = password;
       }
-      if (org === 'ukk') {
+      if (isRdOrg(org)) {
         payload.rdPrimaryQualification = rdPrimaryQualification.trim();
         payload.rdQualifications = rdQualifications;
         payload.rdTrainingValidUntil = rdTrainingValidUntil;
@@ -171,7 +173,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
       }
       onSaved({
         ...data.user,
-        org: data.user.org === 'ukk' ? 'ukk' : 'bf',
+        org: normalizeUserOrg(data.user.org),
       });
     } catch {
       setError('Verbindung zum Server fehlgeschlagen.');
@@ -234,9 +236,9 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Zuweisung zur Organisation (BF Köln / UKK Köln)
+              Zuordnung (Mitarbeiter BF / Mitarbeiter BF-Rettungsdienst / Mitarbeiter UKK)
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleSwitchOrg('bf')}
@@ -251,9 +253,28 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
                     org === 'bf' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'
                   }`}
                 />
-                <div>
-                  <div className="text-xs font-semibold">BF Köln</div>
-                  <div className="text-[10px] text-slate-600 dark:text-slate-400">Berufsfeuerwehr Köln</div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold">Mitarbeiter BF</div>
+                  <div className="text-[10px] text-slate-600 dark:text-slate-400">Dual: FW &amp; RD</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchOrg('bf_rd')}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  org === 'bf_rd'
+                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100 ring-1 ring-sky-500/60'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
+                }`}
+              >
+                <HeartPulse
+                  className={`w-4 h-4 shrink-0 ${
+                    org === 'bf_rd' ? 'text-sky-600 dark:text-sky-400' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold">Mitarbeiter BF-Rettungsdienst</div>
+                  <div className="text-[10px] text-slate-600 dark:text-slate-400">BF · Nur Rettungsdienst</div>
                 </div>
               </button>
               <button
@@ -270,9 +291,9 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
                     org === 'ukk' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'
                   }`}
                 />
-                <div>
-                  <div className="text-xs font-semibold">UKK Köln</div>
-                  <div className="text-[10px] text-slate-600 dark:text-slate-400">Unfallklinikum Köln (RD)</div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold">Mitarbeiter UKK</div>
+                  <div className="text-[10px] text-slate-600 dark:text-slate-400">Unfallklinikum Köln</div>
                 </div>
               </button>
             </div>
@@ -332,20 +353,20 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {org === 'ukk' ? 'Dienstgrad / RD-Funktion' : 'Dienstgrad'}
+                {isRdOrg(org) ? 'Dienstgrad / RD-Funktion' : 'Dienstgrad'}
               </label>
               <input
                 type="text"
                 maxLength={48}
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
-                placeholder={org === 'ukk' ? 'z. B. NotSan / Notarzt / LNA' : 'z. B. Brandmeister'}
+                placeholder={isRdOrg(org) ? 'z. B. NotSan / Notarzt / LNA' : 'z. B. Brandmeister'}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {org === 'ukk' ? 'Standort / Bereich UKK' : 'Wache'}
+                {org === 'ukk' ? 'Standort / Bereich UKK' : org === 'bf_rd' ? 'Rettungswache / Wache' : 'Wache'}
               </label>
               <input
                 type="text"
@@ -358,7 +379,7 @@ export const EditRpUserModal: React.FC<EditRpUserModalProps> = ({
             </div>
           </div>
 
-          {org === 'ukk' && (
+          {isRdOrg(org) && (
             <UkkQualificationsEditor
               primaryQualification={rdPrimaryQualification}
               onChangePrimaryQualification={(val) => {

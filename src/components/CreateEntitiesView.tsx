@@ -21,10 +21,19 @@ import type { Firefighter, FirefighterStatus, ScbaType } from '../types/asu';
 import { SCBA_SPECS } from '../utils/scbaPhysics';
 import { EditRpUserModal, type EditableRpUser } from './EditRpUserModal';
 import {
+  USER_ORG_OPTIONS,
   getAssignableRoleOptions,
   getSgMembershipLabel,
+  getUserOrgBadgeClasses,
+  getUserOrgLabel,
+  getUserOrgShortLabel,
+  hasApplicantReviewAccess,
   isAdminOrHigher,
+  isBfPortalOrg,
+  isRdOrg,
+  normalizeUserOrg,
   normalizeUserRole,
+  parseStrictUserOrg,
   type SgMembership,
   type UserRole,
 } from '../types/sg1AndExams';
@@ -92,11 +101,13 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   onNavigateToAdmin,
 }) => {
   const isAdmin = isAdminOrHigher(rpUser?.role) && Boolean(rpToken);
+  const canEditOrg =
+    hasApplicantReviewAccess(rpUser?.role, rpUser?.sgMemberships) && Boolean(rpToken);
 
   // User form state
   const [uName, setUName] = useState('');
   const [uPassword, setUPassword] = useState('');
-  const [uOrg, setUOrg] = useState<'bf' | 'ukk'>('bf');
+  const [uOrg, setUOrg] = useState<UserOrg>('bf');
   const [uRank, setURank] = useState('Brandmeister');
   const [uStation, setUStation] = useState('Feuerwache 2');
   const [uRole, setURole] = useState<UserRole>('user');
@@ -108,11 +119,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const [uError, setUError] = useState<string | null>(null);
   const [uSuccess, setUSuccess] = useState<string | null>(null);
 
-  // Personnel (BF / UKK) form state
-  const [pOrg, setPOrg] = useState<UserOrg>(rpUser?.org === 'ukk' ? 'ukk' : 'bf');
+  // Personnel (BF / BF-RD / UKK) form state
+  const [pOrg, setPOrg] = useState<UserOrg>(normalizeUserOrg(rpUser?.org));
   const [pName, setPName] = useState('');
   const [pRank, setPRank] = useState(
-    rpUser?.org === 'ukk' ? 'Notfallsanitäter (NotSan)' : 'Brandmeister'
+    isRdOrg(rpUser?.org) ? 'Notfallsanitäter (NotSan)' : 'Brandmeister'
   );
   const [pStation, setPStation] = useState(
     rpUser?.org === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'
@@ -183,7 +194,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           rank: uRank.trim(),
           station: uStation.trim(),
           role: uRole,
-          ...(uOrg === 'ukk'
+          ...(isRdOrg(uOrg)
             ? {
                 rdPrimaryQualification: uRdPrimary,
                 rdQualifications: uRdQuals,
@@ -270,30 +281,31 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
     setPBusy(true);
     try {
       const newId = `ff_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const rd = isRdOrg(pOrg);
       await onSaveFirefighter(
         {
           id: newId,
           ownerId: firefighters[0]?.ownerId || 'shared',
           name: trimmed,
           org: pOrg,
-          sachgebiet: pOrg === 'bf' ? pSachgebiet : '',
-          rank: pRank.trim() || (pOrg === 'ukk' ? pRdPrimary || 'NotSan' : 'Feuerwehrmann'),
+          sachgebiet: isBfPortalOrg(pOrg) ? pSachgebiet : '',
+          rank: pRank.trim() || (rd ? pRdPrimary || 'NotSan' : 'Feuerwehrmann'),
           station: pStation.trim() || (pOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
-          g263ValidUntil: pOrg === 'ukk' ? pRdValidUntil : pG263 || '2027-12-31',
-          lastDrillDate: pOrg === 'ukk' ? pLastRdTraining : pLastDrill || '2026-10-01',
+          g263ValidUntil: rd ? pRdValidUntil : pG263 || '2027-12-31',
+          lastDrillDate: rd ? pLastRdTraining : pLastDrill || '2026-10-01',
           status: 'ready',
           defaultScbaType: pScbaType,
-          rdPrimaryQualification: pOrg === 'ukk' ? pRdPrimary : '',
-          rdQualifications: pOrg === 'ukk' ? pRdQuals : [],
-          rdTrainingValidUntil: pOrg === 'ukk' ? pRdValidUntil : DEFAULT_UKK_TRAINING_VALID_UNTIL,
-          lastRdTrainingDate: pOrg === 'ukk' ? pLastRdTraining : '',
+          rdPrimaryQualification: rd ? pRdPrimary : '',
+          rdQualifications: rd ? pRdQuals : [],
+          rdTrainingValidUntil: rd ? pRdValidUntil : DEFAULT_UKK_TRAINING_VALID_UNTIL,
+          lastRdTrainingDate: rd ? pLastRdTraining : '',
         },
         true
       );
       setPName('');
       setPSachgebiet('');
       setPSuccess(
-        `Mitarbeiter „${trimmed}“ (${pOrg === 'ukk' ? 'Unfallklinikum Köln' : 'Berufsfeuerwehr Köln'}) wurde angelegt und steht sofort im Personalstamm bereit.`
+        `Mitarbeiter „${trimmed}“ (${getUserOrgLabel(pOrg)}) wurde angelegt und steht sofort im Personalstamm bereit.`
       );
     } catch {
       setPError('Personal konnte nicht gespeichert werden. Bitte erneut versuchen.');
@@ -306,12 +318,12 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
     target: DutyUser & { role?: string },
     targetOrg: UserOrg
   ) => {
-    if (!isAdmin || !rpToken) return;
+    if (!canEditOrg || !rpToken || normalizeUserOrg(target.org) === targetOrg) return;
     setUError(null);
     setUSuccess(null);
     setBusyUserId(target.id);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}`, {
+      const res = await fetch(`/api/sg2/accounts/${encodeURIComponent(target.id)}/org`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -321,12 +333,10 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setUError(data.error || 'Organisation konnte nicht geändert werden.');
+        setUError(data.error || 'Zuordnung konnte nicht geändert werden.');
         return;
       }
-      setUSuccess(
-        `„${target.rpName}“ wurde ${targetOrg === 'ukk' ? 'UKK Köln' : 'BF Köln'} zugewiesen.`
-      );
+      setUSuccess(`„${target.rpName}“ wurde als ${getUserOrgLabel(targetOrg)} zugeordnet.`);
       onUserCreated();
     } catch {
       setUError('Verbindung zum Server fehlgeschlagen.');
@@ -363,7 +373,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const openEditFf = (ff: Firefighter) => {
     setEditingFf(ff);
     setEFfName(ff.name);
-    setEFfOrg(ff.org === 'ukk' ? 'ukk' : 'bf');
+    setEFfOrg(normalizeUserOrg(ff.org));
     setEFfRank(ff.rank || '');
     setEFfStation(ff.station || '');
     setEFfSachgebiet(ff.sachgebiet || '');
@@ -380,13 +390,14 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
   const handleSaveEditFf = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingFf || !onSaveFirefighter || eFfName.trim().length < 2) return;
+    const rd = isRdOrg(eFfOrg);
     await onSaveFirefighter(
       {
         ...editingFf,
         name: eFfName.trim(),
         org: eFfOrg,
-        sachgebiet: eFfOrg === 'bf' ? eFfSachgebiet : '',
-        rank: eFfRank.trim() || (eFfOrg === 'ukk' ? eFfRdPrimary || 'NotSan' : 'Feuerwehrmann'),
+        sachgebiet: isBfPortalOrg(eFfOrg) ? eFfSachgebiet : '',
+        rank: eFfRank.trim() || (rd ? eFfRdPrimary || 'NotSan' : 'Feuerwehrmann'),
         station:
           eFfStation.trim() ||
           (eFfOrg === 'ukk' ? 'Unfallklinikum Köln (UKK)' : 'Feuerwache 2'),
@@ -394,18 +405,15 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
         lastDrillDate: eFfLastDrill || editingFf.lastDrillDate,
         defaultScbaType: eFfScba,
         status: eFfStatus,
-        rdPrimaryQualification:
-          eFfOrg === 'ukk' ? eFfRdPrimary : editingFf.rdPrimaryQualification,
-        rdQualifications: eFfOrg === 'ukk' ? eFfRdQuals : editingFf.rdQualifications,
-        rdTrainingValidUntil:
-          eFfOrg === 'ukk' ? eFfRdValidUntil : editingFf.rdTrainingValidUntil,
-        lastRdTrainingDate:
-          eFfOrg === 'ukk' ? eFfLastRdTraining : editingFf.lastRdTrainingDate,
+        rdPrimaryQualification: rd ? eFfRdPrimary : editingFf.rdPrimaryQualification,
+        rdQualifications: rd ? eFfRdQuals : editingFf.rdQualifications,
+        rdTrainingValidUntil: rd ? eFfRdValidUntil : editingFf.rdTrainingValidUntil,
+        lastRdTrainingDate: rd ? eFfLastRdTraining : editingFf.lastRdTrainingDate,
       },
       false
     );
     setPSuccess(
-      `Mitarbeiter „${eFfName.trim()}“ (${eFfOrg === 'ukk' ? 'UKK Köln' : 'BF Köln'}) wurde aktualisiert.`
+      `Mitarbeiter „${eFfName.trim()}“ (${getUserOrgLabel(eFfOrg)}) wurde aktualisiert.`
     );
     setEditingFf(null);
   };
@@ -516,19 +524,19 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Organisation <span className="text-red-600 dark:text-red-400">*</span>
+                    Zuordnung <span className="text-red-600 dark:text-red-400">*</span>
                   </label>
                   <select
                     value={uOrg}
                     onChange={(e) => {
-                      const nextOrg = e.target.value as 'bf' | 'ukk';
+                      const nextOrg = normalizeUserOrg(e.target.value);
                       setUOrg(nextOrg);
                       if (nextOrg === 'ukk' && uStation === 'Feuerwache 2') {
                         setUStation('Unfallklinikum Köln');
-                      } else if (nextOrg === 'bf' && uStation === 'Unfallklinikum Köln') {
+                      } else if (nextOrg !== 'ukk' && uStation === 'Unfallklinikum Köln') {
                         setUStation('Feuerwache 2');
                       }
-                      if (nextOrg === 'ukk' && uRank === 'Brandmeister') {
+                      if (isRdOrg(nextOrg) && uRank === 'Brandmeister') {
                         setURank('NotSan');
                       } else if (nextOrg === 'bf' && uRank === 'NotSan') {
                         setURank('Brandmeister');
@@ -536,8 +544,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     }}
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    <option value="bf">Berufsfeuerwehr Köln (BF)</option>
-                    <option value="ukk">Unfallklinikum Köln (UKK)</option>
+                    {USER_ORG_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -568,7 +579,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     maxLength={40}
                     value={uRank}
                     onChange={(e) => setURank(e.target.value)}
-                    placeholder={uOrg === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. BM / HBM'}
+                    placeholder={isRdOrg(uOrg) ? 'z. B. NotSan / Notarzt' : 'z. B. BM / HBM'}
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
@@ -587,7 +598,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                 </div>
               </div>
 
-              {uOrg === 'ukk' && (
+              {isRdOrg(uOrg) && (
                 <UkkQualificationsEditor
                   primaryQualification={uRdPrimary}
                   onChangePrimaryQualification={(val) => {
@@ -624,7 +635,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             ) : (
               <div className="max-h-56 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60">
                 {registeredUsers.map((u) => {
-                  const isUkk = u.org === 'ukk';
+                  const uOrgVal = normalizeUserOrg(u.org);
                   return (
                     <div
                       key={u.id}
@@ -632,13 +643,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     >
                       <div className="min-w-0 flex items-center gap-2 truncate">
                         <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${
-                            isUkk
-                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
-                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
-                          }`}
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${getUserOrgBadgeClasses(
+                            uOrgVal
+                          )}`}
                         >
-                          {isUkk ? 'UKK' : 'BF'}
+                          {getUserOrgShortLabel(uOrgVal)}
                         </span>
                         <span className="font-medium text-slate-900 dark:text-slate-100 truncate">{u.rpName}</span>
                         {(u.rank || u.station) && (
@@ -655,23 +664,26 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                         >
                           {u.clockedIn ? 'Im Dienst' : 'Bereit'}
                         </span>
+                        {canEditOrg && (
+                          <select
+                            aria-label={`Zuordnung für ${u.rpName} ändern`}
+                            value={uOrgVal}
+                            disabled={busyUserId === u.id}
+                            onChange={(e) => {
+                              const parsed = parseStrictUserOrg(e.target.value);
+                              if (parsed) void handleQuickReassignRpUser(u, parsed);
+                            }}
+                            className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[10px] text-slate-800 dark:text-slate-200 disabled:opacity-50"
+                          >
+                            {USER_ORG_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         {isAdmin && (
                           <>
-                            <button
-                              type="button"
-                              disabled={busyUserId === u.id}
-                              onClick={() =>
-                                void handleQuickReassignRpUser(u, isUkk ? 'bf' : 'ukk')
-                              }
-                              title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
-                              className={`px-1.5 py-0.5 rounded border text-[10px] font-medium transition-colors disabled:opacity-50 ${
-                                isUkk
-                                  ? 'border-amber-600/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-                                  : 'border-rose-600/50 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/60'
-                              }`}
-                            >
-                              {isUkk ? '→ BF' : '→ UKK'}
-                            </button>
                             <button
                               type="button"
                               onClick={() => setEditingRpUser(u)}
@@ -871,10 +883,10 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               <Users className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <div>
                 <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-                  Neues Personal anlegen (BF Köln / UKK Köln)
+                  Neues Personal anlegen (BF / BF-Rettungsdienst / UKK)
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Wähle zwischen Berufsfeuerwehr Köln und Unfallklinikum Köln · Bestehendes Personal kannst du direkt unten bearbeiten.
+                  Wähle zwischen Mitarbeiter BF (Dual), Mitarbeiter BF-Rettungsdienst und Mitarbeiter UKK · Bestehendes Personal kannst du direkt unten bearbeiten.
                 </p>
               </div>
             </div>
@@ -905,17 +917,17 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Organisation <span className="text-red-600 dark:text-red-400">*</span>
+                Zuordnung <span className="text-red-600 dark:text-red-400">*</span>
               </label>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     setPOrg('bf');
-                    if (pStation === 'Unfallklinikum Köln') setPStation('Feuerwache 2');
-                    if (pRank === 'NotSan') setPRank('Brandmeister');
+                    if (pStation.toLowerCase().includes('unfallklinikum')) setPStation('Feuerwache 2');
+                    if (pRank === 'NotSan' || pRank.includes('NotSan')) setPRank('Brandmeister');
                   }}
-                  className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                     pOrg === 'bf'
                       ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-100 ring-1 ring-amber-500/60'
                       : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
@@ -926,19 +938,42 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                       pOrg === 'bf' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'
                     }`}
                   />
-                  <div>
-                    <div className="text-xs font-semibold">Berufsfeuerwehr Köln (BF)</div>
-                    <div className="text-[10px] text-slate-600 dark:text-slate-400">Einsatzkräfte & AGT-Personal</div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">Mitarbeiter BF</div>
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">Dual: FW &amp; RD (AGT)</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPOrg('bf_rd');
+                    if (pStation.toLowerCase().includes('unfallklinikum')) setPStation('Feuerwache 2');
+                    if (pRank === 'Brandmeister') setPRank('Notfallsanitäter (NotSan)');
+                  }}
+                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                    pOrg === 'bf_rd'
+                      ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100 ring-1 ring-sky-500/60'
+                      : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
+                  }`}
+                >
+                  <HeartPulse
+                    className={`w-4 h-4 shrink-0 ${
+                      pOrg === 'bf_rd' ? 'text-sky-600 dark:text-sky-400' : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">Mitarbeiter BF-Rettungsdienst</div>
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">BF · Nur Rettungsdienst</div>
                   </div>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setPOrg('ukk');
-                    if (pStation === 'Feuerwache 2') setPStation('Unfallklinikum Köln');
-                    if (pRank === 'Brandmeister') setPRank('NotSan');
+                    if (pStation === 'Feuerwache 2') setPStation('Unfallklinikum Köln (UKK)');
+                    if (pRank === 'Brandmeister') setPRank('Notfallsanitäter (NotSan)');
                   }}
-                  className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                     pOrg === 'ukk'
                       ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-100 ring-1 ring-rose-500/60'
                       : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300 hover:dark:border-slate-600'
@@ -949,9 +984,9 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                       pOrg === 'ukk' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'
                     }`}
                   />
-                  <div>
-                    <div className="text-xs font-semibold">Unfallklinikum Köln (UKK)</div>
-                    <div className="text-[10px] text-slate-600 dark:text-slate-400">LNA, NA, NotSan, RettSan & Disponenten</div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">Mitarbeiter UKK</div>
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">Unfallklinikum Köln</div>
                   </div>
                 </button>
               </div>
@@ -976,7 +1011,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {pOrg === 'ukk' ? 'Qualifikation / Dienstgrad' : 'Dienstgrad'}
+                  {isRdOrg(pOrg) ? 'Qualifikation / Dienstgrad' : 'Dienstgrad'}
                 </label>
                 <input
                   type="text"
@@ -984,7 +1019,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   maxLength={48}
                   value={pRank}
                   onChange={(e) => setPRank(e.target.value)}
-                  placeholder={pOrg === 'ukk' ? 'z. B. NotSan / Notarzt / LNA' : 'z. B. Brandmeister'}
+                  placeholder={isRdOrg(pOrg) ? 'z. B. NotSan / Notarzt / LNA' : 'z. B. Brandmeister'}
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
@@ -1004,23 +1039,26 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               </div>
             </div>
 
+            {isBfPortalOrg(pOrg) && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Sachgebiet-Zuordnung (optional · erteilt automatisch SG-Berechtigungen in Echtzeit)
+                </label>
+                <select
+                  value={pSachgebiet}
+                  onChange={(e) => setPSachgebiet(e.target.value as '' | SgMembership)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                >
+                  <option value="">Kein Sachgebiet (Standard)</option>
+                  <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
+                  <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
+                  <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
+                </select>
+              </div>
+            )}
+
             {pOrg === 'bf' ? (
               <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Sachgebiet-Zuordnung (optional · erteilt automatisch SG-Berechtigungen in Echtzeit)
-                  </label>
-                  <select
-                    value={pSachgebiet}
-                    onChange={(e) => setPSachgebiet(e.target.value as '' | SgMembership)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="">Kein Sachgebiet (Standard)</option>
-                    <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
-                    <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
-                    <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
-                  </select>
-                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1101,7 +1139,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             ) : (
               <div className="max-h-60 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800/70 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60">
                 {firefighters.map((ff) => {
-                  const isUkk = ff.org === 'ukk';
+                  const ffOrg = normalizeUserOrg(ff.org);
                   return (
                     <div
                       key={ff.id}
@@ -1109,13 +1147,11 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     >
                       <div className="min-w-0 flex items-center gap-2 truncate">
                         <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${
-                            isUkk
-                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
-                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
-                          }`}
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 border ${getUserOrgBadgeClasses(
+                            ffOrg
+                          )}`}
                         >
-                          {isUkk ? 'UKK' : 'BF'}
+                          {getUserOrgShortLabel(ffOrg)}
                         </span>
                         <span className="font-medium text-slate-900 dark:text-slate-100 truncate">{ff.name}</span>
                         {ff.sachgebiet && (
@@ -1127,26 +1163,26 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                           · {ff.rank} / {ff.station}
                         </span>
                       </div>
-                      {isAdmin && (
+                      {canEditOrg && (
                         <div className="flex items-center gap-1.5 shrink-0">
                           {onSaveFirefighter && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void onSaveFirefighter(
-                                  { ...ff, org: isUkk ? 'bf' : 'ukk' },
-                                  false
-                                )
-                              }
-                              title={isUkk ? 'Zu BF Köln zuweisen' : 'Zu UKK Köln zuweisen'}
-                              className={`px-1.5 py-0.5 rounded border text-[10px] font-medium transition-colors ${
-                                isUkk
-                                  ? 'border-amber-600/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-                                  : 'border-rose-600/50 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/60'
-                              }`}
+                            <select
+                              aria-label={`Zuordnung für ${ff.name} ändern`}
+                              value={ffOrg}
+                              onChange={(e) => {
+                                const parsed = parseStrictUserOrg(e.target.value);
+                                if (parsed && parsed !== ffOrg) {
+                                  void onSaveFirefighter({ ...ff, org: parsed }, false);
+                                }
+                              }}
+                              className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[10px] text-slate-800 dark:text-slate-200"
                             >
-                              {isUkk ? '→ BF' : '→ UKK'}
-                            </button>
+                              {USER_ORG_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
                           )}
                           <button
                             type="button"
@@ -1156,7 +1192,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                             <Pencil className="w-2.5 h-2.5" />
                             <span>Bearbeiten</span>
                           </button>
-                          {onDeleteFirefighter &&
+                          {isAdmin && onDeleteFirefighter &&
                             (confirmDeleteFfId === ff.id ? (
                               <button
                                 type="button"
@@ -1201,7 +1237,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
           onSaved={(updated) => {
             setEditingRpUser(null);
             setUSuccess(
-              `Mitarbeiter „${updated.rpName}“ (${updated.org === 'ukk' ? 'UKK Köln' : 'BF Köln'}) wurde aktualisiert.`
+              `Mitarbeiter „${updated.rpName}“ (${getUserOrgLabel(updated.org)}) wurde aktualisiert.`
             );
             onUserCreated();
           }}
@@ -1238,9 +1274,9 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
             <form onSubmit={(e) => void handleSaveEditFf(e)} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Zuweisung zur Organisation
+                  Zuordnung
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setEFfOrg('bf')}
@@ -1251,7 +1287,19 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     }`}
                   >
                     <Building2 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span>BF Köln</span>
+                    <span>Mitarbeiter BF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEFfOrg('bf_rd')}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                      eFfOrg === 'bf_rd'
+                        ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <HeartPulse className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <span>Mitarbeiter BF-RD</span>
                   </button>
                   <button
                     type="button"
@@ -1263,7 +1311,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                     }`}
                   >
                     <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                    <span>UKK Köln</span>
+                    <span>Mitarbeiter UKK</span>
                   </button>
                 </div>
               </div>
@@ -1284,7 +1332,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {eFfOrg === 'ukk' ? 'RD-Funktion / Rang' : 'Dienstgrad'}
+                    {isRdOrg(eFfOrg) ? 'RD-Funktion / Rang' : 'Dienstgrad'}
                   </label>
                   <input
                     type="text"
@@ -1317,32 +1365,35 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
                   >
                     <option value="ready">Einsatzbereit</option>
                     <option value="training">
-                      {eFfOrg === 'ukk' ? 'In Fortbildung' : 'In Übung'}
+                      {isRdOrg(eFfOrg) ? 'In Fortbildung' : 'In Übung'}
                     </option>
                     <option value="locked">
-                      {eFfOrg === 'ukk' ? 'Fortbildung fällig' : 'Gesperrt (G26.3)'}
+                      {isRdOrg(eFfOrg) ? 'Fortbildung fällig' : 'Gesperrt (G26.3)'}
                     </option>
                   </select>
                 </div>
               </div>
 
+              {isBfPortalOrg(eFfOrg) && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Sachgebiet-Zuordnung (erteilt automatisch SG-Berechtigungen in Echtzeit)
+                  </label>
+                  <select
+                    value={eFfSachgebiet}
+                    onChange={(e) => setEFfSachgebiet(e.target.value as '' | SgMembership)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="">Kein Sachgebiet (Standard)</option>
+                    <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
+                    <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
+                    <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
+                  </select>
+                </div>
+              )}
+
               {eFfOrg === 'bf' ? (
                 <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Sachgebiet-Zuordnung (erteilt automatisch SG-Berechtigungen in Echtzeit)
-                    </label>
-                    <select
-                      value={eFfSachgebiet}
-                      onChange={(e) => setEFfSachgebiet(e.target.value as '' | SgMembership)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
-                    >
-                      <option value="">Kein Sachgebiet (Standard)</option>
-                      <option value="sg1">SG 1 BF – Ausbildung &amp; Feuerwehrschule</option>
-                      <option value="sg2">SG 2 BF – Personal, Urkunden &amp; Zulassungen</option>
-                      <option value="sg3">SG 3 BF – Rettungsdienst &amp; Technik</option>
-                    </select>
-                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1402,7 +1453,7 @@ export const CreateEntitiesView: React.FC<CreateEntitiesViewProps> = ({
 
               <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <div>
-                  {onDeleteFirefighter && (
+                  {isAdmin && onDeleteFirefighter && (
                     <button
                       type="button"
                       onClick={() => {

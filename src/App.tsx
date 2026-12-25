@@ -166,13 +166,18 @@ import {
 } from './data/watchRosterStructure';
 import {
   getSgMembershipLabel,
+  getUserOrgLabel,
+  getUserOrgShortLabel,
   getUserRoleLabel,
   hasApplicantReviewAccess,
   hasExamArchiveAccess,
   hasSg1Access,
   hasSg2Access,
   isAdminOrHigher,
+  isBfPortalOrg,
   isOwnerRole,
+  isRdOrg,
+  normalizeUserOrg,
   type OwnerBroadcastMessage,
   type Sg1TickerState,
 } from './types/sg1AndExams';
@@ -404,7 +409,7 @@ const NAV_ITEMS: NavItemDef<ActiveTab>[] = [
   { key: 'training_ticker', label: 'Terminticker Ausbildung', icon: CalendarClock, section: 'verwaltung', sgAnyOnly: true },
   { key: 'einstellungstest_bearbeiten', label: 'Einstellungstest bearbeiten', icon: Pencil, section: 'verwaltung', applicantReviewOnly: true },
   { key: 'einstellungstest_bewerten', label: 'Einstellungstest bewerten', icon: ClipboardCheck, section: 'verwaltung', applicantReviewOnly: true },
-  { key: 'sg2_temp_accounts', label: 'Temporäre Konten & DNr.', icon: UserCheck, section: 'verwaltung', applicantReviewOnly: true },
+  { key: 'sg2_temp_accounts', label: 'Konten, Zuordnung & DNr.', icon: UserCheck, section: 'verwaltung', applicantReviewOnly: true },
   { key: 'pruefungen', label: 'Prüfungen', icon: GraduationCap, section: 'verwaltung', group: 'sg1' },
   { key: 'pruefungen_bearbeiten', label: 'Prüfungen bearbeiten', icon: Pencil, section: 'verwaltung', group: 'sg1', sg1Only: true },
   { key: 'pruefungsablage', label: 'Prüfungsablage', icon: FileArchive, section: 'verwaltung', group: 'sg1', superAdminOnly: true },
@@ -4379,28 +4384,28 @@ export default function App() {
   };
 
   const bfRegisteredUsers = useMemo(
-    () => registeredUsers.filter((u) => (u.org || 'bf') === 'bf'),
+    () => registeredUsers.filter((u) => isBfPortalOrg(u.org)),
     [registeredUsers]
   );
   const bfClockedInUsers = useMemo(
-    () => clockedInUsers.filter((u) => (u.org || 'bf') === 'bf'),
+    () => clockedInUsers.filter((u) => isBfPortalOrg(u.org)),
     [clockedInUsers]
   );
   const ukkRegisteredUsers = useMemo(
-    () => registeredUsers.filter((u) => u.org === 'ukk'),
+    () => registeredUsers.filter((u) => normalizeUserOrg(u.org) === 'ukk'),
     [registeredUsers]
   );
   const ukkClockedInUsers = useMemo(
-    () => clockedInUsers.filter((u) => u.org === 'ukk'),
+    () => clockedInUsers.filter((u) => normalizeUserOrg(u.org) === 'ukk'),
     [clockedInUsers]
   );
 
   const bfFirefighters = useMemo(
-    () => firefighters.filter((f) => (f.org || 'bf') === 'bf'),
+    () => firefighters.filter((f) => isBfPortalOrg(f.org)),
     [firefighters]
   );
   const ukkFirefighters = useMemo(
-    () => firefighters.filter((f) => f.org === 'ukk'),
+    () => firefighters.filter((f) => normalizeUserOrg(f.org) === 'ukk'),
     [firefighters]
   );
 
@@ -4575,7 +4580,7 @@ export default function App() {
   if (rpUser?.isTemporary && rpToken) {
     const isRdApplicant =
       rpUser.applicantTrack === 'rettungsdienst' ||
-      (!rpUser.applicantTrack && rpUser.org === 'ukk');
+      (!rpUser.applicantTrack && isRdOrg(rpUser.org));
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
         <FestiveTickerBanner />
@@ -4605,9 +4610,7 @@ export default function App() {
                       : 'text-sky-600 dark:text-sky-400'
                   }`}
                 >
-                  {isRdApplicant
-                    ? 'Temporärer Zugang · Rettungsdienst Mitarbeiter'
-                    : 'Temporärer Zugang · Dualer Mitarbeiter'}
+                  Temporärer Zugang · {getUserOrgLabel(rpUser.org)}
                 </div>
                 <div className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                   {rpUser.rpName}
@@ -5156,7 +5159,7 @@ export default function App() {
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
           <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
             {rpUser
-              ? `RP: ${rpUser.rpName} · ${rpUser.org === 'ukk' ? 'UKK' : 'BF'}${
+              ? `RP: ${rpUser.rpName} · ${getUserOrgShortLabel(rpUser.org)}${
                   rpUser.role !== 'user' ? ` · ${getUserRoleLabel(rpUser.role)}` : ''
                 }`
               : isCloudMode

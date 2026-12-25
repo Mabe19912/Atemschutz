@@ -25,10 +25,16 @@ import {
   getAssignableRoleOptions,
   getRoleTier,
   getSgMembershipLabel,
+  getUserOrgBadgeClasses,
+  getUserOrgLabel,
   getUserRoleLabel,
   isAdminOrHigher,
+  isRdOrg,
   MAX_SUPERADMINS,
+  normalizeUserOrg,
   normalizeUserRole,
+  parseStrictUserOrg,
+  USER_ORG_OPTIONS,
   type SgMembership,
   type UserRole,
 } from '../types/sg1AndExams';
@@ -74,7 +80,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const [rpName, setRpName] = useState('');
   const [serviceNumber, setServiceNumber] = useState('');
   const [password, setPassword] = useState('');
-  const [org, setOrg] = useState<UserOrg>(currentUser.org === 'ukk' ? 'ukk' : 'bf');
+  const [org, setOrg] = useState<UserOrg>(normalizeUserOrg(currentUser.org));
   const [rank, setRank] = useState('');
   const [station, setStation] = useState('');
   const [role, setRole] = useState<UserRole>('user');
@@ -118,14 +124,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setUsers(
         data.users.map((u) => ({
           ...u,
-          org: u.org === 'ukk' ? 'ukk' : 'bf',
+          org: normalizeUserOrg(u.org),
         }))
       );
       setDeletedUsers(
         Array.isArray(data.deletedUsers)
           ? data.deletedUsers.map((u) => ({
               ...u,
-              org: u.org === 'ukk' ? 'ukk' : 'bf',
+              org: normalizeUserOrg(u.org),
             }))
           : []
       );
@@ -152,8 +158,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     return () => window.clearInterval(tick);
   }, []);
 
-  const bfCount = useMemo(() => users.filter((u) => u.org !== 'ukk').length, [users]);
-  const ukkCount = useMemo(() => users.filter((u) => u.org === 'ukk').length, [users]);
+  const bfCount = useMemo(() => users.filter((u) => normalizeUserOrg(u.org) === 'bf').length, [users]);
+  const bfRdCount = useMemo(() => users.filter((u) => normalizeUserOrg(u.org) === 'bf_rd').length, [users]);
+  const ukkCount = useMemo(() => users.filter((u) => normalizeUserOrg(u.org) === 'ukk').length, [users]);
   const clockedInUsers = useMemo(
     () =>
       users
@@ -176,20 +183,21 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return users.filter((u) => {
-      const normalizedOrg: UserOrg = u.org === 'ukk' ? 'ukk' : 'bf';
+      const normalizedOrg: UserOrg = normalizeUserOrg(u.org);
       if (orgFilter !== 'all' && normalizedOrg !== orgFilter) return false;
       if (!q) return true;
       return (
         u.rpName.toLowerCase().includes(q) ||
         (u.serviceNumber || '').toLowerCase().includes(q) ||
         (u.rank || '').toLowerCase().includes(q) ||
-        (u.station || '').toLowerCase().includes(q)
+        (u.station || '').toLowerCase().includes(q) ||
+        getUserOrgLabel(normalizedOrg).toLowerCase().includes(q)
       );
     });
   }, [users, orgFilter, search]);
 
-  const handleQuickSwitchOrg = async (target: AdminUserRow) => {
-    const nextOrg: UserOrg = target.org === 'ukk' ? 'bf' : 'ukk';
+  const handleQuickSwitchOrg = async (target: AdminUserRow, nextOrg: UserOrg) => {
+    if (normalizeUserOrg(target.org) === nextOrg) return;
     setError(null);
     setNotice(null);
     setQuickOrgBusyId(target.id);
@@ -197,7 +205,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       const nextStation =
         nextOrg === 'ukk' && (!target.station || target.station.startsWith('Feuerwache'))
           ? 'Unfallklinikum Köln (UKK)'
-          : nextOrg === 'bf' && target.station?.toLowerCase().includes('unfallklinikum')
+          : nextOrg !== 'ukk' && target.station?.toLowerCase().includes('unfallklinikum')
           ? 'Feuerwache 2'
           : target.station;
       const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}`, {
@@ -210,19 +218,15 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       });
       const data = (await res.json()) as { user?: AdminUserRow; error?: string };
       if (!res.ok || !data.user) {
-        setError(data.error || 'Organisations-Zuweisung fehlgeschlagen.');
+        setError(data.error || 'Zuordnung konnte nicht aktualisiert werden.');
         return;
       }
       const updated: AdminUserRow = {
         ...data.user,
-        org: data.user.org === 'ukk' ? 'ukk' : 'bf',
+        org: normalizeUserOrg(data.user.org),
       };
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      setNotice(
-        `„${updated.rpName}“ wurde ${
-          updated.org === 'ukk' ? 'dem Unfallklinikum Köln (UKK)' : 'der Berufsfeuerwehr Köln (BF)'
-        } zugewiesen.`
-      );
+      setNotice(`„${updated.rpName}“ wurde als ${getUserOrgLabel(updated.org)} zugeordnet.`);
       onUsersChanged?.();
     } catch {
       setError('Verbindung zum Server fehlgeschlagen.');
@@ -382,7 +386,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           rank: rank.trim(),
           station: station.trim(),
           role,
-          ...(org === 'ukk'
+          ...(isRdOrg(org)
             ? {
                 rdPrimaryQualification: createRdPrimary,
                 rdQualifications: createRdQuals,
@@ -412,7 +416,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       }
       const created: AdminUserRow = {
         ...data.user,
-        org: data.user.org === 'ukk' ? 'ukk' : 'bf',
+        org: normalizeUserOrg(data.user.org),
       };
       setUsers((prev) => [...prev, created]);
       setRpName('');
@@ -422,7 +426,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setStation('');
       setRole('user');
       setNotice(
-        `Benutzer „${created.rpName}“ (${created.org === 'ukk' ? 'UKK Köln' : 'BF Köln'}) wurde angelegt und steht sofort zur Verfügung.`
+        `Benutzer „${created.rpName}“ (${getUserOrgLabel(created.org)}) wurde angelegt und steht sofort zur Verfügung.`
       );
       onUsersChanged?.();
     } catch {
@@ -642,7 +646,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {clockedInUsers.map((u) => {
               const isSelf = u.id === currentUser.id;
-              const isUkk = u.org === 'ukk';
+              const uOrg = normalizeUserOrg(u.org);
               const sinceLabel = u.clockedInAt
                 ? new Date(u.clockedInAt).toLocaleTimeString('de-DE', {
                     hour: '2-digit',
@@ -661,13 +665,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">(Du)</span>
                     )}
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium border ${
-                        isUkk
-                          ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
-                          : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
-                      }`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium border ${getUserOrgBadgeClasses(
+                        uOrg
+                      )}`}
                     >
-                      {isUkk ? 'UKK Köln' : 'BF Köln'}
+                      {getUserOrgLabel(uOrg)}
                     </span>
                     <span className="text-slate-600 dark:text-slate-400">
                       {[u.rank, u.station].filter(Boolean).join(' · ')}
@@ -724,14 +726,17 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3"
         >
           <div>
-            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Organisation</label>
+            <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Zuordnung</label>
             <select
               value={org}
-              onChange={(e) => setOrg(e.target.value === 'ukk' ? 'ukk' : 'bf')}
+              onChange={(e) => setOrg(normalizeUserOrg(e.target.value))}
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
-              <option value="bf">BF Köln</option>
-              <option value="ukk">UKK Köln</option>
+              {USER_ORG_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -782,7 +787,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               maxLength={48}
               value={rank}
               onChange={(e) => setRank(e.target.value)}
-              placeholder={org === 'ukk' ? 'z. B. NotSan / NA' : 'z. B. Brandmeister'}
+              placeholder={isRdOrg(org) ? 'z. B. NotSan / NA' : 'z. B. Brandmeister'}
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
@@ -823,7 +828,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             </select>
           </div>
 
-          {org === 'ukk' && (
+          {isRdOrg(org) && (
             <div className="sm:col-span-2 lg:col-span-7">
               <UkkQualificationsEditor
                 primaryQualification={createRdPrimary}
@@ -863,7 +868,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               Aktive RP-Konten ({filteredUsers.length} / {users.length})
             </span>
 
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ml-1">
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ml-1">
               <button
                 type="button"
                 onClick={() => setOrgFilter('all')}
@@ -885,7 +890,19 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 }`}
               >
                 <Building2 className="w-3 h-3" />
-                <span>BF Köln ({bfCount})</span>
+                <span>Mitarbeiter BF ({bfCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrgFilter('bf_rd')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                  orgFilter === 'bf_rd'
+                    ? 'bg-sky-500/20 text-sky-900 dark:text-sky-200 border border-sky-500/40'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-sky-300'
+                }`}
+              >
+                <HeartPulse className="w-3 h-3" />
+                <span>Mitarbeiter BF-RD ({bfRdCount})</span>
               </button>
               <button
                 type="button"
@@ -897,7 +914,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 }`}
               >
                 <HeartPulse className="w-3 h-3" />
-                <span>UKK Köln ({ukkCount})</span>
+                <span>Mitarbeiter UKK ({ukkCount})</span>
               </button>
             </div>
           </div>
@@ -938,7 +955,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUser.id;
                   const isConfirming = confirmDeactivateId === u.id;
-                  const isUkk = u.org === 'ukk';
+                  const uOrg = normalizeUserOrg(u.org);
                   const normalizedTargetRole = normalizeUserRole(u.role);
                   const actorTier = getRoleTier(currentUser.role);
                   const targetTier = getRoleTier(normalizedTargetRole);
@@ -980,23 +997,21 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border ${
-                            isUkk
-                              ? 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border-rose-500/35'
-                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border ${getUserOrgBadgeClasses(
+                            uOrg
+                          )}`}
                         >
-                          {isUkk ? (
-                            <HeartPulse className="w-3 h-3 shrink-0 text-rose-600 dark:text-rose-400" />
+                          {isRdOrg(uOrg) ? (
+                            <HeartPulse className="w-3 h-3 shrink-0" />
                           ) : (
-                            <Building2 className="w-3 h-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <Building2 className="w-3 h-3 shrink-0" />
                           )}
-                          <span>{isUkk ? 'UKK Köln' : 'BF Köln'}</span>
+                          <span>{getUserOrgLabel(uOrg)}</span>
                         </span>
                       </td>
                       <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
                         <div>{[u.rank, u.station].filter(Boolean).join(' · ') || '—'}</div>
-                        {isUkk && u.rdQualifications && u.rdQualifications.length > 0 && (
+                        {isRdOrg(uOrg) && u.rdQualifications && u.rdQualifications.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
                             {u.rdQualifications.slice(0, 4).map((q) => (
                               <span
@@ -1088,25 +1103,27 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       </td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <button
-                          type="button"
+                        <select
+                          aria-label={`Zuordnung für ${u.rpName} ändern`}
+                          value={uOrg}
                           disabled={quickOrgBusyId === u.id || isProtectedHigher}
-                          onClick={() => void handleQuickSwitchOrg(u)}
                           title={
                             isProtectedHigher
                               ? 'Geschütztes Konto höherer Berechtigungsstufe'
-                              : isUkk
-                              ? 'Zu BF Köln zuweisen'
-                              : 'Zu UKK Köln zuweisen'
+                              : 'Mitarbeiter-Zuordnung direkt ändern'
                           }
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors disabled:opacity-40 ${
-                            isUkk
-                              ? 'border-amber-600/50 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200'
-                              : 'border-rose-600/50 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-200'
-                          }`}
+                          onChange={(e) => {
+                            const parsed = parseStrictUserOrg(e.target.value);
+                            if (parsed) void handleQuickSwitchOrg(u, parsed);
+                          }}
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-slate-400 dark:hover:border-slate-600 disabled:opacity-40 text-[11px] text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
                         >
-                          <span>{isUkk ? '→ BF' : '→ UKK'}</span>
-                        </button>
+                          {USER_ORG_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
 
                         <button
                           type="button"
@@ -1248,7 +1265,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     <div className="font-medium text-slate-900 dark:text-white">
                       {u.rpName}{' '}
                       <span className="text-[10px] font-mono text-slate-600 dark:text-slate-400">
-                        ({u.org === 'ukk' ? 'UKK Köln' : 'BF Köln'})
+                        ({getUserOrgLabel(u.org)})
                       </span>
                     </div>
                     <div className="text-slate-600 dark:text-slate-400">
@@ -1364,12 +1381,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               ...editingUser,
               ...updated,
               role: normalizeUserRole(updated.role),
-              org: updated.org === 'ukk' ? 'ukk' : 'bf',
+              org: normalizeUserOrg(updated.org),
             };
             setUsers((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
             setEditingUser(null);
             setNotice(
-              `Mitarbeiter „${normalized.rpName}“ (${normalized.org === 'ukk' ? 'Unfallklinikum Köln' : 'Berufsfeuerwehr Köln'}) wurde aktualisiert.`
+              `Mitarbeiter „${normalized.rpName}“ (${getUserOrgLabel(normalized.org)}) wurde aktualisiert.`
             );
             onUsersChanged?.();
           }}

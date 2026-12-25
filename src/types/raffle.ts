@@ -1,3 +1,5 @@
+import type { UserOrg } from './sg1AndExams';
+
 export interface RafflePrize {
   id: string;
   rank: number;
@@ -14,7 +16,7 @@ export interface RaffleInviteRecord {
   inviterName: string;
   invitedUserId: string;
   invitedName: string;
-  invitedOrg: 'bf' | 'ukk';
+  invitedOrg: UserOrg;
   claimedAt: string;
 }
 
@@ -25,7 +27,7 @@ export interface RaffleEntry {
   userId: string;
   rpName: string;
   rank: string;
-  org: 'bf' | 'ukk';
+  org: UserOrg;
   answer: string;
   invitedColleagueName: string;
   invitedColleagueBadge: string;
@@ -52,7 +54,7 @@ export interface RaffleWinner {
   userId: string;
   rpName: string;
   userRank: string;
-  org: 'bf' | 'ukk';
+  org: UserOrg;
   answer: string;
   clipTitle?: string;
   invitedCount?: number;

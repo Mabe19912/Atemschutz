@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { RpUser } from './RpLoginModal';
 import {
+  getUserOrgShortLabel,
   hasSg1Access,
   hasSg2Access,
   hasSg3Access,
@@ -2561,7 +2562,7 @@ export const TrainingRoomView: React.FC<TrainingRoomViewProps> = ({
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {p.rank ? `${p.rank} · ` : ''}
-                          {p.org === 'ukk' ? 'UKK' : 'BF'}
+                          {getUserOrgShortLabel(p.org)}
                           {p.isPresenting ? ' · Überträgt' : ''}
                         </div>
                       </div>

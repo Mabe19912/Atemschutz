@@ -34,7 +34,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { DutyUser, RpUser } from './RpLoginModal';
-import { isAdminOrHigher, isOwnerRole } from '../types/sg1AndExams';
+import {
+  getUserOrgBadgeClasses,
+  getUserOrgLabel,
+  getUserOrgShortLabel,
+  isAdminOrHigher,
+  isOwnerRole,
+} from '../types/sg1AndExams';
 import {
   RAFFLE_BUDGET_PRESETS,
   type RaffleBudgetPreset,
@@ -933,9 +939,9 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
             '',
             ...raffle.winners.map(
               (w) =>
-                `🏅 **${w.rank}. Platz (${w.prizeLabel}):** **${w.rpName}** (${
-                  w.org === 'ukk' ? 'UKK Köln' : 'BF Köln'
-                })`
+                `🏅 **${w.rank}. Platz (${w.prizeLabel}):** **${w.rpName}** (${getUserOrgLabel(
+                  w.org
+                )})`
             ),
             '',
             `Herzlichen Glückwunsch! Bitte meldet euch kurz bei **Werner Prinz** zur Übergabe (Discord Nitro / CFX Keymaster für den ELW1)! 🎁🚒✨`,
@@ -1531,7 +1537,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                       {winner.rpName}
                     </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400">
-                      {winner.org === 'ukk' ? 'UKK Köln' : 'BF Köln'}
+                      {getUserOrgLabel(winner.org)}
                       {winner.userRank ? ` · ${winner.userRank}` : ''}
                     </div>
                     {canSeeAllClips && winner.clipTitle && (
@@ -2116,8 +2122,12 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                                 {entry.rpName}
-                                <span className="ml-1.5 text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400">
-                                  {entry.org === 'ukk' ? 'UKK' : 'BF'}
+                                <span
+                                  className={`ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-mono ${getUserOrgBadgeClasses(
+                                    entry.org
+                                  )}`}
+                                >
+                                  {getUserOrgShortLabel(entry.org)}
                                 </span>
                               </div>
                               <div className="text-xs font-semibold text-amber-700 dark:text-amber-300 truncate mt-0.5">
@@ -2494,8 +2504,12 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-1 mt-1 text-[10px] font-bold">
-                            <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">
-                              {entry.org === 'ukk' ? 'UKK' : 'BF'}
+                            <span
+                              className={`px-1.5 py-0.5 rounded border ${getUserOrgBadgeClasses(
+                                entry.org
+                              )}`}
+                            >
+                              {getUserOrgShortLabel(entry.org)}
                             </span>
                             <span
                               className={`px-1.5 py-0.5 rounded ${

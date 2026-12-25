@@ -1,3 +1,5 @@
+import type { UserOrg } from './sg1AndExams';
+
 export type ColleagueStreamPlatform =
   | 'twitch'
   | 'youtube'
@@ -14,7 +16,7 @@ export interface ColleagueStreamEntry {
   userId: string;
   rpName: string;
   rank: string;
-  org: 'bf' | 'ukk';
+  org: UserOrg;
   title: string;
   streamUrl: string;
   platform: ColleagueStreamPlatform;

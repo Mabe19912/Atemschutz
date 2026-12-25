@@ -12,10 +12,16 @@ import {
 } from 'lucide-react';
 import { DiscordButton } from './DiscordButton';
 
-import type { ApplicantTrack, SgMembership, UserRole } from '../types/sg1AndExams';
+import {
+  isRdOrg,
+  parseStrictUserOrg,
+  type ApplicantTrack,
+  type SgMembership,
+  type UserOrg,
+  type UserRole,
+} from '../types/sg1AndExams';
 
-export type { ApplicantTrack, SgMembership, UserRole };
-export type UserOrg = 'bf' | 'ukk';
+export type { ApplicantTrack, SgMembership, UserOrg, UserRole };
 
 export interface RpUser {
   id: string;
@@ -80,20 +86,24 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
 
   // Unterer Bereich: Temporärer Zugang (Einstellungstest / Bewerber)
   const [tempMode, setTempMode] = useState<'register' | 'login'>('register');
-  const [tempTrack, setTempTrack] = useState<ApplicantTrack>('dual');
+  const [tempOrg, setTempOrg] = useState<UserOrg>('bf');
   const [tempRpName, setTempRpName] = useState('');
   const [tempPassword, setTempPassword] = useState('');
   const [tempConfirmPassword, setTempConfirmPassword] = useState('');
   const [tempError, setTempError] = useState<string | null>(null);
   const [tempLoading, setTempLoading] = useState(false);
 
+  const tempTrack: ApplicantTrack = isRdOrg(tempOrg) ? 'rettungsdienst' : 'dual';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     if (mode === 'register') {
-      if (org !== 'bf' && org !== 'ukk') {
-        setError('Bitte wähle deine Organisation aus (Berufsfeuerwehr Köln oder Unfallklinikum Köln).');
+      if (!parseStrictUserOrg(org)) {
+        setError(
+          'Bitte wähle deine Zuordnung aus (Mitarbeiter BF, Mitarbeiter BF-Rettungsdienst oder Mitarbeiter UKK).'
+        );
         return;
       }
       if (!serviceNumber.trim()) {
@@ -185,7 +195,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
               accountType: 'temporary',
               isTemporary: true,
               applicantTrack: tempTrack,
-              org: tempTrack === 'rettungsdienst' ? 'ukk' : 'bf',
+              org: tempOrg,
               rpName: tempRpName.trim(),
               password: tempPassword,
             };
@@ -296,9 +306,9 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
         {mode === 'register' && (
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Organisation <span className="text-red-600 dark:text-red-400">*</span>
+              Zuordnung <span className="text-red-600 dark:text-red-400">*</span>
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -317,10 +327,35 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                       org === 'bf' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'
                     }`}
                   />
-                  <span>BF Köln</span>
+                  <span>Mitarbeiter BF</span>
                 </span>
                 <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
-                  Berufsfeuerwehr Köln
+                  Dual: Feuerwehr &amp; RD
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOrg('bf_rd');
+                  setError(null);
+                }}
+                className={`flex flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  org === 'bf_rd'
+                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100 ring-1 ring-sky-500/60'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 hover:dark:border-slate-600'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                  <HeartPulse
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      org === 'bf_rd' ? 'text-sky-600 dark:text-sky-400' : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  />
+                  <span>Mitarbeiter BF-Rettungsdienst</span>
+                </span>
+                <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
+                  BF Köln · Nur Rettungsdienst
                 </span>
               </button>
 
@@ -342,7 +377,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                       org === 'ukk' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'
                     }`}
                   />
-                  <span>UKK Köln</span>
+                  <span>Mitarbeiter UKK</span>
                 </span>
                 <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
                   Unfallklinikum Köln
@@ -404,20 +439,36 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
                 maxLength={48}
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
-                placeholder={org === 'ukk' ? 'z. B. NotSan / Notarzt' : 'z. B. Brandmeister'}
+                placeholder={
+                  org === 'ukk'
+                    ? 'z. B. NotSan / Notarzt'
+                    : org === 'bf_rd'
+                    ? 'z. B. NotSan / Rettungssanitäter'
+                    : 'z. B. Brandmeister'
+                }
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {org === 'ukk' ? 'Standort / Wache (optional)' : 'Wache (optional)'}
+                {org === 'ukk'
+                  ? 'Standort / Wache (optional)'
+                  : org === 'bf_rd'
+                  ? 'Rettungswache / Wache (optional)'
+                  : 'Wache (optional)'}
               </label>
               <input
                 type="text"
                 maxLength={64}
                 value={station}
                 onChange={(e) => setStation(e.target.value)}
-                placeholder={org === 'ukk' ? 'z. B. Unfallklinikum Köln' : 'z. B. Feuerwache 2'}
+                placeholder={
+                  org === 'ukk'
+                    ? 'z. B. Unfallklinikum Köln'
+                    : org === 'bf_rd'
+                    ? 'z. B. Rettungswache 2'
+                    : 'z. B. Feuerwache 2'
+                }
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
@@ -514,7 +565,7 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
           Bewerber-Zugang ohne Dienstnummer
         </h2>
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-          Wähle aus, ob du dich als <strong>Dualer Mitarbeiter</strong> (Test Berufsfeuerwehr) oder <strong>Rettungsdienst Mitarbeiter</strong> (Test Rettungsdienst) bewirbst. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden und jeweils den passenden Test unter ihrem eigenen Namen abgeben.
+          Wähle aus, ob du dich als <strong>Mitarbeiter BF</strong> (Dual: Feuerwehr &amp; RD · Test Berufsfeuerwehr), <strong>Mitarbeiter BF-Rettungsdienst</strong> (Test Rettungsdienst) oder <strong>Mitarbeiter UKK</strong> (Test Rettungsdienst) bewirbst. Mehrere Bewerber können sich gleichzeitig mit demselben Testzugang anmelden und jeweils den passenden Test unter ihrem eigenen Namen abgeben.
         </p>
       </div>
 
@@ -558,41 +609,58 @@ export const RpLoginModal: React.FC<RpLoginModalProps> = ({
       <form onSubmit={handleTemporarySubmit} className="space-y-3">
         <div>
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-            Bereich / Einstellungstest <span className="text-red-600 dark:text-red-400">*</span>
+            Zuordnung / Einstellungstest <span className="text-red-600 dark:text-red-400">*</span>
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
-              onClick={() => setTempTrack('dual')}
+              onClick={() => setTempOrg('bf')}
               className={`flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors ${
-                tempTrack === 'dual'
-                  ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100 ring-1 ring-sky-500/60'
+                tempOrg === 'bf'
+                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-100 ring-1 ring-amber-500/60'
                   : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
               }`}
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Dualer Mitarbeiter</span>
+                <span>Mitarbeiter BF</span>
               </span>
               <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
-                Test Berufsfeuerwehr
+                Dual · Test Berufsfeuerwehr
               </span>
             </button>
             <button
               type="button"
-              onClick={() => setTempTrack('rettungsdienst')}
+              onClick={() => setTempOrg('bf_rd')}
               className={`flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors ${
-                tempTrack === 'rettungsdienst'
+                tempOrg === 'bf_rd'
+                  ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-100 ring-1 ring-sky-500/60'
+                  : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                <HeartPulse className="w-3.5 h-3.5 shrink-0" />
+                <span>Mitarbeiter BF-Rettungsdienst</span>
+              </span>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
+                BF RD · Test Rettungsdienst
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTempOrg('ukk')}
+              className={`flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors ${
+                tempOrg === 'ukk'
                   ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-100 ring-1 ring-rose-500/60'
                   : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
               }`}
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                 <HeartPulse className="w-3.5 h-3.5 shrink-0" />
-                <span>Rettungsdienst Mitarbeiter</span>
+                <span>Mitarbeiter UKK</span>
               </span>
               <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
-                Test Rettungsdienst
+                UKK · Test Rettungsdienst
               </span>
             </button>
           </div>

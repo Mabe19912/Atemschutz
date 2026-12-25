@@ -1,3 +1,5 @@
+import type { UserOrg } from './sg1AndExams';
+
 export type TrainingRoomId =
   | 'raum_1'
   | 'raum_2'
@@ -103,7 +105,7 @@ export interface TrainingRoomParticipant {
   rpName: string;
   rank: string;
   role: string;
-  org: 'bf' | 'ukk';
+  org: UserOrg;
   isPresenting: boolean;
   screenActive: boolean;
   micActive: boolean;

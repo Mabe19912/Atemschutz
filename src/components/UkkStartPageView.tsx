@@ -46,6 +46,8 @@ import {
   type UkkOrganigrammState,
 } from '../data/ukkOrganigrammData';
 import {
+  getUserOrgBadgeClasses,
+  getUserOrgShortLabel,
   getUserRoleLabel,
   hasApplicantReviewAccess,
   isAdminOrHigher,
@@ -518,7 +520,6 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                 {visibleClockedInUsers.map((u) => {
                   const isSelf = u.id === rpUser.id;
                   const running = formatRunningShift(u.clockedInAt);
-                  const isUkkUser = u.org === 'ukk';
                   return (
                     <div
                       key={u.id}
@@ -527,8 +528,12 @@ export const UkkStartPageView: React.FC<UkkStartPageViewProps> = ({
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                       <span className="font-medium text-slate-900 dark:text-white">{u.rpName}</span>
                       {showAllOrgsClockedIn && (
-                        <span className="text-[10px] font-mono text-slate-500">
-                          {isUkkUser ? 'UKK' : 'BF'}
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-mono ${getUserOrgBadgeClasses(
+                            u.org
+                          )}`}
+                        >
+                          {getUserOrgShortLabel(u.org)}
                         </span>
                       )}
                       {running && (

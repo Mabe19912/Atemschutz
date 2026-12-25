@@ -33,8 +33,14 @@ import {
 } from '../data/dutyScheduleData';
 import type { Firefighter, Squad } from '../types/asu';
 import {
+  getUserOrgBadgeClasses,
+  getUserOrgLabel,
+  getUserOrgShortLabel,
   getUserRoleLabel,
   isAdminOrHigher,
+  isBfPortalOrg,
+  normalizeUserOrg,
+  type UserOrg,
   type UserRole,
 } from '../types/sg1AndExams';
 import type { DutyUser, RpUser } from './RpLoginModal';
@@ -51,7 +57,7 @@ export interface WeeklyDutyEntry {
   rank: string;
   station: string;
   role: UserRole;
-  org?: 'bf' | 'ukk';
+  org?: UserOrg;
   clockedIn: boolean;
   clockedInAt: string;
   dutySeconds: number;
@@ -184,6 +190,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   const [orgRoleNote, setOrgRoleNote] = useState('');
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'scba'>('all');
+  const [bfSubFilter, setBfSubFilter] = useState<'all' | 'bf' | 'bf_rd'>('all');
   const [busyLogoutId, setBusyLogoutId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -230,6 +237,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   useEffect(() => {
     setSchedule(createDefaultDutySchedule(orgFilter, data?.weekLabel));
     setFilterMode('all');
+    setBfSubFilter('all');
     void loadSchedule(false);
   }, [orgFilter, loadSchedule]);
 
@@ -240,8 +248,11 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
   }, [scheduleRefreshSignal, loadSchedule]);
 
   const orgUsers = useMemo(
-    () => registeredUsers.filter((u) => (u.org === 'ukk' ? 'ukk' : 'bf') === orgFilter),
-    [registeredUsers, orgFilter]
+    () =>
+      registeredUsers.filter((u) =>
+        isUkk ? normalizeUserOrg(u.org) === 'ukk' : isBfPortalOrg(u.org)
+      ),
+    [registeredUsers, isUkk]
   );
 
   const canForceLogout = Boolean(isAdmin && (onClockOutUser || onForceLogoutUser));
@@ -532,7 +543,9 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
 
   const enrichedEntries = useMemo(() => {
     const rawList = data?.entries ?? [];
-    const list = rawList.filter((e) => (e.org === 'ukk' ? 'ukk' : 'bf') === orgFilter);
+    const list = rawList.filter((e) =>
+      isUkk ? normalizeUserOrg(e.org) === 'ukk' : isBfPortalOrg(e.org)
+    );
     return list.map((entry) => {
       let liveDutySec = 0;
       if (entry.clockedIn && entry.clockedInAt) {
@@ -571,12 +584,15 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         activeScbaCallsign: activeScba?.callsign || '',
       };
     });
-  }, [data, nowMs, activeScbaByName, orgFilter, isUkk]);
+  }, [data, nowMs, activeScbaByName, isUkk]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return enrichedEntries
       .filter((e) => {
+        if (!isUkk && bfSubFilter !== 'all' && normalizeUserOrg(e.org) !== bfSubFilter) {
+          return false;
+        }
         if (filterMode === 'active' && !e.clockedIn) return false;
         if (filterMode === 'scba') {
           if (isUkk ? e.totalDutySec <= 0 : e.totalScbaSec <= 0) return false;
@@ -585,7 +601,8 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         return (
           e.rpName.toLowerCase().includes(q) ||
           e.rank.toLowerCase().includes(q) ||
-          e.station.toLowerCase().includes(q)
+          e.station.toLowerCase().includes(q) ||
+          getUserOrgLabel(e.org).toLowerCase().includes(q)
         );
       })
       .sort((a, b) => {
@@ -594,7 +611,7 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
         if (b.totalScbaSec !== a.totalScbaSec) return b.totalScbaSec - a.totalScbaSec;
         return a.rpName.localeCompare(b.rpName, 'de');
       });
-  }, [enrichedEntries, search, filterMode, isUkk]);
+  }, [enrichedEntries, search, filterMode, bfSubFilter, isUkk]);
 
   const totals = useMemo(() => {
     let dutySec = 0;
@@ -1710,27 +1727,54 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
               />
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              {(
-                [
-                  ['all', isUkk ? 'Alle UKK-Kollegen' : 'Alle BF-Kollegen'],
-                  ['active', 'Im Dienst'],
-                  ['scba', isUkk ? 'Mit Dienstzeit' : 'Mit Atemschutz'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setFilterMode(key)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    filterMode === key
-                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              {!isUkk && (
+                <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  {(
+                    [
+                      ['all', 'Alle BF'],
+                      ['bf', 'Mitarbeiter BF'],
+                      ['bf_rd', 'BF-Rettungsdienst'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setBfSubFilter(key)}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        bfSubFilter === key
+                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                {(
+                  [
+                    ['all', isUkk ? 'Alle UKK-Kollegen' : 'Alle BF-Kollegen'],
+                    ['active', 'Im Dienst'],
+                    ['scba', isUkk ? 'Mit Dienstzeit' : 'Mit Atemschutz'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFilterMode(key)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      filterMode === key
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -1893,6 +1937,13 @@ export const DutyTimesView: React.FC<DutyTimesViewProps> = ({
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
                                 {entry.rpName}
+                              </span>
+                              <span
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-mono ${getUserOrgBadgeClasses(
+                                  entry.org
+                                )}`}
+                              >
+                                {getUserOrgShortLabel(entry.org)}
                               </span>
                               {isMe && (
                                 <span className="text-[10px] font-mono text-amber-700 dark:text-amber-300">

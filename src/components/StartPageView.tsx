@@ -56,6 +56,8 @@ import type {
 } from '../types/asu';
 import {
   getSgMembershipLabel,
+  getUserOrgBadgeClasses,
+  getUserOrgShortLabel,
   getUserRoleLabel,
   hasApplicantReviewAccess,
   hasExamArchiveAccess,
@@ -1089,7 +1091,6 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                 {visibleClockedInUsers.map((u) => {
                   const isSelf = u.id === rpUser.id;
                   const running = formatRunningShift(u.clockedInAt);
-                  const isUkk = u.org === 'ukk';
                   return (
                     <div
                       key={u.id}
@@ -1099,11 +1100,13 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                         <span className="font-medium text-slate-900 dark:text-white truncate">
                           {u.rpName}
                         </span>
-                        {isAdmin && (
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            · {isUkk ? 'UKK' : 'BF'}
-                          </span>
-                        )}
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-mono ${getUserOrgBadgeClasses(
+                            u.org
+                          )}`}
+                        >
+                          {getUserOrgShortLabel(u.org)}
+                        </span>
                         {running && (
                           <span className="font-mono tabular-nums text-[11px] text-emerald-700 dark:text-emerald-400">
                             · {running}

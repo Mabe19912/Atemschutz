@@ -72,9 +72,13 @@ import {
   isApplicantExamDef,
   isApplicantExamId,
   isOwnerRole,
+  isRdOrg,
   MAX_SUPERADMINS,
+  normalizeUserOrg,
   normalizeUserRole,
+  parseStrictUserOrg,
   type ApplicantTrack,
+  type UserOrg,
   type ExamAnswerRecord,
   type ExamArchiveEntry,
   type ExamArchiveQuestionResult,
@@ -118,7 +122,6 @@ const FIREFIGHTER_SACHGEBIETE_META_KEY = 'firefighter_sachgebiete_v1';
 const USER_SG_MEMBERSHIPS_META_KEY = 'user_sg_memberships_v1';
 const SERVER_BOOT_VERSION = `v_${Date.now().toString(36)}`;
 
-type UserOrg = 'bf' | 'ukk';
 type VehicleStatus = 'einsatzbereit' | 'im_einsatz' | 'ausser_dienst';
 
 interface VehicleCrewMember {
@@ -205,14 +208,6 @@ interface StoredRdProfile {
   rdQualifications: string[];
   rdTrainingValidUntil: string;
   lastRdTrainingDate: string;
-}
-
-function normalizeUserOrg(raw: unknown): UserOrg {
-  return raw === 'ukk' ? 'ukk' : 'bf';
-}
-
-function parseStrictUserOrg(raw: unknown): UserOrg | null {
-  return raw === 'bf' || raw === 'ukk' ? raw : null;
 }
 
 function sanitizeServiceNumber(raw: unknown): string {
@@ -448,7 +443,8 @@ async function loadOrgMap(metaKey: string): Promise<Record<string, UserOrg>> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out: Record<string, UserOrg> = {};
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (v === 'bf' || v === 'ukk') out[k] = v;
+      const parsedOrg = parseStrictUserOrg(v);
+      if (parsedOrg) out[k] = parsedOrg;
     }
     return out;
   } catch {
@@ -1403,7 +1399,7 @@ async function resolveUserFromToken(token: string): Promise<AuthedRpUser | null>
     const applicantTrack: ApplicantTrack | undefined = isTemporary
       ? parseApplicantTrack(rpPayload.track) ||
         trackMap[row.id] ||
-        (userOrg === 'ukk' ? 'rettungsdienst' : 'dual')
+        (isRdOrg(userOrg) ? 'rettungsdienst' : 'dual')
       : undefined;
     const resolvedAccess = isTemporary
       ? { effectiveRole: 'user' as UserRole, sgMemberships: [] as SgMembership[] }
@@ -2101,13 +2097,24 @@ async function startServer() {
         typeof body.rpName === 'string' ? body.rpName.replace(/\s+/g, ' ').trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       const serviceNumber = isTemporary ? '' : sanitizeServiceNumber(body.serviceNumber);
+      const requestedOrg = parseStrictUserOrg(body.org);
+      const org: UserOrg | null = isTemporary
+        ? requestedOrg ||
+          (requestedTrack === 'rettungsdienst'
+            ? 'bf_rd'
+            : requestedTrack === 'dual'
+            ? 'bf'
+            : null)
+        : requestedOrg;
       const applicantTrack: ApplicantTrack | undefined = isTemporary
-        ? requestedTrack || (body.org === 'ukk' ? 'rettungsdienst' : 'dual')
+        ? requestedTrack || (org && isRdOrg(org) ? 'rettungsdienst' : 'dual')
         : undefined;
       const rank = isTemporary
-        ? applicantTrack === 'rettungsdienst'
-          ? 'Bewerber (Rettungsdienst)'
-          : 'Bewerber (Dualer Mitarbeiter)'
+        ? org === 'ukk'
+          ? 'Bewerber (Mitarbeiter UKK)'
+          : org === 'bf_rd'
+          ? 'Bewerber (Mitarbeiter BF-Rettungsdienst)'
+          : 'Bewerber (Mitarbeiter BF)'
         : typeof body.rank === 'string'
         ? body.rank.trim().slice(0, 48)
         : '';
@@ -2116,15 +2123,11 @@ async function startServer() {
         : typeof body.station === 'string'
         ? body.station.trim().slice(0, 64)
         : '';
-      const org = isTemporary
-        ? applicantTrack === 'rettungsdienst'
-          ? 'ukk'
-          : 'bf'
-        : parseStrictUserOrg(body.org);
 
       if (!org) {
         res.status(400).json({
-          error: 'Bitte wähle deine Organisation aus (Berufsfeuerwehr Köln oder Unfallklinikum Köln).',
+          error:
+            'Bitte wähle deine Zuordnung aus (Mitarbeiter BF, Mitarbeiter BF-Rettungsdienst oder Mitarbeiter UKK).',
         });
         return;
       }
@@ -2285,7 +2288,7 @@ async function startServer() {
       const applicantTrack: ApplicantTrack | undefined = isTemporary
         ? requestedTrack ||
           trackMap[row.id] ||
-          (userOrg === 'ukk' ? 'rettungsdienst' : 'dual')
+          (isRdOrg(userOrg) ? 'rettungsdienst' : 'dual')
         : undefined;
 
       let storedRole = normalizeRole(row.role);
@@ -3442,7 +3445,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/firefighters/:id', requireRpAuth, requireRpAdminOrSg1OrSg2, async (req: AuthedRequest, res: Response) => {
+  app.put('/api/firefighters/:id', requireRpAuth, requireApplicantReviewAccess, async (req: AuthedRequest, res: Response) => {
     try {
       const store = await ensureStore();
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
@@ -3487,7 +3490,7 @@ async function startServer() {
       if (body.org !== undefined) {
         const parsedOrg = parseStrictUserOrg(body.org);
         if (!parsedOrg) {
-          res.status(400).json({ error: 'Ungültige Organisation (erlaubt: bf oder ukk).' });
+          res.status(400).json({ error: 'Ungültige Zuordnung (erlaubt: bf, bf_rd oder ukk).' });
           return;
         }
         await saveFirefighterOrg(targetId, parsedOrg);
@@ -3580,7 +3583,7 @@ async function startServer() {
           const isTemp = Boolean(tempMap[r.id]);
           const uOrg = normalizeUserOrg(userOrgs[r.id]);
           const applicantTrack: ApplicantTrack | undefined = isTemp
-            ? trackMap[r.id] || (uOrg === 'ukk' ? 'rettungsdienst' : 'dual')
+            ? trackMap[r.id] || (isRdOrg(uOrg) ? 'rettungsdienst' : 'dual')
             : undefined;
           return {
             id: r.id,
@@ -3637,7 +3640,7 @@ async function startServer() {
         const userOrgs = await loadUserOrgs();
         const parsedOrg = body.org !== undefined ? parseStrictUserOrg(body.org) : null;
         if (body.org !== undefined && !parsedOrg) {
-          res.status(400).json({ error: 'Ungültige Organisation (erlaubt: bf oder ukk).' });
+          res.status(400).json({ error: 'Ungültige Zuordnung (erlaubt: bf, bf_rd oder ukk).' });
           return;
         }
         const nextOrg: UserOrg = parsedOrg || normalizeUserOrg(userOrgs[targetId]);
@@ -3716,6 +3719,52 @@ async function startServer() {
       } catch (error) {
         console.error('SG2 update service number error:', error);
         res.status(500).json({ error: 'Dienstnummer konnte nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/sg2/accounts/:id/org',
+    requireRpAuth,
+    requireApplicantReviewAccess,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const store = await ensureStore();
+        const targetId = String(req.params.id || '').trim();
+        const target = await store.getUserById(targetId);
+        if (!target || target.deletedAt) {
+          res.status(404).json({ error: 'Mitarbeiter-Konto nicht gefunden.' });
+          return;
+        }
+        const body = (req.body || {}) as Record<string, unknown>;
+        const nextOrg = parseStrictUserOrg(body.org);
+        if (!nextOrg) {
+          res.status(400).json({
+            error: 'Ungültige Zuordnung (erlaubt: Mitarbeiter BF, Mitarbeiter BF-Rettungsdienst oder Mitarbeiter UKK).',
+          });
+          return;
+        }
+        await saveUserOrg(targetId, nextOrg);
+        const tempMap = await loadTemporaryAccountsMap();
+        if (tempMap[targetId]) {
+          await saveUserApplicantTrack(targetId, isRdOrg(nextOrg) ? 'rettungsdienst' : 'dual');
+        }
+        let nextStation = target.station;
+        if (typeof body.station === 'string' && body.station.trim()) {
+          nextStation = body.station.trim().slice(0, 64);
+          await store.updateUser(targetId, { station: nextStation });
+        }
+        invalidateOrganigrammSg1Cache();
+        broadcastEvent({ type: 'users:updated' });
+        res.json({
+          ok: true,
+          id: targetId,
+          org: nextOrg,
+          station: nextStation,
+        });
+      } catch (error) {
+        console.error('SG org update error:', error);
+        res.status(500).json({ error: 'Mitarbeiter-Zuordnung konnte nicht gespeichert werden.' });
       }
     }
   );
@@ -4064,7 +4113,7 @@ async function startServer() {
       if (body.org !== undefined) {
         const parsedOrg = parseStrictUserOrg(body.org);
         if (!parsedOrg) {
-          res.status(400).json({ error: 'Ungültige Organisation (erlaubt: bf oder ukk).' });
+          res.status(400).json({ error: 'Ungültige Zuordnung (erlaubt: bf, bf_rd oder ukk).' });
           return;
         }
         nextOrg = parsedOrg;
@@ -8186,7 +8235,7 @@ async function startServer() {
     role: string;
     sgMemberships: string[];
     isTemporary: boolean;
-    org: 'bf' | 'ukk';
+    org: UserOrg;
     roomId: TrainingRoomId | null;
     isPresenting: boolean;
     screenActive: boolean;
@@ -9654,7 +9703,7 @@ async function startServer() {
     inviterName: string;
     invitedUserId: string;
     invitedName: string;
-    invitedOrg: 'bf' | 'ukk';
+    invitedOrg: UserOrg;
     claimedAt: string;
   }
 
@@ -9662,7 +9711,7 @@ async function startServer() {
     userId: string;
     rpName: string;
     rank: string;
-    org: 'bf' | 'ukk';
+    org: UserOrg;
     answer: string;
     invitedColleagueName: string;
     invitedColleagueBadge: string;
@@ -9689,7 +9738,7 @@ async function startServer() {
     userId: string;
     rpName: string;
     userRank: string;
-    org: 'bf' | 'ukk';
+    org: UserOrg;
     answer: string;
     clipTitle?: string;
     invitedCount?: number;
@@ -9964,7 +10013,7 @@ async function startServer() {
                     userId: e.userId,
                     rpName: e.rpName.slice(0, 80),
                     rank: typeof e.rank === 'string' ? e.rank.slice(0, 80) : '',
-                    org: e.org === 'ukk' ? 'ukk' : 'bf',
+                    org: normalizeUserOrg(e.org),
                     answer: typeof e.answer === 'string' ? e.answer.slice(0, 240) : '',
                     invitedColleagueName:
                       typeof e.invitedColleagueName === 'string'
@@ -10015,7 +10064,7 @@ async function startServer() {
                   inviterName: typeof inv.inviterName === 'string' ? inv.inviterName.slice(0, 80) : '',
                   invitedUserId: inv.invitedUserId,
                   invitedName: typeof inv.invitedName === 'string' ? inv.invitedName.slice(0, 80) : '',
-                  invitedOrg: inv.invitedOrg === 'ukk' ? 'ukk' : 'bf',
+                  invitedOrg: normalizeUserOrg(inv.invitedOrg),
                   claimedAt:
                     typeof inv.claimedAt === 'string' ? inv.claimedAt : new Date().toISOString(),
                 }))
@@ -10087,7 +10136,7 @@ async function startServer() {
               userId: e.userId,
               rpName: e.rpName.slice(0, 80),
               rank: typeof e.rank === 'string' ? e.rank.slice(0, 80) : '',
-              org: e.org === 'ukk' ? 'ukk' : 'bf',
+              org: normalizeUserOrg(e.org),
               answer: typeof e.answer === 'string' ? e.answer.slice(0, 240) : '',
               invitedColleagueName:
                 typeof e.invitedColleagueName === 'string'
@@ -10239,7 +10288,7 @@ async function startServer() {
           inviterName: inviterRow.rpName,
           invitedUserId: user.id,
           invitedName: user.rpName,
-          invitedOrg: user.org === 'ukk' ? 'ukk' : 'bf',
+          invitedOrg: normalizeUserOrg(user.org),
           claimedAt: new Date().toISOString(),
         });
         return saveRaffleState(state);
@@ -10342,7 +10391,7 @@ async function startServer() {
               ...prev,
               rpName: user.rpName,
               rank: user.rank || '',
-              org: user.org === 'ukk' ? 'ukk' : 'bf',
+              org: normalizeUserOrg(user.org),
               clipKind: 'upload',
               clipTitle: rawTitle || prev.clipTitle || `Clip 2026 von ${user.rpName}`,
               clipUrl,
@@ -10357,7 +10406,7 @@ async function startServer() {
               userId: user.id,
               rpName: user.rpName,
               rank: user.rank || '',
-              org: user.org === 'ukk' ? 'ukk' : 'bf',
+              org: normalizeUserOrg(user.org),
               answer: rawTitle,
               invitedColleagueName: '',
               invitedColleagueBadge: '',
@@ -10547,7 +10596,7 @@ async function startServer() {
             ...prev,
             rpName: user.rpName,
             rank: user.rank || '',
-            org: user.org === 'ukk' ? 'ukk' : 'bf',
+            org: normalizeUserOrg(user.org),
             answer: hasAnswer ? rawAnswer : prev.answer,
             invitedColleagueName: nextInvitedName,
             invitedColleagueBadge: nextInvitedBadge,
@@ -10586,7 +10635,7 @@ async function startServer() {
             userId: user.id,
             rpName: user.rpName,
             rank: user.rank || '',
-            org: user.org === 'ukk' ? 'ukk' : 'bf',
+            org: normalizeUserOrg(user.org),
             answer: rawAnswer,
             invitedColleagueName: rawInvitedName,
             invitedColleagueBadge: rawInvitedBadge,
@@ -12066,7 +12115,7 @@ async function startServer() {
     userId: string;
     rpName: string;
     rank: string;
-    org: 'bf' | 'ukk';
+    org: UserOrg;
     title: string;
     streamUrl: string;
     platform: ServerColleagueStreamPlatform;
@@ -12147,7 +12196,7 @@ async function startServer() {
           userId: user.id,
           rpName: user.rpName,
           rank: user.rank || '',
-          org: user.org === 'ukk' ? 'ukk' : 'bf',
+          org: normalizeUserOrg(user.org),
           title: rawTitle || `Live-Stream von ${user.rpName}`,
           streamUrl: rawUrl,
           platform: meta.platform,
@@ -12709,7 +12758,7 @@ async function startServer() {
   ): ExamDefinition[] => {
     if (rpUser.isTemporary) {
       const userTrack: ApplicantTrack =
-        rpUser.applicantTrack || (rpUser.org === 'ukk' ? 'rettungsdienst' : 'dual');
+        rpUser.applicantTrack || (isRdOrg(rpUser.org) ? 'rettungsdienst' : 'dual');
       return exams
         .filter(
           (e) =>
@@ -12953,7 +13002,7 @@ async function startServer() {
       if (req.rpUser!.isTemporary) {
         const userTrack: ApplicantTrack =
           req.rpUser!.applicantTrack ||
-          (req.rpUser!.org === 'ukk' ? 'rettungsdienst' : 'dual');
+          (isRdOrg(req.rpUser!.org) ? 'rettungsdienst' : 'dual');
         if (!isApplicantExam || getApplicantExamTrack(exam) !== userTrack) {
           res.status(403).json({
             error:
@@ -14239,7 +14288,7 @@ async function startServer() {
             role: authedUser.role || 'user',
             sgMemberships: Array.isArray(authedUser.sgMemberships) ? authedUser.sgMemberships : [],
             isTemporary: Boolean(authedUser.isTemporary),
-            org: authedUser.org === 'ukk' ? 'ukk' : 'bf',
+            org: normalizeUserOrg(authedUser.org),
             roomId: null,
             isPresenting: false,
             screenActive: false,
