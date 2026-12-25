@@ -77,6 +77,7 @@ import { ChristmasHeroBanner } from './components/ChristmasHeroBanner';
 import { Year2026GalleryCard } from './components/Year2026GalleryCard';
 import { CommunityRaffleBoard } from './components/CommunityRaffleBoard';
 import { LiveTvPlayer } from './components/LiveTvPlayer';
+import { ColleagueStreamsView } from './components/ColleagueStreamsView';
 import { RaffleLoginTeaser } from './components/RaffleLoginTeaser';
 import { FloatingFeedbackWidget } from './components/FloatingFeedbackWidget';
 import {
@@ -226,6 +227,7 @@ import type { DispatchAlarm, DispatchPriority } from './types/dispatch';
 
 type ActiveTab =
   | 'home'
+  | 'colleague_streams'
   | 'manual'
   | 'dispatch'
   | 'notrufabfrage'
@@ -735,6 +737,8 @@ export default function App() {
   const [sgTodosRefreshSignal, setSgTodosRefreshSignal] = useState(0);
   const [raffleRefreshSignal, setRaffleRefreshSignal] = useState(0);
   const [liveTvRefreshSignal, setLiveTvRefreshSignal] = useState(0);
+  const [colleagueStreamsRefreshSignal, setColleagueStreamsRefreshSignal] = useState(0);
+  const [colleagueStreamsCount, setColleagueStreamsCount] = useState(0);
   const [examsRefreshSignal, setExamsRefreshSignal] = useState(0);
   const [examArchiveRefreshSignal, setExamArchiveRefreshSignal] = useState(0);
   const [dutyLoading, setDutyLoading] = useState(false);
@@ -1981,6 +1985,7 @@ export default function App() {
       | 'sg_todos:updated'
       | 'raffle:updated'
       | 'live_tv:updated'
+      | 'colleague_streams:updated'
       | 'exams:updated'
       | 'exam_archive:updated'
   ) => {
@@ -2040,6 +2045,8 @@ export default function App() {
       setRaffleRefreshSignal((n) => n + 1);
     } else if (eventType === 'live_tv:updated') {
       setLiveTvRefreshSignal((n) => n + 1);
+    } else if (eventType === 'colleague_streams:updated') {
+      setColleagueStreamsRefreshSignal((n) => n + 1);
     } else if (eventType === 'exams:updated') {
       setExamsRefreshSignal((n) => n + 1);
       setExamArchiveRefreshSignal((n) => n + 1);
@@ -2052,6 +2059,33 @@ export default function App() {
   };
 
   const rpSgKey = (rpUser?.sgMemberships || []).join(',');
+
+  // Zähler für aktive Kollegen-Streams in der roten Taskleisten-Schaltfläche live aktuell halten
+  useEffect(() => {
+    if (!rpToken) {
+      setColleagueStreamsCount(0);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/colleague-streams', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${rpToken}` },
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { streams?: unknown[] };
+        if (!cancelled && Array.isArray(data.streams)) {
+          setColleagueStreamsCount(data.streams.length);
+        }
+      } catch {
+        // ignore transient errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [rpToken, colleagueStreamsRefreshSignal]);
 
   useEffect(() => {
     if (!rpToken || rpUser?.isTemporary || !hasSg1Access(rpUser?.role, rpUser?.sgMemberships)) {
@@ -4426,7 +4460,11 @@ export default function App() {
 
   const currentNavLabel =
     activePortal === 'ukk'
-      ? visibleUkkNavItems.find((n) => n.key === ukkTab)?.label || 'Startseite UKK'
+      ? ukkTab === 'ukk_colleague_streams'
+        ? 'Kollegen-Streams'
+        : visibleUkkNavItems.find((n) => n.key === ukkTab)?.label || 'Startseite UKK'
+      : activeTab === 'colleague_streams'
+      ? 'Kollegen-Streams'
       : visibleNavItems.find((n) => n.key === activeTab)?.label || 'Startseite';
 
   if (!authReady && !rpUser) {
@@ -5456,6 +5494,27 @@ export default function App() {
                   </>
                 )}
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  activePortal === 'ukk'
+                    ? selectUkkTab('ukk_colleague_streams')
+                    : selectTab('colleague_streams')
+                }
+                title="Kollegen-Streams öffnen & eigenen Stream-Link einkopieren"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-sans font-bold transition-colors whitespace-nowrap shrink-0 shadow-sm ${
+                  (activePortal === 'bf' && activeTab === 'colleague_streams') ||
+                  (activePortal === 'ukk' && ukkTab === 'ukk_colleague_streams')
+                    ? 'border-red-300 bg-red-700 text-white ring-2 ring-red-400/70'
+                    : 'border-red-400/90 bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" aria-hidden="true" />
+                <Radio className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Kollegen-Streams{colleagueStreamsCount > 0 ? ` (${colleagueStreamsCount})` : ''}
+                </span>
+              </button>
             </div>
           </div>
         </header>
@@ -5778,6 +5837,15 @@ export default function App() {
                   onResetOrganigramm={
                     isAdminOrHigher(rpUser?.role) ? handleResetUkkOrganigramm : undefined
                   }
+                />
+              )}
+
+              {ukkTab === 'ukk_colleague_streams' && rpToken && rpUser && (
+                <ColleagueStreamsView
+                  rpToken={rpToken}
+                  rpUser={rpUser}
+                  refreshSignal={colleagueStreamsRefreshSignal}
+                  onStreamsCountChange={setColleagueStreamsCount}
                 />
               )}
 
@@ -6581,6 +6649,15 @@ export default function App() {
               onResetOrganigramm={
                 isAdminOrHigher(rpUser?.role) ? handleResetOrganigramm : undefined
               }
+            />
+          )}
+
+          {activeTab === 'colleague_streams' && rpToken && rpUser && (
+            <ColleagueStreamsView
+              rpToken={rpToken}
+              rpUser={rpUser}
+              refreshSignal={colleagueStreamsRefreshSignal}
+              onStreamsCountChange={setColleagueStreamsCount}
             />
           )}
 

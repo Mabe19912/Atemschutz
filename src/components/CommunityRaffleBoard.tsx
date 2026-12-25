@@ -337,6 +337,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
   const myInviteRejected = myEntry?.inviteVerifyStatus === 'rejected';
   const myInviteApproved = myEntry?.inviteVerifyStatus === 'approved';
   const myInviteDone = !raffle?.requireInvite || (myColleagueProvided && !myInviteRejected);
+  const colleagueMissingForClip = Boolean(raffle?.requireInvite && !myColleagueProvided);
   const myClipDone = !raffle?.requireClip || Boolean(myEntry && myEntry.clipKind !== 'none');
   const myFullyQualified = Boolean(myEntry) && myInviteDone && myClipDone;
   const canSeeAllClips = Boolean(raffle?.viewerCanSeeClips) && isOwnerViewer;
@@ -422,7 +423,7 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
       setRaffle(data.raffle);
       showTempMessage(
         'ok',
-        'Neuer Kollege gespeichert! Werner Prinz prüft später, ob er sich neu auf der Seite angemeldet hat.'
+        'Neuer Kollege gespeichert! Schritt 2 (Video / Clip-Link einsenden) ist jetzt für dich freigeschaltet.'
       );
     } catch {
       showTempMessage('err', 'Verbindungsfehler beim Speichern.');
@@ -464,6 +465,13 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
 
   const handleUploadClipFile = async (file: File) => {
     if (!rpToken || uploadingClip) return;
+    if (colleagueMissingForClip) {
+      showTempMessage(
+        'err',
+        'Pflicht: Bitte gib zuerst in Schritt 1 einen neuen Kollegen (Name & Dienstnummer) an und speichere ihn, bevor du ein Video einsendest.'
+      );
+      return;
+    }
     if (file.size > MAX_CLIENT_CLIP_BYTES) {
       showTempMessage(
         'err',
@@ -518,6 +526,13 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
   const handleSaveClipLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rpToken || submitting) return;
+    if (colleagueMissingForClip) {
+      showTempMessage(
+        'err',
+        'Pflicht: Bitte gib zuerst in Schritt 1 einen neuen Kollegen (Name & Dienstnummer) an und speichere ihn, bevor du ein Video einsendest.'
+      );
+      return;
+    }
     const trimmedUrl = clipUrlInput.trim();
     if (!trimmedUrl) {
       showTempMessage(
@@ -1288,14 +1303,18 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
               {/* SCHRITT 2: Witzigsten Clip aus 2026 als Link senden (primär) oder optional hochladen */}
               <div
                 className={`rounded-xl border p-4 space-y-3 ${
-                  myClipDone
+                  colleagueMissingForClip
+                    ? 'border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900/60'
+                    : myClipDone
                     ? 'border-emerald-400/70 bg-emerald-50/50 dark:bg-emerald-950/20'
                     : 'border-amber-300/70 dark:border-amber-800/80 bg-amber-50/40 dark:bg-amber-950/20'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    {myClipDone ? (
+                    {colleagueMissingForClip ? (
+                      <Lock className="w-5 h-5 text-red-500 shrink-0" />
+                    ) : myClipDone ? (
                       <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                     ) : (
                       <Circle className="w-5 h-5 text-amber-500 shrink-0" />
@@ -1311,14 +1330,29 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded text-[11px] font-bold shrink-0 ${
-                      myClipDone
+                      colleagueMissingForClip
+                        ? 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-400/40'
+                        : myClipDone
                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                         : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
                     }`}
                   >
-                    {myClipDone ? 'Eingereicht' : 'Offen'}
+                    {colleagueMissingForClip
+                      ? 'Gesperrt · Erst Schritt 1'
+                      : myClipDone
+                      ? 'Eingereicht'
+                      : 'Offen'}
                   </span>
                 </div>
+
+                {colleagueMissingForClip && (
+                  <div className="rounded-lg border border-red-400/70 bg-red-50 dark:bg-red-950/40 px-3 py-2.5 flex items-start gap-2 text-xs text-red-900 dark:text-red-200">
+                    <Lock className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Kollege angeben ist Pflicht:</strong> Ein Video kann erst eingesendet werden, wenn du links in <strong>Schritt 1</strong> Name &amp; Dienstnummer eines neuen Kollegen angegeben und gespeichert hast.
+                    </span>
+                  </div>
+                )}
 
                 <div className="rounded-lg border border-indigo-300/60 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/40 px-3 py-2 flex items-start gap-2 text-[11px] text-indigo-900 dark:text-indigo-200">
                   <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-300 shrink-0 mt-0.5" />
@@ -1328,112 +1362,131 @@ export const CommunityRaffleBoard: React.FC<CommunityRaffleBoardProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setClipMode('link')}
-                    className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
-                      clipMode === 'link'
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>Clip-Link senden</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setClipMode('upload')}
-                    className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
-                      clipMode === 'upload'
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Videodatei (optional)</span>
-                  </button>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                    {raffle.questionPrompt || 'Kurzer Titel / Hinweis zu deinem Clip 2026:'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={clipTitleInput}
-                    onChange={(e) => setClipTitleInput(e.target.value)}
-                    placeholder="z. B. HLF fliegt über den Kreisel 😂"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400"
-                  />
-                </div>
-
-                {clipMode === 'link' ? (
-                  <form onSubmit={(e) => void handleSaveClipLink(e)} className="space-y-2">
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        Clip-Link (Medal.tv, YouTube, Streamable, Twitch, Google Drive …):
-                      </label>
-                      <input
-                        type="url"
-                        required
-                        maxLength={500}
-                        value={clipUrlInput}
-                        onChange={(e) => setClipUrlInput(e.target.value)}
-                        placeholder="https://medal.tv/... oder https://youtube.com/... oder https://streamable.com/..."
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow disabled:opacity-60"
-                    >
-                      <Film className="w-4 h-4" />
-                      <span>
-                        {submitting
-                          ? 'Speichere…'
-                          : myEntry?.clipKind === 'link'
-                          ? 'Clip-Link aktualisieren'
-                          : 'Clip-Link privat einsenden'}
-                      </span>
-                    </button>
-                  </form>
-                ) : (
-                  <div className="space-y-2">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadClipFile(f);
-                      }}
-                    />
+                <div className={colleagueMissingForClip ? 'opacity-55 pointer-events-none select-none space-y-3' : 'space-y-3'}>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1">
                     <button
                       type="button"
-                      disabled={uploadingClip}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full rounded-lg border-2 border-dashed border-amber-400/75 bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-slate-800/80 px-4 py-3 text-center transition-colors disabled:opacity-60"
+                      disabled={colleagueMissingForClip}
+                      onClick={() => setClipMode('link')}
+                      className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                        clipMode === 'link'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
                     >
-                      <div className="flex items-center justify-center gap-2 text-xs font-bold text-slate-900 dark:text-amber-200">
-                        <Upload className="w-4 h-4 text-amber-500" />
-                        <span>
-                          {uploadingClip
-                            ? 'Video wird hochgeladen…'
-                            : myEntry?.clipKind === 'upload'
-                            ? 'Neues Video auswählen (ersetzt aktuellen Clip)'
-                            : 'MP4 / WebM / MOV auswählen (max. 20 MB)'}
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        Empfohlen für größere Clips: einfach oben auf „Clip-Link senden“ wechseln
-                      </div>
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Clip-Link senden</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={colleagueMissingForClip}
+                      onClick={() => setClipMode('upload')}
+                      className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                        clipMode === 'upload'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Videodatei (optional)</span>
                     </button>
                   </div>
-                )}
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                      {raffle.questionPrompt || 'Kurzer Titel / Hinweis zu deinem Clip 2026:'}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      disabled={colleagueMissingForClip}
+                      value={clipTitleInput}
+                      onChange={(e) => setClipTitleInput(e.target.value)}
+                      placeholder="z. B. HLF fliegt über den Kreisel 😂"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 disabled:cursor-not-allowed"
+                    />
+                  </div>
+
+                  {clipMode === 'link' ? (
+                    <form onSubmit={(e) => void handleSaveClipLink(e)} className="space-y-2">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          Clip-Link (Medal.tv, YouTube, Streamable, Twitch, Google Drive …):
+                        </label>
+                        <input
+                          type="url"
+                          required
+                          disabled={colleagueMissingForClip}
+                          maxLength={500}
+                          value={clipUrlInput}
+                          onChange={(e) => setClipUrlInput(e.target.value)}
+                          placeholder="https://medal.tv/... oder https://youtube.com/... oder https://streamable.com/..."
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 disabled:cursor-not-allowed"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={colleagueMissingForClip || submitting}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {colleagueMissingForClip ? (
+                          <Lock className="w-4 h-4" />
+                        ) : (
+                          <Film className="w-4 h-4" />
+                        )}
+                        <span>
+                          {colleagueMissingForClip
+                            ? 'Erst in Schritt 1 neuen Kollegen angeben'
+                            : submitting
+                            ? 'Speichere…'
+                            : myEntry?.clipKind === 'link'
+                            ? 'Clip-Link aktualisieren'
+                            : 'Clip-Link privat einsenden'}
+                        </span>
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="space-y-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        disabled={colleagueMissingForClip}
+                        accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleUploadClipFile(f);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={colleagueMissingForClip || uploadingClip}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="w-full rounded-lg border-2 border-dashed border-amber-400/75 bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-slate-800/80 px-4 py-3 text-center transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        <div className="flex items-center justify-center gap-2 text-xs font-bold text-slate-900 dark:text-amber-200">
+                          {colleagueMissingForClip ? (
+                            <Lock className="w-4 h-4 text-red-500" />
+                          ) : (
+                            <Upload className="w-4 h-4 text-amber-500" />
+                          )}
+                          <span>
+                            {colleagueMissingForClip
+                              ? 'Erst in Schritt 1 neuen Kollegen angeben'
+                              : uploadingClip
+                              ? 'Video wird hochgeladen…'
+                              : myEntry?.clipKind === 'upload'
+                              ? 'Neues Video auswählen (ersetzt aktuellen Clip)'
+                              : 'MP4 / WebM / MOV auswählen (max. 20 MB)'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Empfohlen für größere Clips: einfach oben auf „Clip-Link senden“ wechseln
+                        </div>
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {myEntry && myEntry.clipKind !== 'none' && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-100/70 dark:bg-emerald-950/40 border border-emerald-300/60 dark:border-emerald-800 px-3 py-1.5 text-[11px] text-emerald-900 dark:text-emerald-200">

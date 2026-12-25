@@ -10294,6 +10294,18 @@ async function startServer() {
             return state;
           }
 
+          const existingIdx = state.entries.findIndex((e) => e.userId === user.id);
+          const prevEntry = existingIdx >= 0 ? state.entries[existingIdx] : null;
+          const hasColleagueSaved = Boolean(
+            prevEntry?.invitedColleagueName?.trim() && prevEntry?.invitedColleagueBadge?.trim()
+          );
+          if (state.requireInvite && !hasColleagueSaved) {
+            statusErr = 400;
+            statusMsg =
+              'Du musst zuerst in Schritt 1 einen neuen Kollegen (Name & Dienstnummer) angeben, bevor du ein Video einsenden kannst.';
+            return state;
+          }
+
           await fs.mkdir(RAFFLE_CLIPS_DIR, { recursive: true });
           const filename = `clip_${crypto.randomBytes(12).toString('hex')}.${magic.ext}`;
           const targetPath = path.resolve(RAFFLE_CLIPS_DIR, filename);
@@ -10305,7 +10317,6 @@ async function startServer() {
           await fs.writeFile(targetPath, buf);
 
           const clipUrl = `/api/raffle/clips/${filename}`;
-          const existingIdx = state.entries.findIndex((e) => e.userId === user.id);
           if (existingIdx >= 0) {
             const prev = state.entries[existingIdx];
             if (prev.clipFilename && prev.clipFilename !== filename) {
@@ -10461,6 +10472,25 @@ async function startServer() {
           return state;
         }
         const existingIdx = state.entries.findIndex((e) => e.userId === user.id);
+        const existingEntry = existingIdx >= 0 ? state.entries[existingIdx] : null;
+        const effectiveInvitedName = hasInvitedName
+          ? rawInvitedName
+          : existingEntry?.invitedColleagueName?.trim() || '';
+        const effectiveInvitedBadge = hasInvitedBadge
+          ? rawInvitedBadge
+          : existingEntry?.invitedColleagueBadge?.trim() || '';
+
+        if (
+          rawClipUrl &&
+          state.requireInvite &&
+          (!effectiveInvitedName || !effectiveInvitedBadge)
+        ) {
+          errorStatus = 400;
+          errorMessage =
+            'Du musst zuerst in Schritt 1 einen neuen Kollegen (Name & Dienstnummer) angeben, bevor du ein Video einsenden kannst.';
+          return state;
+        }
+
         if (existingIdx >= 0) {
           const prev = state.entries[existingIdx];
           let nextClipKind = prev.clipKind;
@@ -11199,6 +11229,225 @@ async function startServer() {
       } catch (error) {
         console.error('Live-TV save error:', error);
         res.status(500).json({ error: 'Live-TV Einstellungen konnten nicht gespeichert werden.' });
+      }
+    }
+  );
+
+  // ============================================================
+  // Kollegen-Streams (BF & UKK Stream-Verzeichnis & Multi-Viewer)
+  // ============================================================
+
+  const COLLEAGUE_STREAMS_META_KEY = 'portal_colleague_streams_v1';
+  let colleagueStreamsWriteQueue: Promise<void> = Promise.resolve();
+  const withColleagueStreamsLock = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const prev = colleagueStreamsWriteQueue;
+    let release!: () => void;
+    colleagueStreamsWriteQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
+  type ServerColleagueStreamPlatform = 'twitch' | 'youtube' | 'kick' | 'hls' | 'video' | 'other';
+  interface ServerColleagueStreamEntry {
+    id: string;
+    userId: string;
+    rpName: string;
+    rank: string;
+    org: 'bf' | 'ukk';
+    title: string;
+    streamUrl: string;
+    platform: ServerColleagueStreamPlatform;
+    channelLabel: string;
+    updatedAt: string;
+  }
+
+  const detectServerColleagueStreamMeta = (
+    rawUrl: string
+  ): { platform: ServerColleagueStreamPlatform; channelLabel: string } => {
+    try {
+      const parsed = new URL(rawUrl.trim());
+      const host = parsed.hostname.toLowerCase();
+      const pathname = parsed.pathname;
+      const lowerPath = pathname.toLowerCase();
+
+      if (host === 'twitch.tv' || host === 'www.twitch.tv' || host === 'm.twitch.tv') {
+        const seg = pathname.replace(/^\/+/, '').split('/')[0] || '';
+        return { platform: 'twitch', channelLabel: seg ? `twitch.tv/${seg}` : 'Twitch' };
+      }
+      if (
+        host === 'youtu.be' ||
+        host === 'youtube.com' ||
+        host === 'www.youtube.com' ||
+        host === 'm.youtube.com' ||
+        host === 'youtube-nocookie.com' ||
+        host === 'www.youtube-nocookie.com'
+      ) {
+        const handleMatch = pathname.match(/^\/(@[a-zA-Z0-9._-]+)/);
+        return {
+          platform: 'youtube',
+          channelLabel: handleMatch ? `YouTube ${handleMatch[1]}` : 'YouTube Live',
+        };
+      }
+      if (host === 'kick.com' || host === 'www.kick.com' || host === 'player.kick.com') {
+        const seg = pathname.replace(/^\/+/, '').split('/')[0] || '';
+        return { platform: 'kick', channelLabel: seg ? `kick.com/${seg}` : 'Kick' };
+      }
+      if (lowerPath.includes('.m3u8') || parsed.search.toLowerCase().includes('.m3u8')) {
+        return { platform: 'hls', channelLabel: host };
+      }
+      if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(lowerPath)) {
+        return { platform: 'video', channelLabel: host };
+      }
+      return { platform: 'other', channelLabel: host };
+    } catch {
+      return { platform: 'other', channelLabel: 'Stream' };
+    }
+  };
+
+  const loadColleagueStreams = async (): Promise<ServerColleagueStreamEntry[]> => {
+    const store = await ensureStore();
+    const raw = await store.getMeta(COLLEAGUE_STREAMS_META_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item): item is ServerColleagueStreamEntry => {
+          if (!item || typeof item !== 'object') return false;
+          const rec = item as Record<string, unknown>;
+          return (
+            typeof rec.id === 'string' &&
+            typeof rec.userId === 'string' &&
+            typeof rec.streamUrl === 'string' &&
+            isSafeExternalClipUrl(rec.streamUrl)
+          );
+        })
+        .slice(0, 80);
+    } catch {
+      return [];
+    }
+  };
+
+  app.get('/api/colleague-streams', requireRpAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const streams = await loadColleagueStreams();
+      res.json({ streams });
+    } catch (error) {
+      console.error('Colleague streams load error:', error);
+      res.status(500).json({ error: 'Kollegen-Streams konnten nicht geladen werden.' });
+    }
+  });
+
+  app.post('/api/colleague-streams', requireRpAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.rpUser!;
+      if (user.isTemporary) {
+        res.status(403).json({
+          error: 'Temporäre Bewerber-Konten können keinen eigenen Stream eintragen.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const rawUrl = typeof body.streamUrl === 'string' ? body.streamUrl.trim().slice(0, 500) : '';
+      const rawTitle = typeof body.title === 'string' ? body.title.trim().slice(0, 110) : '';
+
+      if (!rawUrl || !isSafeExternalClipUrl(rawUrl)) {
+        res.status(400).json({
+          error:
+            'Bitte kopiere einen gültigen HTTPS-Stream-Link ein (z. B. Twitch, YouTube Live, Kick, TikTok oder .m3u8).',
+        });
+        return;
+      }
+
+      const meta = detectServerColleagueStreamMeta(rawUrl);
+
+      const streams = await withColleagueStreamsLock(async () => {
+        const current = await loadColleagueStreams();
+        const existingIdx = current.findIndex((s) => s.userId === user.id);
+        const entry: ServerColleagueStreamEntry = {
+          id: existingIdx >= 0 ? current[existingIdx].id : `stream_${crypto.randomBytes(6).toString('hex')}`,
+          userId: user.id,
+          rpName: user.rpName,
+          rank: user.rank || '',
+          org: user.org === 'ukk' ? 'ukk' : 'bf',
+          title: rawTitle || `Live-Stream von ${user.rpName}`,
+          streamUrl: rawUrl,
+          platform: meta.platform,
+          channelLabel: meta.channelLabel,
+          updatedAt: new Date().toISOString(),
+        };
+
+        const next =
+          existingIdx >= 0
+            ? [entry, ...current.filter((_, idx) => idx !== existingIdx)]
+            : [entry, ...current].slice(0, 80);
+
+        const store = await ensureStore();
+        await store.setMeta(COLLEAGUE_STREAMS_META_KEY, JSON.stringify(next));
+        broadcastEvent({ type: 'colleague_streams:updated' });
+        return next;
+      });
+
+      res.json({ ok: true, streams });
+    } catch (error) {
+      console.error('Colleague streams save error:', error);
+      res.status(500).json({ error: 'Stream konnte nicht gespeichert werden.' });
+    }
+  });
+
+  app.delete(
+    '/api/colleague-streams/:streamId',
+    requireRpAuth,
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const user = req.rpUser!;
+        const streamId = String(req.params.streamId || '').trim();
+        if (!streamId) {
+          res.status(400).json({ error: 'Ungültige Stream-ID.' });
+          return;
+        }
+
+        let errStatus = 0;
+        let errMessage = '';
+
+        const streams = await withColleagueStreamsLock(async () => {
+          const current = await loadColleagueStreams();
+          const target = current.find((s) => s.id === streamId);
+          if (!target) {
+            errStatus = 404;
+            errMessage = 'Stream nicht gefunden.';
+            return current;
+          }
+          const canDelete =
+            target.userId === user.id || (!user.isTemporary && isAdminOrHigher(user.role));
+          if (!canDelete) {
+            errStatus = 403;
+            errMessage = 'Du kannst nur deinen eigenen Stream entfernen.';
+            return current;
+          }
+
+          const next = current.filter((s) => s.id !== streamId);
+          const store = await ensureStore();
+          await store.setMeta(COLLEAGUE_STREAMS_META_KEY, JSON.stringify(next));
+          broadcastEvent({ type: 'colleague_streams:updated' });
+          return next;
+        });
+
+        if (errStatus) {
+          res.status(errStatus).json({ error: errMessage });
+          return;
+        }
+        res.json({ ok: true, streams });
+      } catch (error) {
+        console.error('Colleague streams delete error:', error);
+        res.status(500).json({ error: 'Stream konnte nicht entfernt werden.' });
       }
     }
   );

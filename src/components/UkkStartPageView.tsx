@@ -95,6 +95,7 @@ export type UkkTab =
   | 'ukk_duty_times'
   | 'ukk_training_ticker'
   | 'ukk_feedback_inbox'
+  | 'ukk_colleague_streams'
   | 'ukk_admin_vehicles'
   | 'ukk_admin';
 
